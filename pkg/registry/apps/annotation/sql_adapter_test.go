@@ -10,9 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-	"go.opentelemetry.io/otel"
-	tracesdk "go.opentelemetry.io/otel/sdk/trace"
-	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/db"
@@ -29,10 +26,7 @@ import (
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 )
 
-var testSpanRecorder = tracetest.NewSpanRecorder()
-
 func TestMain(m *testing.M) {
-	otel.SetTracerProvider(tracesdk.NewTracerProvider(tracesdk.WithSpanProcessor(testSpanRecorder)))
 	testsuite.Run(m)
 }
 
@@ -163,7 +157,7 @@ func TestSQLAdapter_Get(t *testing.T) {
 func TestSQLAdapter_ListPagination(t *testing.T) {
 	// create 5 test annotations
 	repo := newFakeRepo()
-	for i := range 5 {
+	for i := 0; i < 5; i++ {
 		repo.addItem(&annotations.ItemDTO{
 			ID:   int64(i + 1),
 			Text: fmt.Sprintf("annotation %d", i+1),
@@ -265,7 +259,7 @@ func TestSQLAdapter_ListPagination(t *testing.T) {
 }
 
 func TestSQLAdapter_ListWithCreatedByFilter(t *testing.T) {
-	sqlDB := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	sqlDB := db.InitTestDB(t)
 	cfg := setting.NewCfg()
 	cfg.AnnotationMaximumTagsLength = 2
 

@@ -10,7 +10,7 @@ const uniqueDashboard = { ...testDashboard, uid: dashUid, title: dashName };
 
 test.use({
   featureToggles: {
-    dashboardNewLayouts: true,
+    dashboardNewLayouts: process.env.FORCE_V2_DASHBOARDS_API === 'true',
   },
 });
 

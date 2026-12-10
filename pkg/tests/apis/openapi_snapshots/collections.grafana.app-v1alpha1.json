@@ -771,7 +771,12 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.collections.pkg.apis.collections.v1alpha1.Stars"
+              "default": {},
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/com.github.grafana.grafana.apps.collections.pkg.apis.collections.v1alpha1.Stars"
+                }
+              ]
             }
           },
           "kind": {
@@ -815,7 +820,8 @@
             "description": "The set of resources",
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "default": ""
             },
             "x-kubernetes-list-type": "set"
           }
@@ -830,7 +836,12 @@
           "resource": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.collections.pkg.apis.collections.v1alpha1.StarsResource"
+              "default": {},
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/com.github.grafana.grafana.apps.collections.pkg.apis.collections.v1alpha1.StarsResource"
+                }
+              ]
             }
           }
         }

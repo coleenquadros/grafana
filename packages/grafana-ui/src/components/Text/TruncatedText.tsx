@@ -1,13 +1,15 @@
-import { useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as React from 'react';
+import ReactDOMServer from 'react-dom/server';
 
 import { Tooltip } from '../Tooltip/Tooltip';
 
 interface TruncatedTextProps {
   childElement: (ref: React.ForwardedRef<HTMLElement> | undefined) => React.ReactElement;
+  children: NonNullable<React.ReactNode>;
 }
 
-export const TruncatedText = React.forwardRef<HTMLElement, TruncatedTextProps>(({ childElement }, ref) => {
+export const TruncatedText = React.forwardRef<HTMLElement, TruncatedTextProps>(({ childElement, children }, ref) => {
   const [isOverflowing, setIsOverflowing] = useState(false);
   const internalRef = useRef<HTMLElement>(null);
 
@@ -19,7 +21,12 @@ export const TruncatedText = React.forwardRef<HTMLElement, TruncatedTextProps>((
       new ResizeObserver((entries) => {
         for (const entry of entries) {
           if (entry.target.clientWidth && entry.target.scrollWidth) {
-            setIsOverflowing(entry.target.scrollWidth > entry.target.clientWidth);
+            if (entry.target.scrollWidth > entry.target.clientWidth) {
+              setIsOverflowing(true);
+            }
+            if (entry.target.scrollWidth <= entry.target.clientWidth) {
+              setIsOverflowing(false);
+            }
           }
         }
       }),
@@ -36,19 +43,17 @@ export const TruncatedText = React.forwardRef<HTMLElement, TruncatedTextProps>((
     };
   }, [setIsOverflowing, resizeObserver]);
 
-  const [textContent, setTextContent] = useState('');
-  // we intentionally want to update the state on every render to ensure the
-  //  tooltip content is always up to date with the text content of the children
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    if (internalRef.current) {
-      setTextContent(internalRef.current.textContent ?? '');
+  const getTooltipText = (children: NonNullable<React.ReactNode>) => {
+    if (typeof children === 'string') {
+      return children;
     }
-  });
+    const html = ReactDOMServer.renderToStaticMarkup(<>{children}</>);
+    return html.replace(/(<([^>]+)>)/gi, '');
+  };
 
   if (isOverflowing) {
     return (
-      <Tooltip ref={internalRef} content={textContent}>
+      <Tooltip ref={internalRef} content={getTooltipText(children)}>
         {childElement(undefined)}
       </Tooltip>
     );

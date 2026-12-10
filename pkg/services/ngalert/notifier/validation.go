@@ -62,15 +62,18 @@ type staticContactPointValidator struct {
 	availableTimeIntervals map[string]struct{}
 }
 
-func newStaticContactPointValidator(am *v1.AMConfigV1) staticContactPointValidator {
+func newStaticContactPointValidator(am *v1.PostableApiAlertingConfig) staticContactPointValidator {
 	availableReceivers := make(map[string]struct{})
 	for _, receiver := range am.GetReceivers() {
 		availableReceivers[receiver.GetName()] = struct{}{}
 	}
 
 	availableTimeIntervals := make(map[string]struct{})
-	for _, interval := range am.TimeIntervals {
-		availableTimeIntervals[interval.Title] = struct{}{}
+	for _, interval := range am.GetMuteTimeIntervals() {
+		availableTimeIntervals[interval.Name] = struct{}{}
+	}
+	for _, interval := range am.GetTimeIntervals() {
+		availableTimeIntervals[interval.Name] = struct{}{}
 	}
 
 	return staticContactPointValidator{
@@ -81,13 +84,13 @@ func newStaticContactPointValidator(am *v1.AMConfigV1) staticContactPointValidat
 
 // NewContactPointRoutingValidator creates a new NotificationSettingsValidator from the given apiAlertingConfig that
 // only validates ContactPointRouting.
-func NewContactPointRoutingValidator(am *v1.AMConfigV1) ContactPointRoutingValidator {
+func NewContactPointRoutingValidator(am *v1.PostableApiAlertingConfig) ContactPointRoutingValidator {
 	return newStaticContactPointValidator(am)
 }
 
 // NewNotificationSettingsValidator creates a new NotificationSettingsValidator from the given apiAlertingConfig.
 func NewNotificationSettingsValidator(cfg *v1.AMConfigV1) NotificationSettingsValidator {
-	validator := newStaticContactPointValidator(cfg)
+	validator := newStaticContactPointValidator(&cfg.AlertmanagerConfig)
 
 	availableRoutes := make(map[string]struct{}, len(cfg.ManagedRoutes)+1)
 	for routeName := range cfg.ManagedRoutes {

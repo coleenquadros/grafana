@@ -23,7 +23,7 @@ type actionSetMigrator struct {
 	migrator.MigrationBase
 }
 
-var _ migrator.CodeMigration = (*actionSetMigrator)(nil)
+var _ migrator.CodeMigration = new(actionSetMigrator)
 
 func (m *actionSetMigrator) SQL(migrator.Dialect) string {
 	return "code migration"

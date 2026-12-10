@@ -632,11 +632,6 @@
           {
             "group": "preferences.grafana.app",
             "kind": "Preferences",
-            "version": "v1"
-          },
-          {
-            "group": "preferences.grafana.app",
-            "kind": "Preferences",
             "version": "v1alpha1"
           }
         ]
@@ -652,7 +647,12 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Preferences"
+              "default": {},
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              ]
             }
           },
           "kind": {
@@ -672,11 +672,6 @@
           {
             "group": "preferences.grafana.app",
             "kind": "PreferencesList",
-            "version": "v1"
-          },
-          {
-            "group": "preferences.grafana.app",
-            "kind": "PreferencesList",
             "version": "v1alpha1"
           }
         ]
@@ -688,7 +683,8 @@
           "bookmarkUrls": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "default": ""
             }
           }
         }
@@ -706,7 +702,7 @@
         "type": "object",
         "properties": {
           "homeDashboardUID": {
-            "description": "UID for the home dashboard. The reserved value \"global-home\" is not a dashboard UID: it selects the instance default home (home_page, the configured home dashboard file, or the built-in home page) instead of falling through to lower-precedence preferences.",
+            "description": "UID for the home dashboard",
             "type": "string"
           },
           "homeURL": {

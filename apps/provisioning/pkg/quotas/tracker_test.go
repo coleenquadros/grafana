@@ -113,9 +113,11 @@ func TestQuotaTracker_ConcurrentAccess(t *testing.T) {
 
 	// Launch 200 goroutines each trying to acquire
 	for range 200 {
-		wg.Go(func() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
 			acquired <- tracker.TryAcquire()
-		})
+		}()
 	}
 
 	wg.Wait()
@@ -171,9 +173,11 @@ func TestQuotaTracker_ConcurrentAcquireAndRelease(t *testing.T) {
 
 	// Release 10 slots concurrently
 	for range 10 {
-		wg.Go(func() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
 			tracker.Release()
-		})
+		}()
 	}
 	wg.Wait()
 

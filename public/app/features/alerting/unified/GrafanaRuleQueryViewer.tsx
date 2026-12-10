@@ -2,7 +2,7 @@ import { css, cx } from '@emotion/css';
 import { keyBy, startCase, uniqueId } from 'lodash';
 import * as React from 'react';
 
-import { type DataSourceInstanceListItem, type GrafanaTheme2, type PanelData, urlUtil } from '@grafana/data';
+import { type DataSourceInstanceSettings, type GrafanaTheme2, type PanelData, urlUtil } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
 import { type DataSourceRef } from '@grafana/schema';
@@ -29,31 +29,19 @@ import { TimeRangeLabel } from './components/TimeRangeLabel';
 import { WithReturnButton } from './components/WithReturnButton';
 import { ExpressionResult } from './components/expressions/Expression';
 import { type ThresholdDefinition, getThresholdsForQueries } from './components/rule-editor/util';
-import { EvalLoadingBar, NoEvalData } from './components/rule-viewer/EvalStatus';
 import { RuleViewerVisualization } from './components/rule-viewer/RuleViewerVisualization';
 import { DatasourceModelPreview } from './components/rule-viewer/tabs/Query/DataSourceModelPreview';
-import { type AlertQueryDataSources } from './hooks/alertQueriesStatus';
 import { AlertRuleAction, useAlertRuleAbility } from './hooks/useAbilities';
 
 interface GrafanaRuleViewerProps {
   rule: CombinedRule;
   queries: AlertQuery[];
   condition: string;
-  dataSourcesByUid: AlertQueryDataSources;
   evalDataByQuery?: Record<string, PanelData>;
-  queryGraphLoading?: boolean;
-  queryDataLoading?: boolean;
 }
 
-export function GrafanaRuleQueryViewer({
-  rule,
-  queries,
-  condition,
-  dataSourcesByUid,
-  evalDataByQuery = {},
-  queryGraphLoading = false,
-  queryDataLoading = false,
-}: GrafanaRuleViewerProps) {
+export function GrafanaRuleQueryViewer({ rule, queries, condition, evalDataByQuery = {} }: GrafanaRuleViewerProps) {
+  const dsByUid = keyBy(Object.values(config.datasources), (ds) => ds.uid);
   const dataQueries = queries.filter((q) => !isExpressionQuery(q.model));
   const expressions = queries.filter((q) => isExpressionQuery(q.model));
   const styles = useStyles2(getExpressionViewerStyles);
@@ -65,7 +53,7 @@ export function GrafanaRuleQueryViewer({
       <div className={styles.maxWidthContainer}>
         <Stack gap={1} wrap="wrap" data-testid="queries-container">
           {dataQueries.map(({ model, relativeTimeRange, refId, datasourceUid }, index) => {
-            const dataSource = dataSourcesByUid.get(datasourceUid);
+            const dataSource = dsByUid[datasourceUid];
 
             return (
               <QueryPreview
@@ -77,7 +65,6 @@ export function GrafanaRuleQueryViewer({
                 dataSource={dataSource}
                 thresholds={thresholds[refId]}
                 queryData={evalDataByQuery[refId]}
-                isLoading={queryGraphLoading}
               />
             );
           })}
@@ -94,7 +81,6 @@ export function GrafanaRuleQueryViewer({
                   isAlertCondition={condition === refId}
                   model={model}
                   evalData={evalDataByQuery[refId]}
-                  isLoading={queryDataLoading}
                 />
               )
             );
@@ -107,10 +93,9 @@ export function GrafanaRuleQueryViewer({
 
 interface QueryPreviewProps extends Pick<AlertQuery, 'refId' | 'relativeTimeRange' | 'model'> {
   rule: CombinedRule;
-  dataSource?: DataSourceInstanceListItem;
+  dataSource?: DataSourceInstanceSettings;
   queryData?: PanelData;
   thresholds?: ThresholdDefinition;
-  isLoading?: boolean;
 }
 
 export function QueryPreview({
@@ -121,7 +106,6 @@ export function QueryPreview({
   dataSource,
   queryData,
   relativeTimeRange,
-  isLoading = false,
 }: QueryPreviewProps) {
   const styles = useStyles2(getQueryPreviewStyles);
   const isExpression = isExpressionQuery(model);
@@ -159,7 +143,7 @@ export function QueryPreview({
           </ErrorBoundaryAlert>
         </div>
       </QueryBox>
-      {dataSource && <RuleViewerVisualization data={queryData} thresholds={thresholds} isLoading={isLoading} />}
+      {dataSource && <RuleViewerVisualization data={queryData} thresholds={thresholds} />}
     </>
   );
 }
@@ -220,10 +204,9 @@ interface ExpressionPreviewProps extends Pick<AlertQuery, 'refId'> {
   isAlertCondition: boolean;
   model: ExpressionQuery;
   evalData?: PanelData;
-  isLoading?: boolean;
 }
 
-function ExpressionPreview({ refId, model, evalData, isAlertCondition, isLoading = false }: ExpressionPreviewProps) {
+function ExpressionPreview({ refId, model, evalData, isAlertCondition }: ExpressionPreviewProps) {
   const styles = useStyles2(getQueryBoxStyles);
 
   function renderPreview() {
@@ -279,12 +262,7 @@ function ExpressionPreview({ refId, model, evalData, isAlertCondition, isLoading
         {renderPreview()}
       </div>
       <Spacer />
-      {isLoading && <EvalLoadingBar />}
-      {evalData ? (
-        <ExpressionResult series={evalData.series} isAlertCondition={isAlertCondition} />
-      ) : (
-        !isLoading && <NoEvalData />
-      )}
+      {evalData && <ExpressionResult series={evalData.series} isAlertCondition={isAlertCondition} />}
     </QueryBox>
   );
 }

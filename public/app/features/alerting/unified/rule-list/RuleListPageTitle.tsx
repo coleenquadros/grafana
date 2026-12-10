@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { t } from '@grafana/i18n';
-import { locationService } from '@grafana/runtime';
+import { config, locationService } from '@grafana/runtime';
 import { Button, type ButtonProps, Stack } from '@grafana/ui';
 
 import {
@@ -9,15 +9,14 @@ import {
   trackViewExperienceToggleClick,
   trackViewExperienceToggleConfirmed,
 } from '../Analytics';
-import { shouldShowAlertingListViewV2PreviewToggle, shouldUseAlertingListViewV2 } from '../featureToggles';
+import { shouldUseAlertingListViewV2 } from '../featureToggles';
 import { setPreviewToggle } from '../previewToggles';
 import { ALERTING_PATHS } from '../utils/navigation';
-import { alertActivityEnabled } from '../utils/pageAccess';
 
 import { RevertToOldExperienceModal } from './AlertsActivityOptOutModal';
 
 export function RuleListPageTitle({ title }: { title: string }) {
-  const shouldShowV2Toggle = shouldShowAlertingListViewV2PreviewToggle();
+  const shouldShowV2Toggle = config.featureToggles.alertingListViewV2PreviewToggle ?? false;
   const listViewV2Enabled = shouldUseAlertingListViewV2();
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -27,7 +26,7 @@ export function RuleListPageTitle({ title }: { title: string }) {
     targetView: listViewV2Enabled ? 'v1' : 'v2',
   });
 
-  const alertingTriageEnabled = alertActivityEnabled();
+  const alertingTriageEnabled = config.featureToggles.alertingTriage ?? false;
 
   const handleToggleClick = () => {
     trackViewExperienceToggleClick({
@@ -36,7 +35,7 @@ export function RuleListPageTitle({ title }: { title: string }) {
     });
 
     if (listViewV2Enabled) {
-      // Only show the "try Alert Activity" confirmation modal if the alert activity page is available.
+      // Only show the "try Alert Activity" confirmation modal if alertingTriage is enabled.
       // Otherwise just revert directly — no point mentioning a feature that isn't available.
       if (alertingTriageEnabled) {
         setShowConfirmModal(true);
@@ -114,10 +113,7 @@ export function RuleListPageTitle({ title }: { title: string }) {
     ? {
         variant: 'secondary',
         icon: undefined,
-        children: t(
-          'alerting.rule-list.toggle.view-previous-experience-deprecated',
-          'Revert to previous experience (deprecated)'
-        ),
+        children: t('alerting.rule-list.toggle.view-previous-experience', 'Revert to previous experience'),
         'data-testid': 'alerting-list-view-toggle-v1',
       }
     : {

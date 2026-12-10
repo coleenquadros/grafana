@@ -37,9 +37,9 @@ func (s *Service) getAlertMuteTimings(ctx context.Context, signedInUser *user.Si
 
 	for _, muteTiming := range muteTimings {
 		muteTimeIntervals = append(muteTimeIntervals, muteTimeInterval{
-			UID: string(muteTiming.UID),
+			UID: muteTiming.UID,
 			MuteTimeInterval: config.MuteTimeInterval{
-				Name:          muteTiming.Title,
+				Name:          muteTiming.Name,
 				TimeIntervals: muteTiming.TimeIntervals,
 			},
 		})

@@ -69,10 +69,6 @@ const QueryEditor = ({
     datasource.azureMonitorDatasource.basicLogsEnabled &&
     app !== CoreApp.UnifiedAlerting &&
     app !== CoreApp.CloudAlerting;
-  const auxiliaryLogsEnabled =
-    datasource.azureMonitorDatasource.auxiliaryLogsEnabled &&
-    app !== CoreApp.UnifiedAlerting &&
-    app !== CoreApp.CloudAlerting;
   const variableOptionGroup = {
     label: 'Template Variables',
     options: datasource.getVariables().map((v) => ({ label: v, value: v })),
@@ -113,7 +109,6 @@ const QueryEditor = ({
         data={data}
         subscriptionId={subscriptionId}
         basicLogsEnabled={basicLogsEnabled ?? false}
-        auxiliaryLogsEnabled={auxiliaryLogsEnabled ?? false}
         query={query}
         datasource={datasource}
         onChange={onQueryChange}
@@ -143,7 +138,6 @@ const QueryEditor = ({
 interface EditorForQueryTypeProps extends Omit<AzureMonitorQueryEditorProps, 'onRunQuery'> {
   subscriptionId?: string;
   basicLogsEnabled: boolean;
-  auxiliaryLogsEnabled: boolean;
   variableOptionGroup: { label: string; options: AzureMonitorOption[] };
   setError: (source: string, error: AzureMonitorErrorish | undefined) => void;
   // Used to update the query without running it
@@ -154,7 +148,6 @@ const EditorForQueryType = ({
   data,
   subscriptionId,
   basicLogsEnabled,
-  auxiliaryLogsEnabled,
   query,
   datasource,
   variableOptionGroup,
@@ -182,7 +175,6 @@ const EditorForQueryType = ({
           data={data}
           subscriptionId={subscriptionId}
           basicLogsEnabled={basicLogsEnabled}
-          auxiliaryLogsEnabled={auxiliaryLogsEnabled}
           query={query}
           datasource={datasource}
           onChange={onChange}
@@ -220,7 +212,7 @@ const EditorForQueryType = ({
       );
 
     default:
-      const type: unknown = query.queryType;
+      const type = query.queryType as unknown;
       return (
         <Alert title={t('components.editor-for-query-type.title-unknown-query-type', 'Unknown query type')}>
           {(type === 'Application Insights' || type === 'Insights Analytics') && (

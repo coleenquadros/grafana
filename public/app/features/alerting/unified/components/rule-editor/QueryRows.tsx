@@ -1,6 +1,6 @@
 import { DragDropContext, type DropResult, Droppable } from '@hello-pangea/dnd';
 import { omit } from 'lodash';
-import { useState } from 'react';
+import { PureComponent, useState } from 'react';
 
 import {
   type DataSourceInstanceSettings,
@@ -22,16 +22,7 @@ import { type AlertDataQuery, type AlertQuery } from 'app/types/unified-alerting
 import { getInstantFromDataQuery } from '../../utils/rule-form';
 
 import { type AlertQueryOptions, EmptyQueryWrapper, QueryWrapper } from './QueryWrapper';
-import {
-  type ThresholdDefinition,
-  errorFromCurrentCondition,
-  errorFromPreviewData,
-  getThresholdsForQueries,
-} from './util';
-
-function getDataSourceSettings(query: AlertQuery): DataSourceInstanceSettings | undefined {
-  return getDataSourceSrv().getInstanceSettings(query.datasourceUid);
-}
+import { errorFromCurrentCondition, errorFromPreviewData, getThresholdsForQueries } from './util';
 
 interface Props {
   // The query configuration
@@ -47,21 +38,18 @@ interface Props {
   onSetCondition: (refId: string) => void;
 }
 
-export const QueryRows = ({
-  queries,
-  expressions,
-  data,
-  onRunQueries,
-  onQueriesChange,
-  onDuplicateQuery,
-  condition,
-  onSetCondition,
-}: Props) => {
-  const onRemoveQuery = (query: DataQuery) => {
+export class QueryRows extends PureComponent<Props> {
+  constructor(props: Props) {
+    super(props);
+  }
+
+  onRemoveQuery = (query: DataQuery) => {
+    const { queries, onQueriesChange } = this.props;
     onQueriesChange(queries.filter((q) => q.refId !== query.refId));
   };
 
-  const onChangeTimeRange = (timeRange: RelativeTimeRange, index: number) => {
+  onChangeTimeRange = (timeRange: RelativeTimeRange, index: number) => {
+    const { queries, onQueriesChange } = this.props;
     onQueriesChange(
       queries.map((item, itemIndex) => {
         if (itemIndex !== index) {
@@ -75,7 +63,8 @@ export const QueryRows = ({
     );
   };
 
-  const onChangeQueryOptions = (options: AlertQueryOptions, index: number) => {
+  onChangeQueryOptions = (options: AlertQueryOptions, index: number) => {
+    const { queries, onQueriesChange } = this.props;
     onQueriesChange(
       queries.map((item, itemIndex) => {
         if (itemIndex !== index) {
@@ -93,13 +82,15 @@ export const QueryRows = ({
     );
   };
 
-  const onChangeDataSource = (settings: DataSourceInstanceSettings, index: number) => {
+  onChangeDataSource = (settings: DataSourceInstanceSettings, index: number) => {
+    const { queries, onQueriesChange } = this.props;
+
     const updatedQueries = queries.map((item, itemIndex) => {
       if (itemIndex !== index) {
         return item;
       }
 
-      const previousSettings = getDataSourceSettings(item);
+      const previousSettings = this.getDataSourceSettings(item);
 
       // Copy model if changing to a datasource of same type.
       if (settings.type === previousSettings?.type) {
@@ -111,7 +102,9 @@ export const QueryRows = ({
     onQueriesChange(updatedQueries);
   };
 
-  const onChangeQuery = (query: DataQuery, index: number) => {
+  onChangeQuery = (query: DataQuery, index: number) => {
+    const { queries, onQueriesChange } = this.props;
+
     onQueriesChange(
       queries.map((item, itemIndex) => {
         if (itemIndex !== index) {
@@ -132,7 +125,9 @@ export const QueryRows = ({
     );
   };
 
-  const onDragEnd = (result: DropResult) => {
+  onDragEnd = (result: DropResult) => {
+    const { queries, onQueriesChange } = this.props;
+
     if (!result || !result.destination) {
       return;
     }
@@ -149,120 +144,87 @@ export const QueryRows = ({
     onQueriesChange(update);
   };
 
-  const thresholdByRefId = getThresholdsForQueries([...queries, ...expressions], condition);
+  getDataSourceSettings = (query: AlertQuery): DataSourceInstanceSettings | undefined => {
+    return getDataSourceSrv().getInstanceSettings(query.datasourceUid);
+  };
 
-  return (
-    <DragDropContext onDragEnd={onDragEnd}>
-      <Droppable droppableId="alerting-queries" direction="vertical">
-        {(provided) => {
-          return (
-            <div ref={provided.innerRef} {...provided.droppableProps}>
-              <Stack direction="column">
-                {queries.map((query, index) => (
-                  <QueryRowItem
-                    key={query.refId}
-                    query={query}
-                    index={index}
-                    queries={[...queries, ...expressions]}
-                    data={data?.[query.refId] ?? { series: [], state: LoadingState.NotStarted }}
-                    condition={condition}
-                    threshold={thresholdByRefId[query.refId]}
-                    onChangeQuery={onChangeQuery}
-                    onRemoveQuery={onRemoveQuery}
-                    onChangeDataSource={onChangeDataSource}
-                    onDuplicateQuery={onDuplicateQuery}
-                    onChangeTimeRange={onChangeTimeRange}
-                    onChangeQueryOptions={onChangeQueryOptions}
-                    onRunQueries={onRunQueries}
-                    onSetCondition={onSetCondition}
-                  />
-                ))}
-                {provided.placeholder}
-              </Stack>
-            </div>
-          );
-        }}
-      </Droppable>
-    </DragDropContext>
-  );
-};
+  render() {
+    const { queries, expressions, condition } = this.props;
+    const thresholdByRefId = getThresholdsForQueries([...queries, ...expressions], condition);
 
-interface QueryRowItemProps {
-  query: AlertQuery;
-  index: number;
-  queries: AlertQuery[];
-  data: PanelData;
-  condition: string | null;
-  threshold?: ThresholdDefinition;
-  onChangeQuery: (query: DataQuery, index: number) => void;
-  onRemoveQuery: (query: DataQuery) => void;
-  onChangeDataSource: (settings: DataSourceInstanceSettings, index: number) => void;
-  onDuplicateQuery: (query: AlertQuery) => void;
-  onChangeTimeRange: (timeRange: RelativeTimeRange, index: number) => void;
-  onChangeQueryOptions: (options: AlertQueryOptions, index: number) => void;
-  onRunQueries: () => void;
-  onSetCondition: (refId: string) => void;
-}
-
-const QueryRowItem = ({
-  query,
-  index,
-  queries,
-  data,
-  condition,
-  threshold,
-  onChangeQuery,
-  onRemoveQuery,
-  onChangeDataSource,
-  onDuplicateQuery,
-  onChangeTimeRange,
-  onChangeQueryOptions,
-  onRunQueries,
-  onSetCondition,
-}: QueryRowItemProps) => {
-  const dsSettings = getDataSourceSettings(query);
-
-  if (!dsSettings) {
     return (
-      <DatasourceNotFound
-        index={index}
-        model={query.model}
-        onUpdateDatasource={() => {
-          const defaultDataSource = getDatasourceSrv().getInstanceSettings(null);
-          if (defaultDataSource) {
-            onChangeDataSource(defaultDataSource, index);
-          }
-        }}
-        onRemoveQuery={() => onRemoveQuery(query)}
-      />
+      <DragDropContext onDragEnd={this.onDragEnd}>
+        <Droppable droppableId="alerting-queries" direction="vertical">
+          {(provided) => {
+            return (
+              <div ref={provided.innerRef} {...provided.droppableProps}>
+                <Stack direction="column">
+                  {queries.map((query, index) => {
+                    const isCondition = this.props.condition === query.refId;
+                    const data: PanelData = this.props.data?.[query.refId] ?? {
+                      series: [],
+                      state: LoadingState.NotStarted,
+                    };
+                    const dsSettings = this.getDataSourceSettings(query);
+                    let error: Error | undefined = undefined;
+                    if (data && isCondition) {
+                      error = errorFromCurrentCondition(data);
+                    } else if (data) {
+                      error = errorFromPreviewData(data);
+                    }
+
+                    if (!dsSettings) {
+                      return (
+                        <DatasourceNotFound
+                          key={`${query.refId}-${index}`}
+                          index={index}
+                          model={query.model}
+                          onUpdateDatasource={() => {
+                            const defaultDataSource = getDatasourceSrv().getInstanceSettings(null);
+                            if (defaultDataSource) {
+                              this.onChangeDataSource(defaultDataSource, index);
+                            }
+                          }}
+                          onRemoveQuery={() => {
+                            this.onRemoveQuery(query);
+                          }}
+                        />
+                      );
+                    }
+
+                    return (
+                      <QueryWrapper
+                        index={index}
+                        key={query.refId}
+                        dsSettings={dsSettings}
+                        data={data}
+                        error={error}
+                        query={query}
+                        onChangeQuery={this.onChangeQuery}
+                        onRemoveQuery={this.onRemoveQuery}
+                        queries={[...queries, ...expressions]}
+                        onChangeDataSource={this.onChangeDataSource}
+                        onDuplicateQuery={this.props.onDuplicateQuery}
+                        onChangeTimeRange={this.onChangeTimeRange}
+                        onChangeQueryOptions={this.onChangeQueryOptions}
+                        thresholds={thresholdByRefId[query.refId]?.config}
+                        thresholdsType={thresholdByRefId[query.refId]?.mode}
+                        onRunQueries={this.props.onRunQueries}
+                        condition={this.props.condition}
+                        onSetCondition={this.props.onSetCondition}
+                      />
+                    );
+                  })}
+                  {provided.placeholder}
+                </Stack>
+              </div>
+            );
+          }}
+        </Droppable>
+      </DragDropContext>
     );
   }
-
-  const isCondition = condition === query.refId;
-  const error = isCondition ? errorFromCurrentCondition(data) : errorFromPreviewData(data);
-
-  return (
-    <QueryWrapper
-      index={index}
-      dsSettings={dsSettings}
-      data={data}
-      error={error}
-      query={query}
-      onChangeQuery={onChangeQuery}
-      onRemoveQuery={onRemoveQuery}
-      queries={queries}
-      onChangeDataSource={onChangeDataSource}
-      onDuplicateQuery={onDuplicateQuery}
-      onChangeTimeRange={onChangeTimeRange}
-      onChangeQueryOptions={onChangeQueryOptions}
-      thresholds={threshold?.config}
-      thresholdsType={threshold?.mode}
-      onRunQueries={onRunQueries}
-      condition={condition}
-      onSetCondition={onSetCondition}
-    />
-  );
-};
+}
 
 function copyModel(item: AlertQuery, settings: DataSourceInstanceSettings): Omit<AlertQuery, 'datasource'> {
   return {
@@ -279,7 +241,7 @@ function newModel(item: AlertQuery, settings: DataSourceInstanceSettings): Omit<
   const isExpression = isExpressionQuery(item);
   const isInstant = isExpression ? false : getInstantFromDataQuery(item);
 
-  const newQuery: Omit<AlertQuery<AlertDataQuery>, 'datasource'> = {
+  const newQuery: Omit<AlertQuery, 'datasource'> = {
     refId: item.refId,
     relativeTimeRange: item.relativeTimeRange,
     queryType: '',
@@ -292,7 +254,7 @@ function newModel(item: AlertQuery, settings: DataSourceInstanceSettings): Omit<
   };
 
   if (isInstant && !isExpressionQuery(item)) {
-    newQuery.model.instant = isInstant;
+    (newQuery as AlertQuery<AlertDataQuery>).model.instant = isInstant;
   }
 
   return newQuery;

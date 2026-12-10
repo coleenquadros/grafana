@@ -1,7 +1,6 @@
 import { uniqueId } from 'lodash';
 
-import { config } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { config, getDataSourceSrv } from '@grafana/runtime';
 import {
   AdHocFiltersVariable,
   type AdHocFilterWithLabels,
@@ -14,6 +13,7 @@ import {
   QueryVariable,
   SceneRefreshPicker,
   SceneTimePicker,
+  SceneTimeRange,
   type SceneVariable,
   SceneVariableSet,
   ScopesVariable,
@@ -36,6 +36,7 @@ import {
   defaultQueryVariableKind,
   defaultTextVariableKind,
   defaultSwitchVariableKind,
+  defaultTimeSettingsSpec,
   type GroupByVariableKind,
   type IntervalVariableKind,
   type LibraryPanelKind,
@@ -58,7 +59,7 @@ import {
   AnnoKeyEmbedded,
   AnnoReloadOnParamsChange,
 } from 'app/features/apiserver/types';
-import { type DashboardWithLoadInfo } from 'app/features/dashboard/api/types';
+import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 import {
   getDashboardSceneProfilerWithMetadata,
   enablePanelProfilingForDashboard,
@@ -79,7 +80,6 @@ import { DashboardReloadBehavior } from '../scene/DashboardReloadBehavior';
 import { DashboardScene } from '../scene/DashboardScene';
 import { ReportInteractionBehavior } from '../scene/ReportInteractionBehavior';
 import { type DashboardLayoutManager } from '../scene/types/DashboardLayoutManager';
-import { applySupportsMultiValueOperators } from '../utils/applySupportsMultiValueOperators';
 import { getIntervalsFromQueryString } from '../utils/utils';
 
 import { transformV2ToV1AnnotationQuery } from './annotations';
@@ -87,7 +87,6 @@ import { SnapshotVariable } from './custom-variables/SnapshotVariable';
 import { migrateGroupByVariablesV2 } from './groupByMigration';
 import { layoutDeserializerRegistry } from './layoutSerializers/layoutSerializerRegistry';
 import { getDataSourceForQuery, getRuntimeVariableDataSource } from './layoutSerializers/utils';
-import { buildSceneTimeRange } from './shared/timeSettings';
 import { registerPanelInteractionsReporter } from './transformSaveModelToScene';
 import {
   transformCursorSyncV2ToV1,
@@ -111,40 +110,31 @@ export type TypedVariableModelV2 =
   | SwitchVariableKind;
 
 export function transformSaveModelSchemaV2ToScene(
-  dto: DashboardWithLoadInfo<DashboardV2Spec>,
+  dto: DashboardWithAccessInfo<DashboardV2Spec>,
   options?: LoadDashboardOptions
 ): DashboardScene {
   const { spec: dashboard, metadata, apiVersion } = dto;
 
-  const isSnapshot = Boolean(metadata.annotations?.[AnnoKeyDashboardIsSnapshot]);
-
-  // Snapshots embed their annotation results in the per-panel snapshot query data, so we must
-  // not create annotation data layers — those would fire live annotation queries (e.g. the
-  // authorized annotations endpoint, which returns 401 for snapshots). Mirrors the v1
-  // transform's `!oldModel.isSnapshot()` guard.
-  let annotationLayers: DashboardAnnotationsDataLayer[] = [];
-  if (!isSnapshot) {
-    const annotations = dashboard.annotations ?? [];
-    const found = annotations.some((item) => item.spec.builtIn);
-    if (!found) {
-      annotations.unshift(getGrafanaBuiltInAnnotation());
-    }
-
-    annotationLayers = annotations.map((annotation) => {
-      const annotationQuerySpec = transformV2ToV1AnnotationQuery(annotation);
-
-      const layerState = {
-        key: uniqueId('annotations-'),
-        query: annotationQuerySpec,
-        name: annotation.spec.name,
-        isEnabled: Boolean(annotation.spec.enable),
-        isHidden: Boolean(annotation.spec.hide),
-        placement: annotation.spec.placement,
-      };
-
-      return new DashboardAnnotationsDataLayer(layerState);
-    });
+  const annotations = dashboard.annotations ?? [];
+  const found = annotations.some((item) => item.spec.builtIn);
+  if (!found) {
+    annotations.unshift(getGrafanaBuiltInAnnotation());
   }
+
+  const annotationLayers = annotations.map((annotation) => {
+    const annotationQuerySpec = transformV2ToV1AnnotationQuery(annotation);
+
+    const layerState = {
+      key: uniqueId('annotations-'),
+      query: annotationQuerySpec,
+      name: annotation.spec.name,
+      isEnabled: Boolean(annotation.spec.enable),
+      isHidden: Boolean(annotation.spec.hide),
+      placement: annotation.spec.placement,
+    };
+
+    return new DashboardAnnotationsDataLayer(layerState);
+  });
 
   // Create alert states data layer if unified alerting is enabled
   let alertStatesLayer: AlertStatesDataLayer | undefined;
@@ -174,10 +164,9 @@ export function transformSaveModelSchemaV2ToScene(
     updatedBy: metadata.annotations?.[AnnoKeyUpdatedBy],
     folderUid: metadata.annotations?.[AnnoKeyFolder],
     folderTitle: metadata.annotations?.[AnnoKeyFolderTitle],
-    isSnapshot,
+    isSnapshot: Boolean(metadata.annotations?.[AnnoKeyDashboardIsSnapshot]),
     isEmbedded: Boolean(metadata.annotations?.[AnnoKeyEmbedded]),
     publicDashboardEnabled: dto.access.isPublic,
-    libraryPanelRepeatUnresolved: dto.libraryPanelRepeatUnresolved,
 
     // UI-only metadata, ref: DashboardModel.initMeta
     showSettings: Boolean(dto.access.canEdit),
@@ -199,7 +188,7 @@ export function transformSaveModelSchemaV2ToScene(
     .deserialize(dashboard.layout, dashboard.elements, dashboard.preload);
 
   let templateLayoutManager: DashboardLayoutManager | undefined = undefined;
-  if (dashboard.preferences?.layout) {
+  if (config.featureToggles.dashboardDefaultLayoutSelector && dashboard.preferences?.layout) {
     templateLayoutManager = layoutDeserializerRegistry
       .get(dashboard.preferences.layout.kind)
       .deserialize(dashboard.preferences.layout, {}, false);
@@ -243,7 +232,15 @@ export function transformSaveModelSchemaV2ToScene(
       uid: metadata.name,
       version: metadata.generation,
       body: layoutManager,
-      $timeRange: buildSceneTimeRange(dashboard.timeSettings),
+      $timeRange: new SceneTimeRange({
+        // Use defaults when time is empty to match DashboardModel behavior
+        from: dashboard.timeSettings.from || defaultTimeSettingsSpec().from,
+        to: dashboard.timeSettings.to || defaultTimeSettingsSpec().to,
+        fiscalYearStartMonth: dashboard.timeSettings.fiscalYearStartMonth,
+        timeZone: dashboard.timeSettings.timezone,
+        weekStart: dashboard.timeSettings.weekStart,
+        UNSAFE_nowDelay: dashboard.timeSettings.nowDelay,
+      }),
       $variables: getVariables(dashboard, meta.isSnapshot ?? false, options?.defaultVariables),
       $behaviors: [
         new behaviors.CursorSync({
@@ -257,7 +254,7 @@ export function transformSaveModelSchemaV2ToScene(
         addPanelsOnLoadBehavior,
         new DashboardReloadBehavior({
           reloadOnParamsChange:
-            getFeatureFlagClient().getBooleanValue(FlagKeys.ReloadDashboardsOnParamsChange, false) &&
+            config.featureToggles.reloadDashboardsOnParamsChange &&
             Boolean(metadata.annotations?.[AnnoReloadOnParamsChange]),
           uid: metadata.name,
         }),
@@ -324,9 +321,6 @@ function createVariablesForDashboard(dashboard: DashboardV2Spec, defaultVariable
     // Added temporarily to allow skipping non-compatible variables
     .filter(isDefined);
 
-  // Nearest scope wins: a dashboard-local variable shadows a default (e.g. predefined
-  // global/folder) variable of the same name.
-  const localNames = new Set(variableObjects.map((v) => v.state.name));
   const defaultVariableObjects = defaultVariables
     .map((v) => {
       try {
@@ -336,8 +330,7 @@ function createVariablesForDashboard(dashboard: DashboardV2Spec, defaultVariable
         return null;
       }
     })
-    .filter(isDefined)
-    .filter((v) => !localNames.has(v.state.name));
+    .filter(isDefined);
 
   // Explicitly disable scopes for public dashboards
   if (config.featureToggles.scopeFilters && !config.publicDashboardAccessToken) {
@@ -383,19 +376,22 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       baseFilters: variable.spec.baseFilters ?? [],
       defaultKeys: variable.spec.defaultKeys.length ? variable.spec.defaultKeys : undefined,
       useQueriesAsFilterForOptions: true,
-      applicabilityEnabled: getFeatureFlagClient().getBooleanValue(FlagKeys.PerPanelNonApplicableDrilldowns, false),
-      drilldownRecommendationsEnabled: true,
+      applicabilityEnabled: !!config.featureToggles.perPanelNonApplicableDrilldowns,
+      drilldownRecommendationsEnabled:
+        config.featureToggles.drilldownRecommendations || config.featureToggles.dashboardUnifiedDrilldownControls,
       $behaviors: [new ReportInteractionBehavior({})],
-      supportsMultiValueOperators: false,
-      collapsible: true,
-      enableGroupBy: variable.spec.enableGroupBy ?? false,
+      supportsMultiValueOperators: Boolean(
+        getDataSourceSrv().getInstanceSettings({ type: ds?.type })?.meta.multiValueFilterOperators
+      ),
+      collapsible: config.featureToggles.dashboardUnifiedDrilldownControls,
+      enableGroupBy: config.featureToggles.dashboardUnifiedDrilldownControls
+        ? (variable.spec.enableGroupBy ?? false)
+        : false,
     };
     if (variable.spec.allowCustomValue !== undefined) {
       adhocVariableState.allowCustomValue = variable.spec.allowCustomValue;
     }
-    const adhocVariable = new AdHocFiltersVariable(adhocVariableState);
-    applySupportsMultiValueOperators(adhocVariable, ds?.type);
-    return adhocVariable;
+    return new AdHocFiltersVariable(adhocVariableState);
   }
 
   if (variable.kind === defaultCustomVariableKind().kind) {
@@ -529,8 +525,9 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       skipUrlSync: variable.spec.skipUrlSync,
       isMulti: variable.spec.multi,
       hide: transformVariableHideToEnumV1(variable.spec.hide),
-      applicabilityEnabled: getFeatureFlagClient().getBooleanValue(FlagKeys.PerPanelNonApplicableDrilldowns, false),
-      drilldownRecommendationsEnabled: true,
+      applicabilityEnabled: !!config.featureToggles.perPanelNonApplicableDrilldowns,
+      drilldownRecommendationsEnabled:
+        config.featureToggles.drilldownRecommendations || config.featureToggles.dashboardUnifiedDrilldownControls,
       // @ts-expect-error
       defaultOptions: variable.options,
       defaultValue: variable.spec.defaultValue
@@ -600,7 +597,7 @@ function createVariablesForSnapshot(dashboard: DashboardV2Spec): SceneVariableSe
             v.group
           );
 
-          const adhocVariable = new AdHocFiltersVariable({
+          return new AdHocFiltersVariable({
             name: v.spec.name,
             label: v.spec.label,
             readOnly: true,
@@ -613,16 +610,15 @@ function createVariablesForSnapshot(dashboard: DashboardV2Spec): SceneVariableSe
             baseFilters: v.spec.baseFilters ?? [],
             defaultKeys: v.spec.defaultKeys?.length ? v.spec.defaultKeys : undefined,
             useQueriesAsFilterForOptions: true,
-            applicabilityEnabled: getFeatureFlagClient().getBooleanValue(
-              FlagKeys.PerPanelNonApplicableDrilldowns,
-              false
+            applicabilityEnabled: !!config.featureToggles.perPanelNonApplicableDrilldowns,
+            supportsMultiValueOperators: Boolean(
+              getDataSourceSrv().getInstanceSettings({ type: ds?.type })?.meta.multiValueFilterOperators
             ),
-            supportsMultiValueOperators: false,
-            enableGroupBy: v.spec.enableGroupBy ?? false,
+            enableGroupBy: config.featureToggles.dashboardUnifiedDrilldownControls
+              ? (v.spec.enableGroupBy ?? false)
+              : false,
             $behaviors: [new ReportInteractionBehavior({})],
           });
-          applySupportsMultiValueOperators(adhocVariable, ds?.type);
-          return adhocVariable;
         }
         // for other variable types we are using the SnapshotVariable
         return createSnapshotVariable(v);

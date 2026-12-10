@@ -38,7 +38,6 @@ export function FeatureHighlightsTabPage({
   const info = useDataSourceInfo({
     dataSourcePluginName: pageNav.dataSourcePluginName,
     alertingSupported: dataSourceHeader.alertingSupported,
-    alertingLoading: dataSourceHeader.alertingLoading,
   });
 
   return (
@@ -117,7 +116,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   image: css({
     width: '100%',
     borderRadius: theme.shape.radius.default,
-    boxShadow: theme.flags.visualDesignRefresh ? theme.shadows.z1 : theme.shadows.z3,
+    boxShadow: theme.shadows.z3,
   }),
   buttonIcon: css({
     marginRight: theme.spacing(1),

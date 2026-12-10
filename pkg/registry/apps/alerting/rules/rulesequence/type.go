@@ -3,12 +3,12 @@ package rulesequence
 import (
 	"strings"
 
-	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
+	model "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
-var kind = v1beta1.RuleSequenceKind()
+var kind = model.RuleSequenceKind()
 
 var ResourceInfo = utils.NewResourceInfo(kind.Group(), kind.Version(),
 	kind.GroupVersionResource().Resource, strings.ToLower(kind.Kind()), kind.Kind(),

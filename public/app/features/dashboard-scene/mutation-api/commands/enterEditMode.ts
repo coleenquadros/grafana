@@ -22,7 +22,9 @@ export const enterEditModeCommand: MutationCommand<Record<string, never>> = {
     try {
       const wasEditing = scene.state.isEditing ?? false;
 
-      scene.onEnterEditMode('assistant');
+      if (!wasEditing) {
+        scene.onEnterEditMode();
+      }
 
       return {
         success: true,

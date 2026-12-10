@@ -106,14 +106,13 @@ func (e Exception) Message() string {
 
 // String is the string representation of an Exception
 func (e Exception) String() string {
-	var stacktrace strings.Builder
-	stacktrace.WriteString(e.Message())
+	var stacktrace = e.Message()
 	if e.Stacktrace != nil {
 		for _, frame := range e.Stacktrace.Frames {
-			stacktrace.WriteString(frame.String())
+			stacktrace += frame.String()
 		}
 	}
-	return stacktrace.String()
+	return stacktrace
 }
 
 // KeyVal representation of the exception object

@@ -4,14 +4,13 @@ import { DashboardCursorSync } from '@grafana/schema';
 import { DashboardAnnotationsDataLayer } from '../scene/DashboardAnnotationsDataLayer';
 import { DashboardControls } from '../scene/DashboardControls';
 import { DashboardDataLayerSet } from '../scene/DashboardDataLayerSet';
-import { DashboardScene } from '../scene/DashboardScene';
+import { DashboardScene, type DashboardSceneState } from '../scene/DashboardScene';
 import { VizPanelLinks, VizPanelLinksMenu } from '../scene/PanelLinks';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
-import { type DashboardSceneState } from '../scene/types/dashboard';
 
-import { dashboardSceneGraph } from './dashboardSceneGraph';
-import { findVizPanelByKey } from './findVizPanel';
+import { dashboardSceneGraph, getNextPanelId } from './dashboardSceneGraph';
+import { findVizPanelByKey } from './utils';
 
 describe('dashboardSceneGraph', () => {
   describe('getPanelLinks', () => {
@@ -65,6 +64,24 @@ describe('dashboardSceneGraph', () => {
       const cursorSync = dashboardSceneGraph.getCursorSync(scene);
 
       expect(cursorSync).toBeUndefined();
+    });
+  });
+
+  describe('getNextPanelId', () => {
+    it('should get next panel id in a simple 3 panel layout', () => {
+      const scene = buildTestScene();
+      const id = getNextPanelId(scene);
+
+      expect(id).toBe(3);
+    });
+
+    it('should return 1 if no panels are found', () => {
+      const scene = buildTestScene();
+
+      const grid = scene.state.body as DefaultGridLayoutManager;
+      grid.state.grid.setState({ children: [] });
+      const id = getNextPanelId(scene);
+      expect(id).toBe(1);
     });
   });
 });

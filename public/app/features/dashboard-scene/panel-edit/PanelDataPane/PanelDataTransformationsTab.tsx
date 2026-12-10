@@ -20,7 +20,7 @@ import { Button, ButtonGroup, ConfirmModal, Tab, useStyles2 } from '@grafana/ui'
 import { TransformationOperationRows } from 'app/features/dashboard/components/TransformationsEditor/TransformationOperationRows';
 import { ExpressionQueryType } from 'app/features/expressions/types';
 
-import { getQueryRunnerFor } from '../../utils/getQueryRunnerFor';
+import { getQueryRunnerFor } from '../../utils/utils';
 import { TRANSFORMATION_EDIT_INTERACTION_THROTTLE_TIME } from '../PanelEditNext/constants';
 
 import { EmptyTransformationsMessage } from './EmptyTransformationsMessage';
@@ -28,7 +28,9 @@ import { PanelDataPane } from './PanelDataPane';
 import { PanelDataQueriesTab } from './PanelDataQueriesTab';
 import { TransformationsDrawer } from './TransformationsDrawer';
 import { type PanelDataPaneTab, type PanelDataTabHeaderProps, TabId } from './types';
+import { scrollToQueryRow } from './utils';
 
+const SET_TIMEOUT = 750;
 const reportTransformationEditInteraction = throttle((context: string, type: string) => {
   reportInteraction('grafana_panel_transformations_clicked', {
     context,
@@ -109,12 +111,22 @@ export function PanelDataTransformationsTabRendered({ model }: SceneComponentPro
     }
 
     // Always create a new SQL expression (it will be added to the end of the queries array)
-    const refId = queriesTab.onAddExpressionOfType(ExpressionQueryType.sql);
+    queriesTab.onAddExpressionOfType(ExpressionQueryType.sql);
 
-    // Navigate to the Queries tab. The tab renders asynchronously (datasource loading),
-    // so the new query row scrolls itself into view once it appears, driven by this state.
+    // Navigate to the Queries tab
     parent.onChangeTab(queriesTab);
-    queriesTab.setState({ scrollToRefId: refId });
+
+    // Scroll to the newly created SQL query after tab renders
+    setTimeout(() => {
+      const queries = queriesTab.getQueries();
+      // The newly added query is the last one in the array
+      if (queries.length > 0) {
+        const newQuery = queries[queries.length - 1];
+        if (newQuery?.refId) {
+          scrollToQueryRow(newQuery.refId);
+        }
+      }
+    }, SET_TIMEOUT);
   }, [model]);
 
   const onAddTransformation = useCallback(

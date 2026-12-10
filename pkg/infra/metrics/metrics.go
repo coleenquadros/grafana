@@ -6,13 +6,12 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/grafana/grafana/pkg/infra/metrics/metricutil"
+	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 // ExporterName is used as namespace for exposing prometheus metrics
 const ExporterName = "grafana"
-
-// cacheUsageStatuses must match accesscontrol.CacheUsageStatuses.
-var cacheUsageStatuses = []string{"hit", "miss"}
 
 var (
 	// MInstanceStart is a metric counter for started instances
@@ -634,13 +633,13 @@ func init() {
 		Name:      "access_permissions_cache_usage",
 		Help:      "access control permissions cache hit/miss",
 		Namespace: ExporterName,
-	}, []string{"status"}, map[string][]string{"status": cacheUsageStatuses})
+	}, []string{"status"}, map[string][]string{"status": accesscontrol.CacheUsageStatuses})
 
 	MAccessSearchUserPermissionsCacheUsage = metricutil.NewCounterVecStartingAtZero(prometheus.CounterOpts{
 		Name:      "access_search_user_permissions_cache_usage",
 		Help:      "access control search user permissions cache hit/miss",
 		Namespace: ExporterName,
-	}, []string{"status"}, map[string][]string{"status": cacheUsageStatuses})
+	}, []string{"status"}, map[string][]string{"status": accesscontrol.CacheUsageStatuses})
 
 	MAccessResourcePermissionsBackend = metricutil.NewCounterVecStartingAtZero(prometheus.CounterOpts{
 		Name:      "access_resource_permissions_backend_total",
@@ -691,9 +690,9 @@ func init() {
 }
 
 // SetBuildInformation sets the build information for this binary
-func SetBuildInformation(reg prometheus.Registerer, version, revision, branch string, buildTimestamp int64, isEnterprise bool) {
+func SetBuildInformation(reg prometheus.Registerer, version, revision, branch string, buildTimestamp int64) {
 	edition := "oss"
-	if isEnterprise {
+	if setting.IsEnterprise {
 		edition = "enterprise"
 	}
 

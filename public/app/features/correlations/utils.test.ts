@@ -19,11 +19,13 @@ import * as utils from './utils';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
-  getDataSourceInstance: jest.fn().mockResolvedValue({
-    name: 'getTest',
-    getRef: () => {
-      return { type: 'testTypeFromLookup', uid: 'testUidFromLookup' };
-    },
+  getDataSourceSrv: jest.fn().mockReturnValue({
+    get: jest.fn().mockResolvedValue({
+      name: 'getTest',
+      getRef: () => {
+        return { type: 'testTypeFromLookup', uid: 'testUidFromLookup' };
+      },
+    }),
   }),
 }));
 

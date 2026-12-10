@@ -3,7 +3,7 @@ import { useAsync } from 'react-use';
 
 import { CoreApp } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { getDataSourceInstance } from '@grafana/runtime';
+import { getDataSourceSrv } from '@grafana/runtime';
 import { Field, LoadingPlaceholder, Alert, TextLink } from '@grafana/ui';
 
 interface Props {
@@ -22,7 +22,7 @@ export const QueryEditorField = ({ dsUid, invalid, error, name }: Props) => {
     if (!dsUid) {
       return;
     }
-    return getDataSourceInstance(dsUid);
+    return getDataSourceSrv().get(dsUid);
   }, [dsUid]);
 
   const QueryEditor = datasource?.components?.QueryEditor;

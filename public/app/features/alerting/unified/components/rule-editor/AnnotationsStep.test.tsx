@@ -5,7 +5,7 @@ import { byRole, byTestId } from 'testing-library-selector';
 
 import { DashboardSearchItemType } from '../../../../search/types';
 import { mockDashboardApi, setupMswServer } from '../../mockApi';
-import { mockDashboardSearchItem, mockDashboardV2Dto } from '../../mocks';
+import { mockDashboardDto, mockDashboardSearchItem } from '../../mocks';
 import { getDefaultFormValues } from '../../rule-editor/formDefaults';
 import { type RuleFormValues } from '../../types/rule-form';
 import { Annotation } from '../../utils/constants';
@@ -76,7 +76,7 @@ describe('AnnotationsField', function () {
       ]);
 
       mockDashboardApi(server).dashboard(
-        mockDashboardV2Dto({
+        mockDashboardDto({
           title: 'My dashboard',
           uid: 'dash-test-uid',
           panels: [
@@ -104,7 +104,7 @@ describe('AnnotationsField', function () {
       ]);
 
       mockDashboardApi(server).dashboard(
-        mockDashboardV2Dto({
+        mockDashboardDto({
           title: 'My dashboard',
           uid: 'dash-test-uid',
           panels: [
@@ -132,6 +132,67 @@ describe('AnnotationsField', function () {
       expect(annotationValueElements[1]).toHaveTextContent('2');
     });
 
+    it('should not show rows as panels', async function () {
+      mockDashboardApi(server).search([
+        mockDashboardSearchItem({ title: 'My dashboard', uid: 'dash-test-uid', type: DashboardSearchItemType.DashDB }),
+      ]);
+
+      mockDashboardApi(server).dashboard(
+        mockDashboardDto({
+          title: 'My dashboard',
+          uid: 'dash-test-uid',
+          panels: [
+            { id: 1, title: 'Row panel', type: 'row' },
+            { id: 2, title: 'First panel', type: 'timeseries' },
+          ],
+        })
+      );
+
+      const { user } = render(<FormWrapper />);
+
+      await user.click(ui.setDashboardButton.get());
+      expect(ui.dashboardPicker.confirmButton.get()).toBeDisabled();
+
+      await user.click(await screen.findByTitle('My dashboard'));
+
+      expect(await screen.findByText('First panel')).toBeInTheDocument();
+      expect(screen.queryByText('Row panel')).not.toBeInTheDocument();
+    });
+
+    it('should show panels within collapsed rows', async function () {
+      mockDashboardApi(server).search([
+        mockDashboardSearchItem({ title: 'My dashboard', uid: 'dash-test-uid', type: DashboardSearchItemType.DashDB }),
+      ]);
+
+      mockDashboardApi(server).dashboard(
+        mockDashboardDto({
+          title: 'My dashboard',
+          uid: 'dash-test-uid',
+          panels: [
+            { id: 1, title: 'First panel', type: 'timeseries' },
+            {
+              id: 2,
+              title: 'Row panel',
+              collapsed: true,
+              type: 'row',
+              panels: [{ id: 3, title: 'Panel within collapsed row', type: 'timeseries' }],
+            },
+          ],
+        })
+      );
+
+      const { user } = render(<FormWrapper />);
+
+      await user.click(ui.setDashboardButton.get());
+      expect(ui.dashboardPicker.confirmButton.get()).toBeDisabled();
+
+      await user.click(await screen.findByTitle('My dashboard'));
+
+      expect(await screen.findByText('First panel')).toBeInTheDocument();
+      expect(screen.queryByText('Row panel')).not.toBeInTheDocument();
+      expect(await screen.findByText('Panel within collapsed row')).toBeInTheDocument();
+    });
+
     // this test _should_ work in theory but something is stopping the 'onClick' function on the dashboard item
     // to trigger "handleDashboardChange" – skipping it for now but has been manually tested.
     it.skip('should update existing dashboard and panel identifies', async function () {
@@ -145,7 +206,7 @@ describe('AnnotationsField', function () {
       ]);
 
       mockDashboardApi(server).dashboard(
-        mockDashboardV2Dto({
+        mockDashboardDto({
           title: 'My dashboard',
           uid: 'dash-test-uid',
           panels: [
@@ -155,7 +216,7 @@ describe('AnnotationsField', function () {
         })
       );
       mockDashboardApi(server).dashboard(
-        mockDashboardV2Dto({
+        mockDashboardDto({
           title: 'My other dashboard',
           uid: 'dash-other-uid',
           panels: [{ id: 3, title: 'Third panel', type: 'timeseries' }],
@@ -206,13 +267,13 @@ describe('AnnotationsField', function () {
     ]);
 
     mockDashboardApi(server).dashboard(
-      mockDashboardV2Dto({
+      mockDashboardDto({
         title: 'My dashboard',
         uid: 'dash-test-uid',
         panels: [
           { id: 1, title: 'First panel', type: 'bar' },
           { id: 2, title: 'Second panel', type: 'graph' },
-          { id: 3, type: 'timeseries' }, // Panels might NOT have a title
+          { type: 'timeseries' }, // Panels might NOT have id and title fields
         ],
       })
     );
@@ -233,14 +294,10 @@ describe('AnnotationsField', function () {
     ]);
 
     mockDashboardApi(server).dashboard(
-      mockDashboardV2Dto({
+      mockDashboardDto({
         title: 'My dashboard',
         uid: 'dash-test-uid',
-        panels: [
-          { id: 2, type: 'timeseries' },
-          { id: 4, type: 'graph' },
-          { id: 5, title: 'Graph', type: 'graph' },
-        ],
+        panels: [{ type: 'row' }, { type: 'timeseries' }, { id: 4, type: 'graph' }, { title: 'Graph', type: 'graph' }],
       })
     );
 

@@ -5,7 +5,6 @@ import { render } from 'test/test-utils';
 import { type ComponentTypeWithExtensionMeta, OrgRole } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { setBackendSrv, setPluginComponentsHook, type usePluginComponents } from '@grafana/runtime';
-import { setupMockServer } from '@grafana/test-utils/server';
 
 import { backendSrv } from '../../core/services/backend_srv';
 import { createComponentWithMeta } from '../plugins/extensions/usePluginComponents';
@@ -19,8 +18,6 @@ jest.mock('app/features/dashboard/api/dashboard_api', () => ({
     getDashboardDTO: jest.fn().mockResolvedValue({}),
   }),
 }));
-
-setupMockServer();
 
 const defaultProps: Props = {
   ...initialUserState,
@@ -209,19 +206,18 @@ describe('UserProfileEditPage', () => {
       expect(saveProfile()).toBeInTheDocument();
     });
 
-    it('should show Preferences as a level-two heading in its group', async () => {
+    it('should show shared preferences', async () => {
       await getTestContext();
 
-      const preferences = await screen.findByRole('group', { name: 'Preferences' });
-      expect(within(preferences).getByRole('heading', { name: 'Preferences', level: 2 })).toBeInTheDocument();
+      // SharedPreferences itself is tested, so here just make sure it's being rendered
+      expect(screen.getByLabelText('Home Dashboard')).toBeInTheDocument();
     });
 
     describe('and teams are loading', () => {
-      it('should show teams loading placeholder without a Teams heading', async () => {
+      it('should show teams loading placeholder', async () => {
         await getTestContext({ teamsAreLoading: true });
 
         expect(screen.getByText(/loading teams\.\.\./i)).toBeInTheDocument();
-        expect(screen.queryByRole('heading', { name: 'Teams', level: 2 })).not.toBeInTheDocument();
       });
     });
 
@@ -230,18 +226,9 @@ describe('UserProfileEditPage', () => {
         await getTestContext();
 
         const { teamsTable, teamsRow } = getSelectors();
-        expect(screen.getByRole('heading', { name: /teams/i, level: 2 })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: /teams/i })).toBeInTheDocument();
         expect(teamsTable()).toBeInTheDocument();
         expect(teamsRow()).toBeInTheDocument();
-      });
-    });
-
-    describe('and no teams are loaded', () => {
-      it('should not show a Teams heading', async () => {
-        await getTestContext({ teams: [] });
-
-        expect(screen.getByRole('heading', { name: 'Preferences', level: 2 })).toBeInTheDocument();
-        expect(screen.queryByRole('heading', { name: 'Teams', level: 2 })).not.toBeInTheDocument();
       });
     });
 

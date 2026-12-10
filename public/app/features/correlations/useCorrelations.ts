@@ -1,12 +1,7 @@
 import { useAsyncFn } from 'react-use';
 import { lastValueFrom } from 'rxjs';
 
-import {
-  type FetchResponse,
-  type CorrelationData,
-  type CorrelationsData,
-  getDataSourceInstanceSettings,
-} from '@grafana/runtime';
+import { getDataSourceSrv, type FetchResponse, type CorrelationData, type CorrelationsData } from '@grafana/runtime';
 import { getLogger } from '@grafana/runtime/unstable';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 
@@ -28,13 +23,10 @@ export interface CorrelationsResponse {
   totalCount: number;
 }
 
-export const toEnrichedCorrelationData = async ({
-  sourceUID,
-  ...correlation
-}: Correlation): Promise<CorrelationData | undefined> => {
-  const sourceDatasource = await getDataSourceInstanceSettings(sourceUID);
+export const toEnrichedCorrelationData = ({ sourceUID, ...correlation }: Correlation): CorrelationData | undefined => {
+  const sourceDatasource = getDataSourceSrv().getInstanceSettings(sourceUID);
   const targetDatasource =
-    correlation.type === 'query' ? await getDataSourceInstanceSettings(correlation.targetUID) : undefined;
+    correlation.type === 'query' ? getDataSourceSrv().getInstanceSettings(correlation.targetUID) : undefined;
 
   // According to #72258 we will remove logic to handle orgId=0/null as global correlations.
   // This logging is to check if there are any customers who did not migrate existing correlations.
@@ -77,15 +69,10 @@ export const toEnrichedCorrelationData = async ({
 
 const validSourceFilter = (correlation: CorrelationData | undefined): correlation is CorrelationData => !!correlation;
 
-export const toEnrichedCorrelationsData = async (
-  correlationsResponse: CorrelationsResponse
-): Promise<CorrelationsData> => {
-  const correlations = (await Promise.all(correlationsResponse.correlations.map(toEnrichedCorrelationData))).filter(
-    validSourceFilter
-  );
+export const toEnrichedCorrelationsData = (correlationsResponse: CorrelationsResponse): CorrelationsData => {
   return {
     ...correlationsResponse,
-    correlations,
+    correlations: correlationsResponse.correlations.map(toEnrichedCorrelationData).filter(validSourceFilter),
   };
 };
 
@@ -123,8 +110,8 @@ export const useCorrelations = () => {
     async ({ sourceUID, ...correlation }) => {
       return backend
         .post<CreateCorrelationResponse>(`/api/datasources/uid/${sourceUID}/correlations`, correlation)
-        .then(async (response) => {
-          const enrichedCorrelation = await toEnrichedCorrelationData(response.result);
+        .then((response) => {
+          const enrichedCorrelation = toEnrichedCorrelationData(response.result);
           if (enrichedCorrelation !== undefined) {
             return enrichedCorrelation;
           } else {
@@ -145,8 +132,8 @@ export const useCorrelations = () => {
     ({ sourceUID, uid, ...correlation }) =>
       backend
         .patch<UpdateCorrelationResponse>(`/api/datasources/uid/${sourceUID}/correlations/${uid}`, correlation)
-        .then(async (response) => {
-          const enrichedCorrelation = await toEnrichedCorrelationData(response.result);
+        .then((response) => {
+          const enrichedCorrelation = toEnrichedCorrelationData(response.result);
           if (enrichedCorrelation !== undefined) {
             return enrichedCorrelation;
           } else {

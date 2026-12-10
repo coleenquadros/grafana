@@ -1,8 +1,6 @@
 package notifications
 
 import (
-	"maps"
-
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -25,7 +23,6 @@ type Message struct {
 	SingleEmail      bool
 	From             string
 	Subject          string
-	ContentTypes     []string // keys of Body, most preferred first
 	Body             map[string]string
 	Info             string
 	ReplyTo          []string
@@ -44,6 +41,8 @@ func setDefaultTemplateData(cfg *setting.Cfg, data map[string]any, u *user.User)
 		data["Name"] = u.NameOrFallback()
 	}
 	dataCopy := map[string]any{}
-	maps.Copy(dataCopy, data)
+	for k, v := range data {
+		dataCopy[k] = v
+	}
 	data["TemplateData"] = dataCopy
 }

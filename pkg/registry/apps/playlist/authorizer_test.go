@@ -2,31 +2,18 @@ package playlist
 
 import (
 	"context"
+	"strings"
 	"testing"
 
-	"github.com/open-feature/go-sdk/openfeature"
-	"github.com/open-feature/go-sdk/openfeature/memprovider"
-	oftesting "github.com/open-feature/go-sdk/openfeature/testing"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
-	authlib "github.com/grafana/authlib/types"
-
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/setting"
 )
-
-var provider = oftesting.NewTestProvider()
-
-func TestMain(m *testing.M) {
-	if err := openfeature.SetProviderAndWait(provider); err != nil {
-		panic(err)
-	}
-	m.Run()
-}
 
 // mockAttributes implements authorizer.Attributes for testing
 type mockAttributes struct {
@@ -37,34 +24,42 @@ type mockAttributes struct {
 
 func (m *mockAttributes) IsResourceRequest() bool { return m.isResourceRequest }
 func (m *mockAttributes) GetVerb() string         { return m.verb }
-func (m *mockAttributes) GetAPIGroup() string     { return "playlist.grafana.app" }
-func (m *mockAttributes) GetResource() string     { return "playlists" }
-func (m *mockAttributes) GetNamespace() string    { return "default" }
-func (m *mockAttributes) GetName() string         { return "my-playlist" }
-func (m *mockAttributes) GetPath() string         { return "" }
 
-func installerWithToggle(t *testing.T, on bool, ac authlib.AccessClient) *AppInstaller {
-	provider.UsingFlags(t, map[string]memprovider.InMemoryFlag{
-		featuremgmt.FlagPlaylistsRBAC: setting.NewInMemoryFlag(featuremgmt.FlagPlaylistsRBAC, on),
-	})
+func installerWithToggle(on bool, ac accesscontrol.AccessControl) *AppInstaller {
+	var features featuremgmt.FeatureToggles
+	if on {
+		features = featuremgmt.WithFeatures(featuremgmt.FlagPlaylistsRBAC)
+	} else {
+		features = featuremgmt.WithFeatures()
+	}
 	return &AppInstaller{
-		accessClient: ac,
-		logger:       log.NewNopLogger(),
+		features:      features,
+		accessControl: ac,
+		logger:        log.NewNopLogger(),
 	}
 }
 
-// mockAccessClient implements authlib.AccessClient for testing
-type mockAccessClient struct {
-	authlib.AccessClient
-	checkFunc func(ctx context.Context, info authlib.AuthInfo, req authlib.CheckRequest) (authlib.CheckResponse, error)
+// mockAccessControl implements accesscontrol.AccessControl for testing
+type mockAccessControl struct {
+	accesscontrol.AccessControl
+	evaluateFunc func(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error)
 }
 
-func (m *mockAccessClient) Check(ctx context.Context, info authlib.AuthInfo, req authlib.CheckRequest, _ string) (authlib.CheckResponse, error) {
-	if m.checkFunc != nil {
-		return m.checkFunc(ctx, info, req)
+func (m *mockAccessControl) Evaluate(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
+	if m.evaluateFunc != nil {
+		return m.evaluateFunc(ctx, user, evaluator)
 	}
-	return authlib.CheckResponse{}, nil
+	return false, nil
 }
+
+func (m *mockAccessControl) RegisterScopeAttributeResolver(prefix string, resolver accesscontrol.ScopeAttributeResolver) {
+}
+
+func (m *mockAccessControl) WithoutResolvers() accesscontrol.AccessControl {
+	return m
+}
+
+func (m *mockAccessControl) InvalidateResolverCache(orgID int64, scope string) {}
 
 func TestGetAuthorizer(t *testing.T) {
 	tests := []struct {
@@ -74,87 +69,101 @@ func TestGetAuthorizer(t *testing.T) {
 		hasPermission    bool
 		withoutUser      bool
 		expectedDecision authorizer.Decision
+		expectedAction   string
 		expectedReason   string
 	}{
+		// Read verbs → playlists:read
 		{
-			name:             "get with permission allows",
+			name:             "get with read permission allows",
 			verb:             "get",
 			isResourceReq:    true,
 			hasPermission:    true,
 			expectedDecision: authorizer.DecisionAllow,
+			expectedAction:   ActionPlaylistsRead,
 		},
 		{
-			name:             "get without permission denies",
+			name:             "get without read permission denies",
 			verb:             "get",
 			isResourceReq:    true,
 			hasPermission:    false,
 			expectedDecision: authorizer.DecisionDeny,
+			expectedAction:   ActionPlaylistsRead,
 			expectedReason:   "insufficient permissions",
 		},
 		{
-			name:             "list with permission allows",
+			name:             "list with read permission allows",
 			verb:             "list",
 			isResourceReq:    true,
 			hasPermission:    true,
 			expectedDecision: authorizer.DecisionAllow,
+			expectedAction:   ActionPlaylistsRead,
 		},
 		{
-			name:             "watch with permission allows",
+			name:             "watch with read permission allows",
 			verb:             "watch",
 			isResourceReq:    true,
 			hasPermission:    true,
 			expectedDecision: authorizer.DecisionAllow,
+			expectedAction:   ActionPlaylistsRead,
 		},
+		// Write verbs → playlists:write
 		{
-			name:             "create with permission allows",
+			name:             "create with write permission allows",
 			verb:             "create",
 			isResourceReq:    true,
 			hasPermission:    true,
 			expectedDecision: authorizer.DecisionAllow,
+			expectedAction:   ActionPlaylistsWrite,
 		},
 		{
-			name:             "create without permission denies",
+			name:             "create without write permission denies",
 			verb:             "create",
 			isResourceReq:    true,
 			hasPermission:    false,
 			expectedDecision: authorizer.DecisionDeny,
+			expectedAction:   ActionPlaylistsWrite,
 			expectedReason:   "insufficient permissions",
 		},
 		{
-			name:             "update with permission allows",
+			name:             "update with write permission allows",
 			verb:             "update",
 			isResourceReq:    true,
 			hasPermission:    true,
 			expectedDecision: authorizer.DecisionAllow,
+			expectedAction:   ActionPlaylistsWrite,
 		},
 		{
-			name:             "patch with permission allows",
+			name:             "patch with write permission allows",
 			verb:             "patch",
 			isResourceReq:    true,
 			hasPermission:    true,
 			expectedDecision: authorizer.DecisionAllow,
+			expectedAction:   ActionPlaylistsWrite,
 		},
 		{
-			name:             "delete with permission allows",
+			name:             "delete with write permission allows",
 			verb:             "delete",
 			isResourceReq:    true,
 			hasPermission:    true,
 			expectedDecision: authorizer.DecisionAllow,
+			expectedAction:   ActionPlaylistsWrite,
 		},
 		{
-			name:             "delete without permission denies",
+			name:             "delete without write permission denies",
 			verb:             "delete",
 			isResourceReq:    true,
 			hasPermission:    false,
 			expectedDecision: authorizer.DecisionDeny,
+			expectedAction:   ActionPlaylistsWrite,
 			expectedReason:   "insufficient permissions",
 		},
 		{
-			name:             "deletecollection with permission allows",
+			name:             "deletecollection with write permission allows",
 			verb:             "deletecollection",
 			isResourceReq:    true,
 			hasPermission:    true,
 			expectedDecision: authorizer.DecisionAllow,
+			expectedAction:   ActionPlaylistsWrite,
 		},
 		// Edge cases
 		{
@@ -183,15 +192,20 @@ func TestGetAuthorizer(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var checked *authlib.CheckRequest
-			mockAC := &mockAccessClient{
-				checkFunc: func(ctx context.Context, info authlib.AuthInfo, req authlib.CheckRequest) (authlib.CheckResponse, error) {
-					checked = &req
-					return authlib.CheckResponse{Allowed: tt.hasPermission}, nil
+			var evaluatedAction string
+			mockAC := &mockAccessControl{
+				evaluateFunc: func(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
+					evalStr := evaluator.String()
+					if strings.Contains(evalStr, ActionPlaylistsRead) {
+						evaluatedAction = ActionPlaylistsRead
+					} else if strings.Contains(evalStr, ActionPlaylistsWrite) {
+						evaluatedAction = ActionPlaylistsWrite
+					}
+					return tt.hasPermission, nil
 				},
 			}
 
-			installer := installerWithToggle(t, true, mockAC)
+			installer := installerWithToggle(true, mockAC)
 
 			attrs := &mockAttributes{
 				isResourceRequest: tt.isResourceReq,
@@ -220,23 +234,17 @@ func TestGetAuthorizer(t *testing.T) {
 			if tt.expectedReason != "" {
 				assert.Contains(t, reason, tt.expectedReason)
 			}
-			if tt.isResourceReq && !tt.withoutUser && tt.verb != "unsupported" {
-				require.NotNil(t, checked)
-				assert.Equal(t, authlib.CheckRequest{
-					Verb:      tt.verb,
-					Group:     "playlist.grafana.app",
-					Resource:  "playlists",
-					Namespace: "default",
-				}, *checked)
-			} else {
-				assert.Nil(t, checked)
+			if tt.isResourceReq && !tt.withoutUser && tt.expectedAction != "" && tt.verb != "unsupported" {
+				assert.Equal(t, tt.expectedAction, evaluatedAction)
 			}
 		})
 	}
 }
 
 func TestGetAuthorizerToggleOff(t *testing.T) {
-	mockAC := &mockAccessClient{}
+	mockAC := &mockAccessControl{}
+	installer := installerWithToggle(false, mockAC)
+	auth := installer.GetAuthorizer()
 
 	noneCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
 		OrgID:   1,
@@ -250,7 +258,6 @@ func TestGetAuthorizerToggleOff(t *testing.T) {
 	})
 
 	t.Run("non-resource request defers regardless of role", func(t *testing.T) {
-		auth := installerWithToggle(t, false, mockAC).GetAuthorizer()
 		attrs := &mockAttributes{isResourceRequest: false, verb: "get"}
 		decision, _, err := auth.Authorize(noneCtx, attrs)
 		require.NoError(t, err)
@@ -258,7 +265,6 @@ func TestGetAuthorizerToggleOff(t *testing.T) {
 	})
 
 	t.Run("None role with read verb allows (hotfix)", func(t *testing.T) {
-		auth := installerWithToggle(t, false, mockAC).GetAuthorizer()
 		for _, verb := range []string{"get", "list", "watch"} {
 			attrs := &mockAttributes{isResourceRequest: true, verb: verb}
 			decision, _, err := auth.Authorize(noneCtx, attrs)
@@ -268,7 +274,6 @@ func TestGetAuthorizerToggleOff(t *testing.T) {
 	})
 
 	t.Run("None role with write verb defers to roleAuthorizer", func(t *testing.T) {
-		auth := installerWithToggle(t, false, mockAC).GetAuthorizer()
 		for _, verb := range []string{"create", "update", "delete"} {
 			attrs := &mockAttributes{isResourceRequest: true, verb: verb}
 			decision, _, err := auth.Authorize(noneCtx, attrs)
@@ -277,19 +282,12 @@ func TestGetAuthorizerToggleOff(t *testing.T) {
 		}
 	})
 
-	t.Run("non-None role uses legacy org-role rules", func(t *testing.T) {
-		auth := installerWithToggle(t, false, mockAC).GetAuthorizer()
-		for _, verb := range []string{"get", "list", "watch"} {
+	t.Run("non-None role defers to roleAuthorizer", func(t *testing.T) {
+		for _, verb := range []string{"get", "list", "create"} {
 			attrs := &mockAttributes{isResourceRequest: true, verb: verb}
 			decision, _, err := auth.Authorize(viewerCtx, attrs)
 			require.NoError(t, err)
-			assert.Equal(t, authorizer.DecisionAllow, decision, "verb: %s", verb)
-		}
-		for _, verb := range []string{"create", "update", "delete"} {
-			attrs := &mockAttributes{isResourceRequest: true, verb: verb}
-			decision, _, err := auth.Authorize(viewerCtx, attrs)
-			require.NoError(t, err)
-			assert.Equal(t, authorizer.DecisionDeny, decision, "verb: %s", verb)
+			assert.Equal(t, authorizer.DecisionNoOpinion, decision, "verb: %s", verb)
 		}
 	})
 }

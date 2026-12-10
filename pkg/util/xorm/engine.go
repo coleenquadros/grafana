@@ -123,7 +123,7 @@ func (engine *Engine) SupportInsertMany() bool {
 
 func (engine *Engine) quoteColumns(columnStr string) string {
 	columns := strings.Split(columnStr, ",")
-	for i := range columns {
+	for i := 0; i < len(columns); i++ {
 		columns[i] = engine.Quote(strings.TrimSpace(columns[i]))
 	}
 	return strings.Join(columns, ",")
@@ -405,7 +405,7 @@ type TableName interface {
 }
 
 var (
-	tpTableName = reflect.TypeFor[TableName]()
+	tpTableName = reflect.TypeOf((*TableName)(nil)).Elem()
 )
 
 func (engine *Engine) mapType(v reflect.Value) (*core.Table, error) {
@@ -536,11 +536,11 @@ func (engine *Engine) mapType(v reflect.Value) (*core.Table, error) {
 		} else {
 			var sqlType core.SQLType
 			if fieldValue.CanAddr() {
-				if _, ok := reflect.TypeAssert[core.Conversion](fieldValue.Addr()); ok {
+				if _, ok := fieldValue.Addr().Interface().(core.Conversion); ok {
 					sqlType = core.SQLType{Name: core.Text}
 				}
 			}
-			if _, ok := reflect.TypeAssert[core.Conversion](fieldValue); ok {
+			if _, ok := fieldValue.Interface().(core.Conversion); ok {
 				sqlType = core.SQLType{Name: core.Text}
 			} else {
 				sqlType = core.Type2SQLType(fieldType)

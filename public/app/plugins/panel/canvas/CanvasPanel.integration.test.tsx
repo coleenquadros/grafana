@@ -1,5 +1,4 @@
-import { OpenFeatureProvider } from '@openfeature/react-sdk';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as React from 'react';
 
@@ -7,6 +6,7 @@ import {
   createTheme,
   type DataFrame,
   EventBusSrv,
+  type FeatureToggles,
   type Field,
   FieldType,
   getDefaultTimeRange,
@@ -16,9 +16,9 @@ import {
   type PanelProps,
   toDataFrame,
 } from '@grafana/data';
+import { config } from '@grafana/runtime';
 import { TooltipDisplayMode } from '@grafana/schema';
 import { mockComboboxRect } from '@grafana/test-utils';
-import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
 import { PanelContextProvider } from '@grafana/ui';
 import { Scene } from 'app/features/canvas/runtime/scene';
 import * as sceneAbleManagement from 'app/features/canvas/runtime/sceneAbleManagement';
@@ -564,34 +564,32 @@ describe('Canvas', () => {
     const timeRange = getDefaultTimeRange();
 
     return (
-      <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-        <CanvasPanel
-          onChangeTimeRange={onChangeTimeRange}
-          title={''}
-          timeZone={'utc'}
-          timeRange={timeRange}
-          id={0}
-          data={{
-            series: [successIconFrame, warningIconFrame, errorIconFrame, unmappedFrame],
-            state: LoadingState.Done,
-            timeRange,
-          }}
-          onFieldConfigChange={onFieldConfigChange}
-          eventBus={eventBus}
-          onOptionsChange={handleOptionsChange}
-          replaceVariables={(s) => s}
-          renderCounter={0}
-          fieldConfig={{
-            overrides: [],
-            defaults: {},
-          }}
-          height={height}
-          width={width}
-          transparent={false}
-          options={defaultOptions}
-          {...propsState}
-        />
-      </OpenFeatureProvider>
+      <CanvasPanel
+        onChangeTimeRange={onChangeTimeRange}
+        title={''}
+        timeZone={'utc'}
+        timeRange={timeRange}
+        id={0}
+        data={{
+          series: [successIconFrame, warningIconFrame, errorIconFrame, unmappedFrame],
+          state: LoadingState.Done,
+          timeRange,
+        }}
+        onFieldConfigChange={onFieldConfigChange}
+        eventBus={eventBus}
+        onOptionsChange={handleOptionsChange}
+        replaceVariables={(s) => s}
+        renderCounter={0}
+        fieldConfig={{
+          overrides: [],
+          defaults: {},
+        }}
+        height={height}
+        width={width}
+        transparent={false}
+        options={defaultOptions}
+        {...propsState}
+      />
     );
   }
 
@@ -603,34 +601,32 @@ describe('Canvas', () => {
     const timeRange = getDefaultTimeRange();
 
     return (
-      <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-        <CanvasPanel
-          onChangeTimeRange={onChangeTimeRange}
-          title={''}
-          timeZone={'utc'}
-          timeRange={timeRange}
-          id={0}
-          data={{
-            series: seriesOverrides ?? [successIconFrame, warningIconFrame, errorIconFrame, unmappedFrame],
-            state: LoadingState.Done,
-            timeRange,
-          }}
-          onFieldConfigChange={onFieldConfigChange}
-          eventBus={eventBus}
-          onOptionsChange={onOptionsChange}
-          replaceVariables={(s) => s}
-          renderCounter={0}
-          fieldConfig={{
-            overrides: [],
-            defaults: {},
-          }}
-          height={height}
-          width={width}
-          transparent={false}
-          options={defaultOptions}
-          {...propsOverrides}
-        />
-      </OpenFeatureProvider>
+      <CanvasPanel
+        onChangeTimeRange={onChangeTimeRange}
+        title={''}
+        timeZone={'utc'}
+        timeRange={timeRange}
+        id={0}
+        data={{
+          series: seriesOverrides ?? [successIconFrame, warningIconFrame, errorIconFrame, unmappedFrame],
+          state: LoadingState.Done,
+          timeRange,
+        }}
+        onFieldConfigChange={onFieldConfigChange}
+        eventBus={eventBus}
+        onOptionsChange={onOptionsChange}
+        replaceVariables={(s) => s}
+        renderCounter={0}
+        fieldConfig={{
+          overrides: [],
+          defaults: {},
+        }}
+        height={height}
+        width={width}
+        transparent={false}
+        options={defaultOptions}
+        {...propsOverrides}
+      />
     );
   };
   const setUp = (propsOverrides?: Partial<PanelProps<Options>>, seriesOverrides?: DataFrame[]) => {
@@ -720,11 +716,9 @@ describe('Canvas', () => {
   });
 
   describe('canvasPanelPanZoom enabled', () => {
-    beforeEach(() => setTestFlags({ canvasPanelPanZoom: true }));
-    afterEach(() => {
-      cleanup();
-      setTestFlags({});
-    });
+    const previousFlagValue = config.featureToggles.canvasPanelPanZoom;
+    beforeAll(() => (config.featureToggles.canvasPanelPanZoom = true));
+    afterAll(() => (config.featureToggles.canvasPanelPanZoom = previousFlagValue));
     it('Renders - kitchen sink', () => {
       setUp(undefined, []);
 
@@ -821,11 +815,9 @@ describe('Canvas', () => {
   });
 
   describe('canvasPanelPanZoom disabled', () => {
-    beforeEach(() => setTestFlags({ canvasPanelPanZoom: false }));
-    afterEach(() => {
-      cleanup();
-      setTestFlags({});
-    });
+    const previousFlagValue = config.featureToggles.canvasPanelPanZoom;
+    beforeAll(() => (config.featureToggles.canvasPanelPanZoom = false));
+    afterAll(() => (config.featureToggles.canvasPanelPanZoom = previousFlagValue));
     it('Renders - kitchen sink', () => {
       setUp(undefined, []);
 
@@ -929,12 +921,13 @@ describe('Canvas', () => {
     { flag: 'canvasPanelPanZoom', value: true },
     { flag: 'canvasPanelPanZoom', value: false },
   ])('$flag -> $value', ({ flag, value }) => {
-    beforeEach(() => {
-      setTestFlags({ [flag]: value });
+    const previousFlagValue = config.featureToggles[flag as keyof FeatureToggles] as boolean;
+
+    beforeAll(() => {
+      config.featureToggles[flag as keyof FeatureToggles] = value;
     });
-    afterEach(() => {
-      cleanup();
-      setTestFlags({});
+    afterAll(() => {
+      config.featureToggles[flag as keyof FeatureToggles] = previousFlagValue;
     });
 
     it('Unmounts without throwing', () => {
@@ -1069,6 +1062,7 @@ describe('Canvas', () => {
               expect(target.querySelector('svg [id="blade"]')).toBeVisible();
             });
 
+            // Flaking in CI after double click not working
             it('Metric value mapping sets element background color using field mapping config', async () => {
               const target = await selectElementOptionsSetup();
               expect(target).toHaveStyle(`background-color: ${colors.none};`);
@@ -1086,11 +1080,28 @@ describe('Canvas', () => {
               const metricTarget = screen.getByRole('button', { name: /Double click to set field/i });
               expect(metricTarget).toBeVisible();
 
-              // Enter field-picker edit mode via context menu (avoids flaky Moveable double-click in JSDOM)
-              await user.pointer({ keys: '[MouseRight]', target: metricTarget });
-              await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
+              // Moveable skips emitting click when inputTarget is the root moveable element; hit inner span (matches real clicks on text).
+              const metricPointerTarget = within(metricTarget).getByText(/Double click to set field/i);
+              Object.defineProperty(document, 'elementFromPoint', {
+                configurable: true,
+                value: () => metricPointerTarget,
+              });
 
-              const metricFieldCombo = await waitFor(() => within(metricTarget).getByPlaceholderText('Select field'));
+              // Click once to focus into the canvas element and out of the editor
+              await user.click(metricPointerTarget);
+              // And then double click to trigger the field mapping select to get added to the UI
+              await user.dblClick(metricPointerTarget);
+              // Inline editor replaces the placeholder after editModeEnabled & React update
+              await waitFor(async () => {
+                const doubleClickElement = screen.queryByText(/Double click to set field/i);
+                if (doubleClickElement === null) {
+                  await user.dblClick(metricPointerTarget);
+                }
+                expect(doubleClickElement).not.toBeInTheDocument();
+              });
+
+              // Click into the select combobox
+              const metricFieldCombo = within(metricTarget).getByPlaceholderText('Select field');
               await user.click(metricFieldCombo);
 
               // Verify the combobox is open/expanded

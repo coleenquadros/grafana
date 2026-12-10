@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { getDataSourceInstanceSettings, useDataSourceInstanceSettings } from '@grafana/runtime';
+import { getDataSourceSrv } from '@grafana/runtime';
 import { SuggestedDashboardsModal } from 'app/features/dashboard/dashgrid/DashboardLibrary/SuggestedDashboardsModal';
 import { TrackingProvider } from 'app/features/dashboard/dashgrid/DashboardLibrary/TrackingContext';
 import {
@@ -75,9 +75,6 @@ export const SuggestedDashboardsLoader = ({
   const onFetchCompletedRef = useRef<((hasDashboards: boolean) => void) | undefined>(undefined);
   onFetchCompletedRef.current = onFetchComplete;
 
-  const { settings: datasource, isLoading: isDatasourceLoading } = useDataSourceInstanceSettings(datasourceUid);
-  const datasourceType = datasource?.type ?? '';
-
   const triggerFetch = useCallback(async () => {
     if (hasFetchedRef.current) {
       return;
@@ -86,7 +83,7 @@ export const SuggestedDashboardsLoader = ({
     setFetchStatus('loading');
 
     try {
-      const ds = await getDataSourceInstanceSettings(datasourceUid);
+      const ds = getDataSourceSrv().getInstanceSettings(datasourceUid);
       if (!ds) {
         setFetchStatus('done');
         onFetchCompletedRef.current?.(false);
@@ -159,17 +156,16 @@ export const SuggestedDashboardsLoader = ({
   const handleLastPageItemCount = useCallback(
     (count: number) => {
       setLastPageItemCount(count);
-      // Persist in the module-level cache so it survives modal close/reopen. The type is
-      // resolved at the top of the component via `useDataSourceInstanceSettings`, so by
-      // the time the list has produced a real lastPageItemCount the type is available.
-      if (datasourceType) {
-        const cached = dashboardCache.get(datasourceType);
+      // Persist in the module-level cache so it survives modal close/reopen
+      const ds = getDataSourceSrv().getInstanceSettings(datasourceUid);
+      if (ds) {
+        const cached = dashboardCache.get(ds.type);
         if (cached) {
           cached.lastPageItemCount = count;
         }
       }
     },
-    [datasourceType]
+    [datasourceUid]
   );
 
   const trackingValue = useMemo(
@@ -185,13 +181,12 @@ export const SuggestedDashboardsLoader = ({
           isOpen={isOpen}
           onDismiss={() => setIsOpen(false)}
           datasourceUid={datasourceUid}
-          datasourceType={datasourceType}
           provisionedDashboards={provisionedDashboards}
           communityDashboards={communityDashboards}
           communityTotalPages={communityTotalPages}
           lastPageItemCount={lastPageItemCount}
           onLastPageItemCount={handleLastPageItemCount}
-          isDashboardsLoading={fetchStatus === 'loading' || (Boolean(datasourceUid) && isDatasourceLoading)}
+          isDashboardsLoading={fetchStatus === 'loading'}
         />
       </TrackingProvider>
     </>

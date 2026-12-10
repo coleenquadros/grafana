@@ -5,24 +5,21 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/mail"
 	"net/textproto"
-	"slices"
 	"strconv"
 	"strings"
-	"uuid"
 
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 	gomail "gopkg.in/mail.v2"
 
-	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -30,31 +27,19 @@ import (
 var tracer = otel.Tracer("github.com/grafana/grafana/pkg/services/notifications")
 
 type SmtpClient struct {
-	cfgProvider  configprovider.ConfigProvider
-	instanceName string
+	cfg setting.SmtpSettings
 }
 
-func ProvideSmtpService(cfg *setting.Cfg, cfgProvider configprovider.ConfigProvider) (Mailer, error) {
-	return NewSmtpClient(cfg, cfgProvider)
+func ProvideSmtpService(cfg *setting.Cfg) (Mailer, error) {
+	return NewSmtpClient(cfg.Smtp)
 }
 
-func NewSmtpClient(cfg *setting.Cfg, cfgProvider configprovider.ConfigProvider) (*SmtpClient, error) {
+func NewSmtpClient(cfg setting.SmtpSettings) (*SmtpClient, error) {
 	client := &SmtpClient{
-		cfgProvider:  cfgProvider,
-		instanceName: cfg.InstanceName,
+		cfg: cfg,
 	}
 
 	return client, nil
-}
-
-// readLiveSmtpSettings resolves the SMTP settings on every call, so remote
-// changes apply without a restart.
-func readLiveSmtpSettings(ctx context.Context, cfgProvider configprovider.ConfigProvider, instanceName string) (setting.SmtpSettings, error) {
-	iniFile, err := cfgProvider.GetSections(ctx, "smtp", "smtp.static_headers", "emails")
-	if err != nil {
-		return setting.SmtpSettings{}, err
-	}
-	return setting.ReadSmtpSettings(iniFile, instanceName)
 }
 
 func (sc *SmtpClient) Send(ctx context.Context, messages ...*Message) (int, error) {
@@ -65,50 +50,31 @@ func (sc *SmtpClient) Send(ctx context.Context, messages ...*Message) (int, erro
 
 	sentEmailsCount := 0
 
-	smtp, err := readLiveSmtpSettings(ctx, sc.cfgProvider, sc.instanceName)
+	dialer, err := sc.createDialer()
 	if err != nil {
-		countUndelivered(len(messages))
 		return sentEmailsCount, err
 	}
-	// Messages queued before SMTP was disabled remotely must not go out.
-	if !smtp.Enabled {
-		countUndelivered(len(messages))
-		return sentEmailsCount, ErrSmtpNotEnabled
-	}
-
-	dialer, err := sc.createDialer(smtp)
-	if err != nil {
-		countUndelivered(len(messages))
-		return sentEmailsCount, err
-	}
-
-	var errs []error
 
 	for _, msg := range messages {
-		err := sc.sendMessage(ctx, dialer, smtp, msg)
+		err := sc.sendMessage(ctx, dialer, msg)
 		if err != nil {
-			errs = append(errs, err)
-			continue
+			return sentEmailsCount, err
 		}
+
 		sentEmailsCount++
 	}
 
-	return sentEmailsCount, errors.Join(errs...)
+	return sentEmailsCount, nil
 }
 
-func countUndelivered(count int) {
-	emailsSentTotal.Add(float64(count))
-	emailsSentFailed.Add(float64(count))
-}
-
-func (sc *SmtpClient) sendMessage(ctx context.Context, dialer *gomail.Dialer, smtp setting.SmtpSettings, msg *Message) error {
+func (sc *SmtpClient) sendMessage(ctx context.Context, dialer *gomail.Dialer, msg *Message) error {
 	ctx, span := tracer.Start(ctx, "notifications.SmtpClient.sendMessage", trace.WithAttributes(
 		attribute.String("smtp.sender", msg.From),
 		attribute.StringSlice("smtp.recipients", msg.To),
 	))
 	defer span.End()
 
-	m := sc.buildEmail(ctx, smtp, msg)
+	m := sc.buildEmail(ctx, msg)
 
 	err := dialer.DialAndSend(m)
 	emailsSentTotal.Inc()
@@ -127,10 +93,10 @@ func (sc *SmtpClient) sendMessage(ctx context.Context, dialer *gomail.Dialer, sm
 }
 
 // buildEmail converts the Message DTO to a gomail message.
-func (sc *SmtpClient) buildEmail(ctx context.Context, smtp setting.SmtpSettings, msg *Message) *gomail.Message {
+func (sc *SmtpClient) buildEmail(ctx context.Context, msg *Message) *gomail.Message {
 	m := gomail.NewMessage()
 	// add all static headers to the email message
-	for h, val := range smtp.StaticHeaders {
+	for h, val := range sc.cfg.StaticHeaders {
 		m.SetHeader(h, val)
 	}
 	m.SetHeader("From", msg.From)
@@ -142,11 +108,11 @@ func (sc *SmtpClient) buildEmail(ctx context.Context, smtp setting.SmtpSettings,
 		at := strings.LastIndex(from.Address, "@")
 		if at >= 0 {
 			domain := from.Address[at+1:]
-			m.SetHeader("Message-ID", fmt.Sprintf("<%s@%s>", uuid.NewV4().String(), domain))
+			m.SetHeader("Message-ID", fmt.Sprintf("<%s@%s>", uuid.NewString(), domain))
 		}
 	}
 
-	if smtp.EnableTracing {
+	if sc.cfg.EnableTracing {
 		otel.GetTextMapPropagator().Inject(ctx, gomailHeaderCarrier{m})
 	}
 
@@ -154,13 +120,13 @@ func (sc *SmtpClient) buildEmail(ctx context.Context, smtp setting.SmtpSettings,
 	for _, replyTo := range msg.ReplyTo {
 		m.SetAddressHeader("Reply-To", replyTo, "")
 	}
-	// loop over the message's content types in reverse order as they are ordered in according to descending
+	// loop over content types from settings in reverse order as they are ordered in according to descending
 	// preference while the alternatives should be ordered according to ascending preference
-	for i, v := range slices.Backward(msg.ContentTypes) {
-		if i == len(msg.ContentTypes)-1 {
-			m.SetBody(v, msg.Body[v])
+	for i := len(sc.cfg.ContentTypes) - 1; i >= 0; i-- {
+		if i == len(sc.cfg.ContentTypes)-1 {
+			m.SetBody(sc.cfg.ContentTypes[i], msg.Body[sc.cfg.ContentTypes[i]])
 		} else {
-			m.AddAlternative(v, msg.Body[v])
+			m.AddAlternative(sc.cfg.ContentTypes[i], msg.Body[sc.cfg.ContentTypes[i]])
 		}
 	}
 
@@ -184,6 +150,7 @@ func (sc *SmtpClient) setFiles(
 	}
 
 	for _, file := range msg.AttachedFiles {
+		file := file
 		m.Attach(file.Name, gomail.SetCopyFunc(func(writer io.Writer) error {
 			_, err := writer.Write(file.Content)
 			return err
@@ -191,8 +158,8 @@ func (sc *SmtpClient) setFiles(
 	}
 }
 
-func (sc *SmtpClient) createDialer(smtp setting.SmtpSettings) (*gomail.Dialer, error) {
-	host, port, err := net.SplitHostPort(smtp.Host)
+func (sc *SmtpClient) createDialer() (*gomail.Dialer, error) {
+	host, port, err := net.SplitHostPort(sc.cfg.Host)
 	if err != nil {
 		return nil, err
 	}
@@ -202,22 +169,22 @@ func (sc *SmtpClient) createDialer(smtp setting.SmtpSettings) (*gomail.Dialer, e
 	}
 
 	tlsconfig := &tls.Config{
-		InsecureSkipVerify: smtp.SkipVerify,
+		InsecureSkipVerify: sc.cfg.SkipVerify,
 		ServerName:         host,
 	}
 
-	if smtp.CertFile != "" {
-		cert, err := tls.LoadX509KeyPair(smtp.CertFile, smtp.KeyFile)
+	if sc.cfg.CertFile != "" {
+		cert, err := tls.LoadX509KeyPair(sc.cfg.CertFile, sc.cfg.KeyFile)
 		if err != nil {
 			return nil, fmt.Errorf("could not load cert or key file: %w", err)
 		}
 		tlsconfig.Certificates = []tls.Certificate{cert}
 	}
 
-	d := gomail.NewDialer(host, iPort, smtp.User, smtp.Password)
+	d := gomail.NewDialer(host, iPort, sc.cfg.User, sc.cfg.Password)
 	d.TLSConfig = tlsconfig
-	d.StartTLSPolicy = getStartTLSPolicy(smtp.StartTLSPolicy)
-	d.LocalName = smtp.EhloIdentity
+	d.StartTLSPolicy = getStartTLSPolicy(sc.cfg.StartTLSPolicy)
+	d.LocalName = sc.cfg.EhloIdentity
 
 	return d, nil
 }

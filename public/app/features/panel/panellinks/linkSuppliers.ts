@@ -28,7 +28,7 @@ interface FieldVars {
 }
 
 interface ValueVars {
-  raw: unknown;
+  raw: any;
   numeric: number;
   text: string;
   time?: number;

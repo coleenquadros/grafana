@@ -1,11 +1,9 @@
-react19:
+flagName:
   variations:
     enabled: true
     disabled: false
   defaultRule:
-    variation: enabled
-  metadata:
-    public: "true"
+    variation: disabled
 
 reportRenderBinding:
   variations:
@@ -13,8 +11,6 @@ reportRenderBinding:
     disabled: false
   defaultRule:
     variation: enabled
-  metadata:
-    public: "true"
 
 compiledBootScript:
   variations:
@@ -22,8 +18,6 @@ compiledBootScript:
     disabled: false
   defaultRule:
     variation: disabled
-  metadata:
-    public: "true"
 
 grafana.assetSriChecks:
   variations:
@@ -31,8 +25,20 @@ grafana.assetSriChecks:
     disabled: false
   defaultRule:
     variation: disabled
-  metadata:
-    public: "true"
+
+grafana.meticulousAIRecorder:
+  variations:
+    enabled: true
+    disabled: false
+  defaultRule:
+    variation: disabled
+
+grafana.meticulousAIRecorderHighVolume:
+  variations:
+    enabled: true
+    disabled: false
+  defaultRule:
+    variation: disabled
 
 grafana.meticulousAIMode:
   variations:
@@ -41,8 +47,6 @@ grafana.meticulousAIMode:
     on-dev-env: 'on-dev-env'
   defaultRule:
     variation: off
-  metadata:
-    public: "true"
 
 frontendService.reducedBootDataAPI:
   variations:
@@ -50,15 +54,3 @@ frontendService.reducedBootDataAPI:
     disabled: false
   defaultRule:
     variation: disabled
-  metadata:
-    public: "true"
-
-grafana.frontendLegacyAPIHandling:
-  variations:
-    off: 'off'
-    log: 'log'
-    block: 'block'
-  defaultRule:
-    variation: off
-  metadata:
-    public: "true"

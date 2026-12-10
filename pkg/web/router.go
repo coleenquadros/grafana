@@ -135,14 +135,14 @@ func (r *Router) handle(method, pattern string, handle Handle) {
 // Handle registers a new request handle with the given pattern, method and handlers.
 func (r *Router) Handle(method string, pattern string, handlers []Handler) {
 	if len(r.groups) > 0 {
-		var groupPattern strings.Builder
+		groupPattern := ""
 		h := make([]Handler, 0) //nolint:prealloc
 		for _, g := range r.groups {
-			groupPattern.WriteString(g.pattern)
+			groupPattern += g.pattern
 			h = append(h, g.handlers...)
 		}
 
-		pattern = groupPattern.String() + pattern
+		pattern = groupPattern + pattern
 		h = append(h, handlers...)
 		handlers = h
 	}

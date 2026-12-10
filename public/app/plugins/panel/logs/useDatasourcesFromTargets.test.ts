@@ -12,10 +12,10 @@ const datasourceSrv = new DatasourceSrvMock(defaultDs, {
   dataSource1: ds1,
   dataSource2: ds2,
 });
-const getDataSourceInstanceMock = jest.fn((ref) => datasourceSrv.get(ref));
+const getDataSourceSrvMock = jest.fn().mockReturnValue(datasourceSrv);
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
-  getDataSourceInstance: (ref: string) => getDataSourceInstanceMock(ref),
+  getDataSourceSrv: () => getDataSourceSrvMock(),
 }));
 
 describe('useDatasourcesFromTargets', () => {

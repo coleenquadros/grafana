@@ -108,8 +108,10 @@ func TestEncryptReceiverConfigSettings_MovesSecretsFromSettings(t *testing.T) {
 			}
 			receivers := []*v1.PostableApiReceiver{
 				{
-					Name:                    "pd",
-					GrafanaManagedReceivers: []*v1.PostableGrafanaReceiver{gr},
+					Receiver: definitions.Receiver{Name: "pd"},
+					PostableGrafanaReceivers: v1.PostableGrafanaReceivers{
+						GrafanaManagedReceivers: []*v1.PostableGrafanaReceiver{gr},
+					},
 				},
 			}
 

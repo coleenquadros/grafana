@@ -39,7 +39,7 @@ export function VizLegend<T>({
 
   const onMouseOver = useCallback(
     (
-      item: VizLegendItem<T>,
+      item: VizLegendItem,
       event: React.MouseEvent<HTMLButtonElement, MouseEvent> | React.FocusEvent<HTMLButtonElement>
     ) => {
       eventBus?.publish({
@@ -57,7 +57,7 @@ export function VizLegend<T>({
 
   const onMouseOut = useCallback(
     (
-      item: VizLegendItem<T>,
+      item: VizLegendItem,
       event: React.MouseEvent<HTMLButtonElement, MouseEvent> | React.FocusEvent<HTMLButtonElement>
     ) => {
       eventBus?.publish({
@@ -74,7 +74,7 @@ export function VizLegend<T>({
   );
 
   const onLegendLabelClick = useCallback(
-    (item: VizLegendItem<T>, event: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
+    (item: VizLegendItem, event: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
       if (onLabelClick) {
         onLabelClick(item, event);
       }
@@ -91,7 +91,7 @@ export function VizLegend<T>({
   );
 
   const makeVizLegendList = useCallback(
-    (items: Array<VizLegendItem<T>>) => {
+    (items: VizLegendItem[]) => {
       return (
         <VizLegendList<T>
           className={className}

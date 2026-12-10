@@ -47,7 +47,7 @@ func (session *Session) Insert(beans ...any) (int64, error) {
 			}
 			affected += cnt
 		case []map[string]any:
-			for i := range bean {
+			for i := 0; i < len(bean); i++ {
 				cnt, err := session.insertMapInterface(bean[i])
 				if err != nil {
 					return affected, err
@@ -61,7 +61,7 @@ func (session *Session) Insert(beans ...any) (int64, error) {
 			}
 			affected += cnt
 		case []map[string]string:
-			for i := range bean {
+			for i := 0; i < len(bean); i++ {
 				cnt, err := session.insertMapString(bean[i])
 				if err != nil {
 					return affected, err
@@ -83,7 +83,7 @@ func (session *Session) Insert(beans ...any) (int64, error) {
 					}
 					affected += cnt
 				} else {
-					for i := range size {
+					for i := 0; i < size; i++ {
 						cnt, err := session.innerInsert(sliceValue.Index(i).Interface())
 						if err != nil {
 							return affected, err
@@ -157,7 +157,7 @@ func (session *Session) innerInsertMulti(rowsSlicePtr any) (int64, error) {
 	var colMultiPlaces []string
 	var args []any
 	size := sliceValue.Len()
-	for i := range size {
+	for i := 0; i < size; i++ {
 		v := sliceValue.Index(i)
 		vv := reflect.Indirect(v)
 		elemValue := v.Interface()
@@ -231,7 +231,7 @@ func (session *Session) innerInsertMulti(rowsSlicePtr any) (int64, error) {
 	}
 
 	lenAfterClosures := len(session.afterClosures)
-	for i := range size {
+	for i := 0; i < size; i++ {
 		elemValue := reflect.Indirect(sliceValue.Index(i)).Addr().Interface()
 
 		// handle AfterInsertProcessor

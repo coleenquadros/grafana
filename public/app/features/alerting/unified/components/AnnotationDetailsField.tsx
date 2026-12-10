@@ -1,8 +1,9 @@
 import { css } from '@emotion/css';
 
-import { TextLink, Tooltip } from '@grafana/ui';
+import { type GrafanaTheme2 } from '@grafana/data';
+import { TextLink, Tooltip, useStyles2 } from '@grafana/ui';
 
-import { annotationLabels } from '../utils/constants';
+import { type Annotation, annotationLabels } from '../utils/constants';
 
 import { DetailsField } from './DetailsField';
 import { Tokenize } from './Tokenize';
@@ -17,7 +18,7 @@ interface Props {
 }
 
 export const AnnotationDetailsField = ({ annotationKey, value, valueLink }: Props) => {
-  const annotation = annotationKey;
+  const annotation = annotationKey as Annotation;
   const label = annotationLabels[annotation] ? (
     <Tooltip content={annotationKey} placement="top" theme="info">
       <span>{annotationLabels[annotation]}</span>
@@ -27,13 +28,15 @@ export const AnnotationDetailsField = ({ annotationKey, value, valueLink }: Prop
   );
 
   return (
-    <DetailsField label={label} horizontal={true} childrenWrapperClassName={styles.value}>
+    <DetailsField label={label} horizontal={true}>
       <AnnotationValue annotationKey={annotationKey} value={value} valueLink={valueLink} />
     </DetailsField>
   );
 };
 
 const AnnotationValue = ({ annotationKey, value, valueLink }: Props) => {
+  const styles = useStyles2(getStyles);
+
   const needsWell = wellableAnnotationKeys.includes(annotationKey);
   const needsExternalLink = value && value.startsWith('http');
 
@@ -62,12 +65,8 @@ const AnnotationValue = ({ annotationKey, value, valueLink }: Props) => {
   return <>{tokenizeValue}</>;
 };
 
-const styles = {
-  value: css({
-    minWidth: 0,
-    overflowWrap: 'anywhere',
-  }),
+const getStyles = (theme: GrafanaTheme2) => ({
   well: css({
     wordBreak: 'break-word',
   }),
-};
+});

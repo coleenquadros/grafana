@@ -28,7 +28,7 @@ import { getServiceDisplayName } from '../../utils/service-name';
 type NextPrevResultProps = {
   trace: Trace;
   spanFilterMatches: Set<string> | undefined;
-  setFocusedSpanIdForSearch: (spanID: string) => void;
+  setFocusedSpanIdForSearch: Dispatch<SetStateAction<string>>;
   focusedSpanIndexForSearch: number;
   setFocusedSpanIndexForSearch: Dispatch<SetStateAction<number>>;
   datasourceType: string;
@@ -265,7 +265,7 @@ export const getStyles = (theme: GrafanaTheme2, showSpanFilters: boolean) => {
       fontWeight: theme.typography.fontWeightMedium,
     }),
     tooltip: css({
-      color: theme.colors.text.secondary,
+      color: '#aaa',
       marginLeft: theme.spacing(0.5),
       display: 'inline-flex',
       alignItems: 'center',

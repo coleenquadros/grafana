@@ -16,7 +16,7 @@ import (
 
 	prom_model "github.com/prometheus/common/model"
 
-	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
+	model "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 )
@@ -28,9 +28,9 @@ var (
 func convertToK8sResource(
 	orgID int64,
 	rule *ngmodels.AlertRule,
-	managerProps utils.ManagerProperties,
+	provenance ngmodels.Provenance,
 	namespaceMapper request.NamespaceMapper,
-) (*v1beta1.AlertRule, error) {
+) (*model.AlertRule, error) {
 	if rule.Type() != ngmodels.RuleTypeAlerting {
 		return nil, errInvalidRule
 	}
@@ -48,10 +48,7 @@ func convertToK8sResource(
 		return nil, err
 	}
 
-	k8sRule := &v1beta1.AlertRule{
-		// The apiserver converts the object to the requested version, which
-		// starts from the version named here.
-		TypeMeta: ResourceInfo.TypeMeta(),
+	k8sRule := &model.AlertRule{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:            rule.UID,
 			UID:             types.UID(rule.GUID),
@@ -59,14 +56,14 @@ func convertToK8sResource(
 			ResourceVersion: fmt.Sprint(rule.Version),
 			Labels:          make(map[string]string),
 		},
-		Spec: v1beta1.AlertRuleSpec{
+		Spec: model.AlertRuleSpec{
 			Title:       rule.Title,
-			Expressions: make(v1beta1.AlertRuleExpressionMap),
-			Trigger: v1beta1.AlertRuleIntervalTrigger{
-				Interval: v1beta1.AlertRulePromDuration(interval.String()),
+			Expressions: make(model.AlertRuleExpressionMap),
+			Trigger: model.AlertRuleIntervalTrigger{
+				Interval: model.AlertRulePromDuration(interval.String()),
 			},
-			Labels:                      make(map[string]v1beta1.AlertRuleTemplateString),
-			Annotations:                 make(map[string]v1beta1.AlertRuleTemplateString),
+			Labels:                      make(map[string]model.AlertRuleTemplateString),
+			Annotations:                 make(map[string]model.AlertRuleTemplateString),
 			NoDataState:                 noDataState,
 			ExecErrState:                execErrState,
 			MissingSeriesEvalsToResolve: rule.MissingSeriesEvalsToResolve,
@@ -78,8 +75,8 @@ func convertToK8sResource(
 	}
 
 	if rule.RuleGroup != "" && !ngmodels.IsNoGroupRuleGroup(rule.RuleGroup) {
-		k8sRule.Labels[v1beta1.GroupLabelKey] = rule.RuleGroup
-		k8sRule.Labels[v1beta1.GroupIndexLabelKey] = strconv.Itoa(rule.RuleGroupIndex)
+		k8sRule.Labels[model.GroupLabelKey] = rule.RuleGroup
+		k8sRule.Labels[model.GroupIndexLabelKey] = strconv.Itoa(rule.RuleGroupIndex)
 	}
 
 	if rule.For != 0 {
@@ -92,26 +89,65 @@ func convertToK8sResource(
 
 	if rule.PanelID != nil && rule.DashboardUID != nil &&
 		*rule.PanelID > 0 && *rule.DashboardUID != "" {
-		k8sRule.Spec.PanelRef = &v1beta1.AlertRulePanelRef{
+		k8sRule.Spec.PanelRef = &model.AlertRulePanelRef{
 			PanelID:      *rule.PanelID,
 			DashboardUID: *rule.DashboardUID,
 		}
 	}
 
 	for k, v := range rule.Annotations {
-		k8sRule.Spec.Annotations[k] = v1beta1.AlertRuleTemplateString(v)
+		k8sRule.Spec.Annotations[k] = model.AlertRuleTemplateString(v)
 	}
 
 	for k, v := range rule.Labels {
-		k8sRule.Spec.Labels[k] = v1beta1.AlertRuleTemplateString(v)
+		k8sRule.Spec.Labels[k] = model.AlertRuleTemplateString(v)
 	}
 
 	for _, query := range rule.Data {
 		k8sRule.Spec.Expressions[query.RefID] = convertToK8sExpression(query, rule)
 	}
 
-	if ns := convertToK8sNotificationSettings(rule); ns != nil {
-		k8sRule.Spec.NotificationSettings = ns
+	if setting := rule.ContactPointRouting(); setting != nil {
+		simplifiedRouting := model.AlertRuleSimplifiedRouting{
+			Type:     model.AlertRuleNotificationSettingsTypeSimplifiedRouting,
+			Receiver: setting.Receiver,
+			GroupBy:  setting.GroupBy,
+		}
+		if setting.GroupWait != nil {
+			simplifiedRouting.GroupWait = new(model.AlertRulePromDuration(setting.GroupWait.String()))
+		}
+		if setting.GroupInterval != nil {
+			simplifiedRouting.GroupInterval = new(model.AlertRulePromDuration(setting.GroupInterval.String()))
+		}
+		if setting.RepeatInterval != nil {
+			simplifiedRouting.RepeatInterval = new(model.AlertRulePromDuration(setting.RepeatInterval.String()))
+		}
+		if setting.MuteTimeIntervals != nil {
+			simplifiedRouting.MuteTimeIntervals = make([]model.AlertRuleTimeIntervalRef, 0, len(setting.MuteTimeIntervals))
+			for _, m := range setting.MuteTimeIntervals {
+				simplifiedRouting.MuteTimeIntervals = append(simplifiedRouting.MuteTimeIntervals, model.AlertRuleTimeIntervalRef(m))
+			}
+		}
+		if setting.ActiveTimeIntervals != nil {
+			simplifiedRouting.ActiveTimeIntervals = make([]model.AlertRuleTimeIntervalRef, 0, len(setting.ActiveTimeIntervals))
+			for _, a := range setting.ActiveTimeIntervals {
+				simplifiedRouting.ActiveTimeIntervals = append(simplifiedRouting.ActiveTimeIntervals, model.AlertRuleTimeIntervalRef(a))
+			}
+		}
+		k8sRule.Spec.NotificationSettings = &model.AlertRuleNotificationSettings{
+			SimplifiedRouting: &simplifiedRouting,
+		}
+	}
+
+	if setting := rule.PolicyRouting(); setting != nil {
+		namedRoutingTree := model.AlertRuleNamedRoutingTree{
+			Type:        model.AlertRuleNotificationSettingsTypeNamedRoutingTree,
+			RoutingTree: setting.Policy,
+		}
+
+		k8sRule.Spec.NotificationSettings = &model.AlertRuleNotificationSettings{
+			NamedRoutingTree: &namedRoutingTree,
+		}
 	}
 
 	meta, err := utils.MetaAccessor(k8sRule)
@@ -121,7 +157,7 @@ func convertToK8sResource(
 	meta.SetFolder(rule.NamespaceUID)
 	// Keep metadata label in sync with folder annotation for downstream consumers
 	if rule.NamespaceUID != "" {
-		k8sRule.Labels[v1beta1.FolderLabelKey] = rule.NamespaceUID
+		k8sRule.Labels[model.FolderLabelKey] = rule.NamespaceUID
 	}
 	if rule.UpdatedBy != nil {
 		meta.SetUpdatedBy(string(*rule.UpdatedBy))
@@ -130,114 +166,48 @@ func convertToK8sResource(
 	meta.SetUpdatedTimestamp(&rule.Updated)
 	k8sRule.SetUpdateTimestamp(rule.Updated)
 
-	provenance := ngmodels.ManagerPropertiesToProvenance(managerProps)
 	if err := k8sRule.SetProvenanceStatus(string(provenance)); err != nil {
 		return nil, fmt.Errorf("failed to set provenance status: %w", err)
-	}
-	if managerProps.Kind != utils.ManagerKindUnknown {
-		meta.SetManagerProperties(managerProps)
-	}
-
-	if def, err := rule.PrometheusRuleDefinition(); err == nil {
-		if k8sRule.Annotations == nil {
-			k8sRule.Annotations = make(map[string]string, 1)
-		}
-		k8sRule.Annotations[v1beta1.PrometheusRuleDefinitionAnnotationKey] = def
 	}
 
 	// FIXME: we don't have a creation timestamp in the domain model, so we can't set it here.
 	// We should consider adding it to the domain model. Migration can set it to the Updated timestamp for existing
 	// k8sRule.SetCreationTimestamp(rule.)
-
-	if len(rule.K8sStatus) > 0 {
-		// Status is best-effort: a malformed blob degrades to empty status rather
-		// than failing the rule read. Versions/tombstones carry no status blob, so
-		// they naturally serialize with empty status.
-		_ = json.Unmarshal(rule.K8sStatus, &k8sRule.Status)
-	}
-
 	return k8sRule, nil
 }
 
-// convertToK8sNotificationSettings maps the domain rule's routing configuration into k8s
-// notification settings. It returns nil when the rule has no routing configured.
-func convertToK8sNotificationSettings(rule *ngmodels.AlertRule) *v1beta1.AlertRuleNotificationSettings {
-	if setting := rule.ContactPointRouting(); setting != nil {
-		simplifiedRouting := v1beta1.AlertRuleSimplifiedRouting{
-			Type:     v1beta1.AlertRuleNotificationSettingsTypeSimplifiedRouting,
-			Receiver: setting.Receiver,
-			GroupBy:  setting.GroupBy,
-		}
-		if setting.GroupWait != nil {
-			simplifiedRouting.GroupWait = new(v1beta1.AlertRulePromDuration(setting.GroupWait.String()))
-		}
-		if setting.GroupInterval != nil {
-			simplifiedRouting.GroupInterval = new(v1beta1.AlertRulePromDuration(setting.GroupInterval.String()))
-		}
-		if setting.RepeatInterval != nil {
-			simplifiedRouting.RepeatInterval = new(v1beta1.AlertRulePromDuration(setting.RepeatInterval.String()))
-		}
-		if setting.MuteTimeIntervals != nil {
-			simplifiedRouting.MuteTimeIntervals = make([]v1beta1.AlertRuleTimeIntervalRef, 0, len(setting.MuteTimeIntervals))
-			for _, m := range setting.MuteTimeIntervals {
-				simplifiedRouting.MuteTimeIntervals = append(simplifiedRouting.MuteTimeIntervals, v1beta1.AlertRuleTimeIntervalRef(m))
-			}
-		}
-		if setting.ActiveTimeIntervals != nil {
-			simplifiedRouting.ActiveTimeIntervals = make([]v1beta1.AlertRuleTimeIntervalRef, 0, len(setting.ActiveTimeIntervals))
-			for _, a := range setting.ActiveTimeIntervals {
-				simplifiedRouting.ActiveTimeIntervals = append(simplifiedRouting.ActiveTimeIntervals, v1beta1.AlertRuleTimeIntervalRef(a))
-			}
-		}
-		return &v1beta1.AlertRuleNotificationSettings{
-			SimplifiedRouting: &simplifiedRouting,
-		}
-	}
-
-	if setting := rule.PolicyRouting(); setting != nil {
-		return &v1beta1.AlertRuleNotificationSettings{
-			NamedRoutingTree: &v1beta1.AlertRuleNamedRoutingTree{
-				Type:        v1beta1.AlertRuleNotificationSettingsTypeNamedRoutingTree,
-				RoutingTree: setting.Policy,
-			},
-		}
-	}
-
-	return nil
-}
-
-func ConvertToK8sNoDataState(state ngmodels.NoDataState) (v1beta1.AlertRuleNoDataState, error) {
+func ConvertToK8sNoDataState(state ngmodels.NoDataState) (model.AlertRuleNoDataState, error) {
 	switch state {
 	case ngmodels.OK:
-		return v1beta1.AlertRuleNoDataStateOk, nil
+		return model.AlertRuleNoDataStateOk, nil
 	case ngmodels.NoData:
-		return v1beta1.AlertRuleNoDataStateNoData, nil
+		return model.AlertRuleNoDataStateNoData, nil
 	case ngmodels.KeepLast:
-		return v1beta1.AlertRuleNoDataStateKeepLast, nil
+		return model.AlertRuleNoDataStateKeepLast, nil
 	case ngmodels.Alerting:
-		return v1beta1.AlertRuleNoDataStateAlerting, nil
+		return model.AlertRuleNoDataStateAlerting, nil
 	default:
 		return "", fmt.Errorf("invalid NoDataState value")
 	}
 }
 
-func ConvertToK8sExecErrState(state ngmodels.ExecutionErrorState) (v1beta1.AlertRuleExecErrState, error) {
+func ConvertToK8sExecErrState(state ngmodels.ExecutionErrorState) (model.AlertRuleExecErrState, error) {
 	switch state {
 	case ngmodels.AlertingErrState:
-		return v1beta1.AlertRuleExecErrStateAlerting, nil
+		return model.AlertRuleExecErrStateAlerting, nil
 	case ngmodels.ErrorErrState:
-		return v1beta1.AlertRuleExecErrStateError, nil
+		return model.AlertRuleExecErrStateError, nil
 	case ngmodels.OkErrState:
-		return v1beta1.AlertRuleExecErrStateOk, nil
+		return model.AlertRuleExecErrStateOk, nil
 	case ngmodels.KeepLastErrState:
-		return v1beta1.AlertRuleExecErrStateKeepLast, nil
+		return model.AlertRuleExecErrStateKeepLast, nil
 	default:
 		return "", fmt.Errorf("invalid ExecErrState value")
 	}
 }
 
-func convertToK8sExpression(query ngmodels.AlertQuery, rule *ngmodels.AlertRule) v1beta1.AlertRuleExpression {
-	expression := v1beta1.AlertRuleExpression{
+func convertToK8sExpression(query ngmodels.AlertQuery, rule *ngmodels.AlertRule) model.AlertRuleExpression {
+	expression := model.AlertRuleExpression{
 		Model: query.Model,
 	}
 	if query.QueryType != "" {
@@ -245,12 +215,12 @@ func convertToK8sExpression(query ngmodels.AlertQuery, rule *ngmodels.AlertRule)
 	}
 	// DatasourceUID is optional and defaults to expr datasource
 	if !expr.IsDataSource(query.DatasourceUID) {
-		expression.DatasourceUID = new(v1beta1.AlertRuleDatasourceUID(query.DatasourceUID))
+		expression.DatasourceUID = new(model.AlertRuleDatasourceUID(query.DatasourceUID))
 	}
 	if time.Duration(query.RelativeTimeRange.From) > 0 || time.Duration(query.RelativeTimeRange.To) > 0 {
-		expression.RelativeTimeRange = &v1beta1.AlertRuleRelativeTimeRange{
-			From: v1beta1.AlertRulePromDurationWMillis(query.RelativeTimeRange.From.String()),
-			To:   v1beta1.AlertRulePromDurationWMillis(query.RelativeTimeRange.To.String()),
+		expression.RelativeTimeRange = &model.AlertRuleRelativeTimeRange{
+			From: model.AlertRulePromDurationWMillis(query.RelativeTimeRange.From.String()),
+			To:   model.AlertRulePromDurationWMillis(query.RelativeTimeRange.To.String()),
 		}
 	}
 	if rule.Condition == query.RefID {
@@ -262,19 +232,19 @@ func convertToK8sExpression(query ngmodels.AlertQuery, rule *ngmodels.AlertRule)
 func convertToK8sResources(
 	orgID int64,
 	rules []*ngmodels.AlertRule,
-	managerPropsMap map[string]utils.ManagerProperties,
+	provenanceMap map[string]ngmodels.Provenance,
 	namespaceMapper request.NamespaceMapper,
 	continueToken string,
-) (*v1beta1.AlertRuleList, error) {
-	k8sRules := &v1beta1.AlertRuleList{
+) (*model.AlertRuleList, error) {
+	k8sRules := &model.AlertRuleList{
 		ListMeta: metav1.ListMeta{
 			Continue: continueToken,
 		},
-		Items: make([]v1beta1.AlertRule, 0, len(rules)),
+		Items: make([]model.AlertRule, 0, len(rules)),
 	}
 	for _, rule := range rules {
-		managerProps := managerPropsMap[rule.UID]
-		k8sRule, err := convertToK8sResource(orgID, rule, managerProps, namespaceMapper)
+		provenance := provenanceMap[rule.UID]
+		k8sRule, err := convertToK8sResource(orgID, rule, provenance, namespaceMapper)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert to k8s resource: %w", err)
 		}
@@ -290,11 +260,11 @@ func convertVersionToK8sResource(
 	orgID int64,
 	version *ngmodels.AlertRuleVersion,
 	namespaceMapper request.NamespaceMapper,
-) (*v1beta1.AlertRule, error) {
+) (*model.AlertRule, error) {
 	if version == nil {
 		return nil, fmt.Errorf("nil version")
 	}
-	k8sRule, err := convertToK8sResource(orgID, &version.AlertRule, utils.ManagerProperties{}, namespaceMapper)
+	k8sRule, err := convertToK8sResource(orgID, &version.AlertRule, ngmodels.ProvenanceNone, namespaceMapper)
 	if err != nil {
 		return nil, err
 	}
@@ -314,8 +284,8 @@ func convertVersionsToK8sResources(
 	orgID int64,
 	versions []*ngmodels.AlertRuleVersion,
 	namespaceMapper request.NamespaceMapper,
-) (*v1beta1.AlertRuleList, error) {
-	out := &v1beta1.AlertRuleList{Items: make([]v1beta1.AlertRule, 0, len(versions))}
+) (*model.AlertRuleList, error) {
+	out := &model.AlertRuleList{Items: make([]model.AlertRule, 0, len(versions))}
 	for _, v := range versions {
 		k8sRule, err := convertVersionToK8sResource(orgID, v, namespaceMapper)
 		if err != nil {
@@ -335,15 +305,15 @@ func convertDeletedToK8sResources(
 	orgID int64,
 	rules []*ngmodels.AlertRule,
 	namespaceMapper request.NamespaceMapper,
-) (*v1beta1.AlertRuleList, error) {
-	out := &v1beta1.AlertRuleList{Items: make([]v1beta1.AlertRule, 0, len(rules))}
+) (*model.AlertRuleList, error) {
+	out := &model.AlertRuleList{Items: make([]model.AlertRule, 0, len(rules))}
 	for _, rule := range rules {
 		// Tombstone rows clear the UID; the converter requires a non-empty Name, so fall back to the GUID.
 		copy := *rule
 		if copy.UID == "" {
 			copy.UID = copy.GUID
 		}
-		k8sRule, err := convertToK8sResource(orgID, &copy, utils.ManagerProperties{}, namespaceMapper)
+		k8sRule, err := convertToK8sResource(orgID, &copy, ngmodels.ProvenanceNone, namespaceMapper)
 		if err != nil {
 			if errors.Is(err, errInvalidRule) {
 				continue
@@ -357,47 +327,26 @@ func convertDeletedToK8sResources(
 	return out, nil
 }
 
-func convertToDomainModel(orgID int64, k8sRule *v1beta1.AlertRule) (*ngmodels.AlertRule, utils.ManagerProperties, error) {
+func convertToDomainModel(orgID int64, k8sRule *model.AlertRule) (*ngmodels.AlertRule, ngmodels.Provenance, error) {
 	domainRule, err := convertToBaseDomainModel(orgID, k8sRule)
 	if err != nil {
-		return nil, utils.ManagerProperties{}, fmt.Errorf("failed to convert to domain model: %w", err)
+		return nil, ngmodels.ProvenanceNone, fmt.Errorf("failed to convert to domain model: %w", err)
 	}
-
-	// Prefer ManagerProperties when set — they carry more specific manager info
-	// (e.g. ManagerKindTerraform) than the coarser provenance annotation.
-	meta, err := utils.MetaAccessor(k8sRule)
-	if err != nil {
-		return nil, utils.ManagerProperties{}, fmt.Errorf("failed to get metadata: %w", err)
-	}
-	if mp, ok := meta.GetManagerProperties(); ok {
-		// Validate consistency: if a provenance annotation is also explicitly set, it must
-		// agree with what ManagerPropertiesToProvenance(mp) would derive.
-		if sourceProv := k8sRule.GetProvenanceStatus(); sourceProv != "" && sourceProv != string(ngmodels.ProvenanceNone) {
-			derivedProv := string(ngmodels.ManagerPropertiesToProvenance(mp))
-			if derivedProv != sourceProv {
-				return nil, utils.ManagerProperties{},
-					fmt.Errorf("manager properties (kind=%s) and provenance annotation (%s) are inconsistent: manager properties imply provenance %q",
-						mp.Kind, sourceProv, derivedProv)
-			}
-		}
-		return domainRule, mp, nil
-	}
-
-	// Fall back to the provenance annotation for objects that pre-date ManagerProperties.
 	sourceProv := k8sRule.GetProvenanceStatus()
-	if !slices.Contains(v1beta1.AcceptedProvenanceStatuses, sourceProv) {
-		return nil, utils.ManagerProperties{}, fmt.Errorf("invalid provenance status: %s", sourceProv)
+	if !slices.Contains(model.AcceptedProvenanceStatuses, sourceProv) {
+		return nil, ngmodels.ProvenanceNone, fmt.Errorf("invalid provenance status: %s", sourceProv)
 	}
-	return domainRule, ngmodels.ProvenanceToManagerProperties(ngmodels.Provenance(sourceProv)), nil
+	provenance := ngmodels.Provenance(sourceProv)
+	return domainRule, provenance, nil
 }
 
-func convertToBaseDomainModel(orgID int64, k8sRule *v1beta1.AlertRule) (*ngmodels.AlertRule, error) {
-	noDataState, err := convertToDomainNoDataState(v1beta1.AlertRuleNoDataState(k8sRule.Spec.NoDataStateOrDefault()))
+func convertToBaseDomainModel(orgID int64, k8sRule *model.AlertRule) (*ngmodels.AlertRule, error) {
+	noDataState, err := convertToDomainNoDataState(model.AlertRuleNoDataState(k8sRule.Spec.NoDataStateOrDefault()))
 	if err != nil {
 		return nil, err
 	}
 
-	execErrState, err := convertToDomainExecErrState(v1beta1.AlertRuleExecErrState(k8sRule.Spec.ExecErrStateOrDefault()))
+	execErrState, err := convertToDomainExecErrState(model.AlertRuleExecErrState(k8sRule.Spec.ExecErrStateOrDefault()))
 	if err != nil {
 		return nil, err
 	}
@@ -420,10 +369,10 @@ func convertToBaseDomainModel(orgID int64, k8sRule *v1beta1.AlertRule) (*ngmodel
 		return nil, fmt.Errorf("failed to get metadata: %w", err)
 	}
 
-	if group, ok := k8sRule.Labels[v1beta1.GroupLabelKey]; ok {
+	if group, ok := k8sRule.Labels[model.GroupLabelKey]; ok {
 		domainRule.RuleGroup = group
 	}
-	if groupIndexStr, ok := k8sRule.Labels[v1beta1.GroupIndexLabelKey]; ok {
+	if groupIndexStr, ok := k8sRule.Labels[model.GroupIndexLabelKey]; ok {
 		groupIndex, err := strconv.Atoi(groupIndexStr)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse group index: %w", err)
@@ -473,13 +422,7 @@ func convertToBaseDomainModel(orgID int64, k8sRule *v1beta1.AlertRule) (*ngmodel
 	}
 	domainRule.IntervalSeconds = int64(time.Duration(interval).Seconds())
 
-	refIDs := make([]string, 0, len(k8sRule.Spec.Expressions))
-	for refID := range k8sRule.Spec.Expressions {
-		refIDs = append(refIDs, refID)
-	}
-	slices.Sort(refIDs)
-	for _, refID := range refIDs {
-		expression := k8sRule.Spec.Expressions[refID]
+	for refID, expression := range k8sRule.Spec.Expressions {
 		domainQuery, err := convertToDomainQuery(expression, refID)
 		if err != nil {
 			return nil, err
@@ -505,46 +448,40 @@ func convertToBaseDomainModel(orgID int64, k8sRule *v1beta1.AlertRule) (*ngmodel
 		domainRule.NotificationSettings = &settings
 	}
 
-	if def := k8sRule.Annotations[v1beta1.PrometheusRuleDefinitionAnnotationKey]; def != "" {
-		domainRule.Metadata.PrometheusStyleRule = &ngmodels.PrometheusStyleRule{
-			OriginalRuleDefinition: def,
-		}
-	}
-
 	return domainRule, nil
 }
 
-func convertToDomainNoDataState(state v1beta1.AlertRuleNoDataState) (ngmodels.NoDataState, error) {
+func convertToDomainNoDataState(state model.AlertRuleNoDataState) (ngmodels.NoDataState, error) {
 	switch state {
-	case v1beta1.AlertRuleNoDataStateOk:
+	case model.AlertRuleNoDataStateOk:
 		return ngmodels.OK, nil
-	case v1beta1.AlertRuleNoDataStateNoData:
+	case model.AlertRuleNoDataStateNoData:
 		return ngmodels.NoData, nil
-	case v1beta1.AlertRuleNoDataStateKeepLast:
+	case model.AlertRuleNoDataStateKeepLast:
 		return ngmodels.KeepLast, nil
-	case v1beta1.AlertRuleNoDataStateAlerting:
+	case model.AlertRuleNoDataStateAlerting:
 		return ngmodels.Alerting, nil
 	default:
 		return "", fmt.Errorf("invalid NoDataState value")
 	}
 }
 
-func convertToDomainExecErrState(state v1beta1.AlertRuleExecErrState) (ngmodels.ExecutionErrorState, error) {
+func convertToDomainExecErrState(state model.AlertRuleExecErrState) (ngmodels.ExecutionErrorState, error) {
 	switch state {
-	case v1beta1.AlertRuleExecErrStateAlerting:
+	case model.AlertRuleExecErrStateAlerting:
 		return ngmodels.AlertingErrState, nil
-	case v1beta1.AlertRuleExecErrStateError:
+	case model.AlertRuleExecErrStateError:
 		return ngmodels.ErrorErrState, nil
-	case v1beta1.AlertRuleExecErrStateOk:
+	case model.AlertRuleExecErrStateOk:
 		return ngmodels.OkErrState, nil
-	case v1beta1.AlertRuleExecErrStateKeepLast:
+	case model.AlertRuleExecErrStateKeepLast:
 		return ngmodels.KeepLastErrState, nil
 	default:
 		return "", fmt.Errorf("invalid ExecErrState value")
 	}
 }
 
-func ConvertNotificationSettings(sourceSettings *v1beta1.AlertRuleNotificationSettings) (ngmodels.NotificationSettings, error) {
+func ConvertNotificationSettings(sourceSettings *model.AlertRuleNotificationSettings) (ngmodels.NotificationSettings, error) {
 	res := ngmodels.NotificationSettings{}
 
 	if sourceSettings.SimplifiedRouting != nil {
@@ -602,7 +539,7 @@ func ConvertNotificationSettings(sourceSettings *v1beta1.AlertRuleNotificationSe
 	return res, nil
 }
 
-func convertToDomainQuery(expression v1beta1.AlertRuleExpression, refID string) (ngmodels.AlertQuery, error) {
+func convertToDomainQuery(expression model.AlertRuleExpression, refID string) (ngmodels.AlertQuery, error) {
 	modelJson, err := json.Marshal(expression.Model)
 	if err != nil {
 		return ngmodels.AlertQuery{}, fmt.Errorf("failed to marshal model: %w", err)

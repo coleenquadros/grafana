@@ -109,7 +109,8 @@ func TestHealthWatch(t *testing.T) {
 		svc := newTestHealthService(t)
 		svc.setServingStatus("storage", grpc_health_v1.HealthCheckResponse_SERVING)
 
-		ctx := t.Context()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
 		stream := newFakeHealthWatchServer(ctx)
 		go func() {
 			_ = svc.Watch(&grpc_health_v1.HealthCheckRequest{}, stream)
@@ -126,7 +127,8 @@ func TestHealthWatch(t *testing.T) {
 		svc := newTestHealthService(t)
 		svc.setServingStatus("storage", grpc_health_v1.HealthCheckResponse_SERVING)
 
-		ctx := t.Context()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
 		stream := newFakeHealthWatchServer(ctx)
 		go func() {
 			_ = svc.Watch(&grpc_health_v1.HealthCheckRequest{}, stream)
@@ -159,7 +161,8 @@ func TestHealthWatch(t *testing.T) {
 		svc := newTestHealthService(t)
 		svc.setServingStatus("storage", grpc_health_v1.HealthCheckResponse_SERVING)
 
-		ctx := t.Context()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
 		stream := newFakeHealthWatchServer(ctx)
 		go func() {
 			_ = svc.Watch(&grpc_health_v1.HealthCheckRequest{}, stream)

@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -13,17 +14,17 @@ import (
 
 func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.T) {
 	helper := sharedHelper(t)
+	ctx := context.Background()
 
 	const repo = "subresources-auth-test"
 	testRepo := common.TestRepo{
-		Name:       repo,
-		SyncTarget: "folder",
-		Copies:     map[string]string{}, // No files needed for this test
+		Name:               repo,
+		SyncTarget:         "folder",
+		Copies:             map[string]string{}, // No files needed for this test
+		ExpectedDashboards: 0,
+		ExpectedFolders:    1, // Repository creates a folder
 	}
 	helper.CreateLocalRepo(t, testRepo)
-
-	helper.RequireRepoDashboardCount(t, repo, 0)
-	helper.RequireRepoFolderCount(t, repo, 1)
 
 	t.Run("test subresource", func(t *testing.T) {
 		newRepoConfig := map[string]any{
@@ -61,7 +62,7 @@ func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.
 				SubResource("test").
 				Body(configBytes).
 				SetHeader("Content-Type", "application/json").
-				Do(t.Context()).StatusCode(&statusCode)
+				Do(ctx).StatusCode(&statusCode)
 
 			require.NoError(t, result.Error(), "admin should be able to POST test")
 			require.Equal(t, http.StatusOK, statusCode, "should return 200 OK")
@@ -76,7 +77,7 @@ func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.
 				SubResource("test").
 				Body(configBytes).
 				SetHeader("Content-Type", "application/json").
-				Do(t.Context()).StatusCode(&statusCode)
+				Do(ctx).StatusCode(&statusCode)
 
 			require.Error(t, result.Error(), "editor should not be able to POST test")
 			require.Equal(t, http.StatusForbidden, statusCode, "should return 403 Forbidden")
@@ -92,7 +93,7 @@ func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.
 				SubResource("test").
 				Body(configBytes).
 				SetHeader("Content-Type", "application/json").
-				Do(t.Context()).StatusCode(&statusCode)
+				Do(ctx).StatusCode(&statusCode)
 
 			require.Error(t, result.Error(), "viewer should not be able to POST test")
 			require.Equal(t, http.StatusForbidden, statusCode, "should return 403 Forbidden")
@@ -108,7 +109,7 @@ func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.
 				Resource("repositories").
 				Name(repo).
 				SubResource("resources").
-				Do(t.Context()).StatusCode(&statusCode)
+				Do(ctx).StatusCode(&statusCode)
 
 			require.NoError(t, result.Error(), "admin should be able to GET resources")
 			require.Equal(t, http.StatusOK, statusCode, "should return 200 OK")
@@ -121,7 +122,7 @@ func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.
 				Resource("repositories").
 				Name(repo).
 				SubResource("resources").
-				Do(t.Context()).StatusCode(&statusCode)
+				Do(ctx).StatusCode(&statusCode)
 
 			require.Error(t, result.Error(), "editor should not be able to GET resources")
 			require.Equal(t, http.StatusForbidden, statusCode, "should return 403 Forbidden")
@@ -135,7 +136,7 @@ func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.
 				Resource("repositories").
 				Name(repo).
 				SubResource("resources").
-				Do(t.Context()).StatusCode(&statusCode)
+				Do(ctx).StatusCode(&statusCode)
 
 			require.Error(t, result.Error(), "viewer should not be able to GET resources")
 			require.Equal(t, http.StatusForbidden, statusCode, "should return 403 Forbidden")
@@ -151,7 +152,7 @@ func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.
 				Resource("repositories").
 				Name(repo).
 				SubResource("history").
-				Do(t.Context()).StatusCode(&statusCode)
+				Do(ctx).StatusCode(&statusCode)
 
 			// Admin should pass authorization - may get BadRequest if repo doesn't support history
 			// but should NOT get Forbidden (which would indicate authorization failure)
@@ -172,7 +173,7 @@ func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.
 				Resource("repositories").
 				Name(repo).
 				SubResource("history").
-				Do(t.Context()).StatusCode(&statusCode)
+				Do(ctx).StatusCode(&statusCode)
 
 			require.Error(t, result.Error(), "editor should not be able to GET history")
 			require.Equal(t, http.StatusForbidden, statusCode, "should return 403 Forbidden")
@@ -186,7 +187,7 @@ func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.
 				Resource("repositories").
 				Name(repo).
 				SubResource("history").
-				Do(t.Context()).StatusCode(&statusCode)
+				Do(ctx).StatusCode(&statusCode)
 
 			require.Error(t, result.Error(), "viewer should not be able to GET history")
 			require.Equal(t, http.StatusForbidden, statusCode, "should return 403 Forbidden")
@@ -202,7 +203,7 @@ func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.
 				Resource("repositories").
 				Name(repo).
 				SubResource("status").
-				Do(t.Context()).StatusCode(&statusCode)
+				Do(ctx).StatusCode(&statusCode)
 
 			require.NoError(t, result.Error(), "admin should be able to GET status")
 			require.Equal(t, http.StatusOK, statusCode, "should return 200 OK")
@@ -215,7 +216,7 @@ func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.
 				Resource("repositories").
 				Name(repo).
 				SubResource("status").
-				Do(t.Context()).StatusCode(&statusCode)
+				Do(ctx).StatusCode(&statusCode)
 
 			require.Error(t, result.Error(), "editor should not be able to GET status")
 			require.Equal(t, http.StatusForbidden, statusCode, "should return 403 Forbidden")
@@ -229,7 +230,7 @@ func TestIntegrationProvisioning_RepositorySubresourcesAuthorization(t *testing.
 				Resource("repositories").
 				Name(repo).
 				SubResource("status").
-				Do(t.Context()).StatusCode(&statusCode)
+				Do(ctx).StatusCode(&statusCode)
 
 			require.Error(t, result.Error(), "viewer should not be able to GET status")
 			require.Equal(t, http.StatusForbidden, statusCode, "should return 403 Forbidden")

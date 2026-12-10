@@ -2,13 +2,12 @@ import { useLocation, useParams } from 'react-router-dom-v5-compat';
 
 import { type NavModel, type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { getDataSourceSrv } from '@grafana/runtime';
 import { getNavModel } from 'app/core/selectors/navModel';
 import { useDataSource, useDataSourceSettings } from 'app/features/datasources/state/hooks';
 import { getDataSourceLoadingNav, buildNavModel, getDataSourceNav } from 'app/features/datasources/state/navModel';
 import { useGetSingle } from 'app/features/plugins/admin/state/hooks';
 import { useSelector } from 'app/types/store';
-
-import { useIsAlertingSupported } from './useIsAlertingSupported';
 
 export function useDataSourceSettingsNav(pageIdParam?: string) {
   const { uid = '' } = useParams<{ uid: string }>();
@@ -19,7 +18,10 @@ export function useDataSourceSettingsNav(pageIdParam?: string) {
   const pageId = pageIdParam || params.get('page');
 
   const { plugin, loadError, loading } = useDataSourceSettings();
-  const { isSupported: alertingSupported, isLoading: alertingLoading } = useIsAlertingSupported(datasource.type);
+  const dsi = getDataSourceSrv()?.getInstanceSettings(uid);
+  const hasAlertingEnabled = Boolean(dsi?.meta?.alerting ?? false);
+  const isAlertManagerDatasource = dsi?.type === 'alertmanager';
+  const alertingSupported = hasAlertingEnabled || isAlertManagerDatasource;
 
   const navIndex = useSelector((state) => state.navIndex);
   const navIndexId = pageId ? `datasource-${pageId}-${uid}` : `datasource-settings-${uid}`;
@@ -86,7 +88,6 @@ export function useDataSourceSettingsNav(pageIdParam?: string) {
     pageNav: connectionsPageNav,
     dataSourceHeader: {
       alertingSupported,
-      alertingLoading,
     },
   };
 }

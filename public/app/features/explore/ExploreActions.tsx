@@ -1,7 +1,6 @@
 import { useRegisterActions, useKBar, type Action, Priority } from 'kbar';
 import { useEffect, useState } from 'react';
 
-import { t } from '@grafana/i18n';
 import { contextSrv } from 'app/core/services/context_srv';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -24,7 +23,7 @@ export const ExploreActions = () => {
   useEffect(() => {
     const keys = Object.keys(panes);
     const exploreSection = {
-      name: t('explore.explore-actions.section-explore', 'Explore'),
+      name: 'Explore',
       priority: Priority.HIGH + 1,
     };
 
@@ -33,18 +32,18 @@ export const ExploreActions = () => {
     if (splitted) {
       actionsArr.push({
         id: 'explore/run-query-left',
-        name: t('explore.explore-actions.run-query-left', 'Run query (left)'),
+        name: 'Run query (left)',
         keywords: 'query left',
         perform: () => {
           dispatch(runQueries({ exploreId: keys[0] }));
         },
         section: exploreSection,
       });
-      if (panes[keys[1]]) {
+      if (panes[1]) {
         // we should always have the right exploreId if split
         actionsArr.push({
           id: 'explore/run-query-right',
-          name: t('explore.explore-actions.run-query-right', 'Run query (right)'),
+          name: 'Run query (right)',
           keywords: 'query right',
           perform: () => {
             dispatch(runQueries({ exploreId: keys[1] }));
@@ -53,7 +52,7 @@ export const ExploreActions = () => {
         });
         actionsArr.push({
           id: 'explore/split-view-close-left',
-          name: t('explore.explore-actions.close-split-view-left', 'Close split view left'),
+          name: 'Close split view left',
           keywords: 'split',
           perform: () => {
             dispatch(splitClose(keys[0]));
@@ -62,7 +61,7 @@ export const ExploreActions = () => {
         });
         actionsArr.push({
           id: 'explore/split-view-close-right',
-          name: t('explore.explore-actions.close-split-view-right', 'Close split view right'),
+          name: 'Close split view right',
           keywords: 'split',
           perform: () => {
             dispatch(splitClose(keys[1]));
@@ -79,7 +78,7 @@ export const ExploreActions = () => {
       if (canWriteCorrelations && !hasMixed) {
         actionsArr.push({
           id: 'explore/correlations-editor',
-          name: t('explore.explore-actions.correlations-editor', 'Correlations editor'),
+          name: 'Correlations editor',
           perform: () => {
             dispatch(changeCorrelationEditorDetails({ editorMode: true }));
             dispatch(runQueries({ exploreId: keys[0] }));
@@ -90,7 +89,7 @@ export const ExploreActions = () => {
 
       actionsArr.push({
         id: 'explore/run-query',
-        name: t('explore.explore-actions.run-query', 'Run query'),
+        name: 'Run query',
         keywords: 'query',
         perform: () => {
           dispatch(runQueries({ exploreId: keys[0] }));
@@ -99,7 +98,7 @@ export const ExploreActions = () => {
       });
       actionsArr.push({
         id: 'explore/split-view-open',
-        name: t('explore.explore-actions.open-split-view', 'Open split view'),
+        name: 'Open split view',
         keywords: 'split',
         perform: () => {
           dispatch(splitOpen());

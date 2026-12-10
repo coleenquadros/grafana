@@ -10,7 +10,6 @@ import { getFieldMatcher } from '../matchers';
 import { alwaysFieldMatcher, notTimeFieldMatcher } from '../matchers/predicates';
 
 import { DataTransformerID } from './ids';
-import { applyStaticRefId, getTransformationDynamicRefId } from './utils';
 
 export enum ReduceTransformerMode {
   SeriesToRows = 'seriesToRows', // default
@@ -23,7 +22,6 @@ export interface ReduceTransformerOptions {
   mode?: ReduceTransformerMode;
   includeTimeField?: boolean;
   labelsToFields?: boolean;
-  refId?: string;
 }
 
 export const reduceTransformer: DataTransformerInfo<ReduceTransformerOptions> = {
@@ -42,7 +40,7 @@ export const reduceTransformer: DataTransformerInfo<ReduceTransformerOptions> = 
     source.pipe(
       map((data) => {
         if (!options?.reducers?.length) {
-          return applyStaticRefId(data, options?.refId); // nothing selected
+          return data; // nothing selected
         }
 
         const matcher = options.fields
@@ -51,8 +49,7 @@ export const reduceTransformer: DataTransformerInfo<ReduceTransformerOptions> = 
             ? alwaysFieldMatcher
             : notTimeFieldMatcher;
 
-        // Collapse all matching fields into a single row. One frame in, one frame out, each keeping
-        // its own refId — there is no combined frame to name, so a static refId does not apply.
+        // Collapse all matching fields into a single row
         if (options.mode === ReduceTransformerMode.ReduceFields) {
           return reduceFields(data, matcher, options.reducers);
         }
@@ -60,16 +57,10 @@ export const reduceTransformer: DataTransformerInfo<ReduceTransformerOptions> = 
         // Add a row for each series
         const res = reduceSeriesToRows(data, matcher, options.reducers, options.labelsToFields);
         return res
-          ? [
-              {
-                ...res,
-                refId: options.refId ?? getTransformationDynamicRefId(DataTransformerID.reduce, data),
-              },
-            ]
+          ? [{ ...res, refId: `${DataTransformerID.reduce}-${data.map((frame) => frame.refId).join('-')}` }]
           : [];
       })
     ),
-  usesDynamicRefId: (options) => options?.mode !== ReduceTransformerMode.ReduceFields,
 };
 
 /**

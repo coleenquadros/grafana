@@ -165,9 +165,9 @@ export function TraceToMetricsSettings({ options, onOptionsChange }: Props) {
           </InlineField>
 
           <Button
-            variant="secondary"
+            variant="destructive"
             aria-label="Remove query"
-            icon="trash-alt"
+            icon="times"
             type="button"
             onClick={() => {
               const newQueries = options.jsonData.tracesToMetrics?.queries.filter((_, index) => index !== i);

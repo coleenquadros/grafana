@@ -1,3 +1,4 @@
+import type OpenLayersMap from 'ol/Map';
 import { type Point } from 'ol/geom';
 import { VectorImage } from 'ol/layer';
 import LayerGroup from 'ol/layer/Group';
@@ -10,7 +11,10 @@ import {
   type MapLayerRegistryItem,
   type MapLayerOptions,
   type PanelData,
+  type GrafanaTheme2,
   FrameGeometrySourceMode,
+  type EventBus,
+  type PanelOptionsEditorBuilder,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { FrameVectorSource } from 'app/features/geo/utils/frameVectorSource';
@@ -65,7 +69,7 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
    * @param options
    * @param theme
    */
-  create: async (_map, options, _eventBus, theme) => {
+  create: async (map: OpenLayersMap, options: MapLayerOptions<MarkersConfig>, eventBus: EventBus, theme: GrafanaTheme2) => {
     // Assert default values
     const config = {
       ...defaultOptions,
@@ -109,7 +113,9 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
           if (legend) {
             legendProps.next({
               styleConfig: style,
+              size: style.dims?.size,
               layerName: options.name,
+              layer: symbolLayer,
             });
           }
 
@@ -216,7 +222,7 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
       },
 
       // Marker overlay options
-      registerOptionsUI: (builder) => {
+      registerOptionsUI: (builder: PanelOptionsEditorBuilder<MapLayerOptions<MarkersConfig>>) => {
         builder
           .addCustomEditor({
             id: 'config.style',

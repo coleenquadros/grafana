@@ -10,7 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"uuid"
+
+	"github.com/google/uuid"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/kvstore"
@@ -49,7 +50,10 @@ type bundleStore interface {
 }
 
 func (s *store) Create(ctx context.Context, usr identity.Requester) (*supportbundles.Bundle, error) {
-	uid := uuid.NewV4()
+	uid, err := uuid.NewRandom()
+	if err != nil {
+		return nil, err
+	}
 
 	bundle := supportbundles.Bundle{
 		UID:       uid.String(),

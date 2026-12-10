@@ -1,10 +1,11 @@
-import { createElement, type HTMLAttributes, type PropsWithChildren, type HTMLElementType, type JSX } from 'react';
+import { type HTMLAttributes, type PropsWithChildren, type JSX } from 'react';
+import * as React from 'react';
 
 import { textUtil } from '@grafana/data';
 
 export interface RenderUserContentAsHTMLProps<T = HTMLSpanElement>
   extends Omit<HTMLAttributes<T>, 'dangerouslySetInnerHTML'> {
-  component?: HTMLElementType;
+  component?: keyof React.ReactHTML;
   content: string;
 }
 
@@ -18,7 +19,7 @@ export function RenderUserContentAsHTML<T>({
   content,
   ...rest
 }: PropsWithChildren<RenderUserContentAsHTMLProps<T>>): JSX.Element {
-  return createElement(component || 'span', {
+  return React.createElement(component || 'span', {
     ...rest,
     dangerouslySetInnerHTML: { __html: textUtil.sanitize(content) },
   });

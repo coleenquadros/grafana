@@ -1,10 +1,8 @@
 import { css, cx } from '@emotion/css';
-import { autoUpdate, offset, useFloating } from '@floating-ui/react';
 import { useDialog } from '@react-aria/dialog';
 import { FocusScope } from '@react-aria/focus';
 import { useOverlay } from '@react-aria/overlays';
-import { memo, useCallback, useEffect, useRef, useState, type JSX } from 'react';
-import { useMedia } from 'react-use';
+import { memo, createRef, useState, useEffect, type JSX } from 'react';
 
 import {
   rangeUtil,
@@ -13,24 +11,23 @@ import {
   type TimeOption,
   type TimeRange,
   dateMath,
+  getTimeZoneInfo,
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t, Trans } from '@grafana/i18n';
 import { type TimeZone } from '@grafana/schema';
 
-import { useStyles2, useTheme2 } from '../../themes/ThemeContext';
-import { getPositioningMiddleware } from '../../utils/floating';
+import { useStyles2 } from '../../themes/ThemeContext';
 import { ButtonGroup } from '../Button/ButtonGroup';
 import { Stack } from '../Layout/Stack/Stack';
 import { getModalStyles } from '../Modal/getModalStyles';
-import { getPortalContainer, Portal } from '../Portal/Portal';
+import { getPortalContainer } from '../Portal/Portal';
 import { ToolbarButton } from '../ToolbarButton/ToolbarButton';
 import { Tooltip } from '../Tooltip/Tooltip';
 
 import { TimePickerContent } from './TimeRangePicker/TimePickerContent';
 import { TimeZoneDescription } from './TimeZonePicker/TimeZoneDescription';
 import { getTimeZoneTitle } from './TimeZonePicker/TimeZoneTitle';
-import { getTimeZoneDisplayInfo } from './TimeZonePicker/timeZoneUtils';
 import { type WeekStart } from './WeekStartPicker';
 import { getQuickOptions } from './options';
 import { useTimeSync } from './utils/useTimeSync';
@@ -41,7 +38,6 @@ export interface TimeRangePickerProps {
   value: TimeRange;
   timeZone?: TimeZone;
   fiscalYearStartMonth?: number;
-  hideTimeZone?: boolean;
 
   /**
    * If you handle sync state between pickers yourself use this prop to pass the sync button component.
@@ -52,11 +48,7 @@ export interface TimeRangePickerProps {
   // Use to manually set the synced styles for the time range picker if you need to control the sync state yourself.
   isSynced?: boolean;
 
-  /**
-   * @deprecated Only had an effect inside a `TimeRangeProvider`, which was gated by the
-   * removed `timeRangeProvider` feature flag. This prop is now a no-op and will be
-   * removed in the next major version of `@grafana/ui`.
-   */
+  // Use to manually set the initial sync state for the time range picker. It will use the current value to sync.
   initialIsSynced?: boolean;
 
   onChange: (timeRange: TimeRange) => void;
@@ -94,20 +86,18 @@ export function TimeRangePicker(props: TimeRangePickerProps) {
     onError,
     timeZone,
     fiscalYearStartMonth,
-    hideTimeZone,
     history,
     onChangeTimeZone,
     onChangeFiscalYearStartMonth,
     quickRanges,
     hideQuickRanges,
     widthOverride,
-    isOnCanvas = true,
+    isOnCanvas,
     onToolbarTimePickerClick,
     weekStart,
     initialIsSynced,
   } = props;
 
-  // TODO: Inline manual-prop passthrough and drop initialIsSynced when TimeRangeProvider is removed.
   const { onChangeWithSync, isSynced, timeSyncButton } = useTimeSync({
     initialIsSynced,
     value,
@@ -135,52 +125,21 @@ export function TimeRangePicker(props: TimeRangePickerProps) {
     setOpen(false);
   };
 
-  const overlayRef = useRef<HTMLElement>(null);
-  const buttonRef = useRef<HTMLElement>(null);
-  const backdropRef = useRef<HTMLDivElement>(null);
-  const theme = useTheme2();
-  const isNarrow = useMedia(theme.breakpoints.down('sm').replace('@media ', ''));
-  const placement = 'bottom-end';
-  const { refs, floatingStyles } = useFloating({
-    open: isOpen,
-    placement,
-    strategy: 'fixed',
-    // a transform would misplace fixed children, like the time zone Select menu.
-    transform: false,
-    middleware: [
-      // gap of 16% of the reference height
-      offset(({ rects }) => ({ mainAxis: rects.reference.height * 0.16 })),
-      ...getPositioningMiddleware(placement),
-    ],
-    whileElementsMounted: autoUpdate,
-  });
-  const setOverlayRef = useCallback(
-    (node: HTMLElement | null) => {
-      overlayRef.current = node;
-      refs.setFloating(node);
-    },
-    [refs]
-  );
+  const overlayRef = createRef<HTMLElement>();
+  const buttonRef = createRef<HTMLElement>();
   const { overlayProps, underlayProps } = useOverlay(
     {
       onClose,
       isDismissable: true,
       isOpen,
       shouldCloseOnInteractOutside: (element) => {
-        // the backdrop is in the portal container too, so check it first.
-        if (backdropRef.current?.contains(element)) {
-          return true;
-        }
         const portalContainer = getPortalContainer();
         return !buttonRef.current?.contains(element) && !portalContainer.contains(element);
       },
     },
     overlayRef
   );
-  const { dialogProps } = useDialog(
-    { 'aria-label': t('time-picker.range-picker.dialog-label', 'Time range picker') },
-    overlayRef
-  );
+  const { dialogProps } = useDialog({}, overlayRef);
 
   const styles = useStyles2(getStyles);
   const { modalBackdrop } = useStyles2(getModalStyles);
@@ -193,7 +152,7 @@ export function TimeRangePicker(props: TimeRangePickerProps) {
   const currentTimeRange = formattedRange(value, timeZone, quickRanges);
 
   return (
-    <ButtonGroup className={styles.container} ref={refs.setReference}>
+    <ButtonGroup className={styles.container}>
       <ToolbarButton
         variant={variant}
         onClick={onMoveBackward}
@@ -229,42 +188,28 @@ export function TimeRangePicker(props: TimeRangePickerProps) {
         </ToolbarButton>
       </Tooltip>
       {isOpen && (
-        <Portal zIndex={theme.zIndex.modal}>
-          <div data-testid={selectors.components.TimePicker.overlayContent}>
-            <div
-              ref={backdropRef}
-              role="presentation"
-              className={cx(modalBackdrop, styles.backdrop)}
-              {...underlayProps}
-            />
-            <FocusScope contain autoFocus restoreFocus>
-              <section
-                className={styles.content}
-                ref={setOverlayRef}
-                style={isNarrow ? undefined : floatingStyles}
-                {...overlayProps}
-                {...dialogProps}
-              >
-                <TimePickerContent
-                  timeZone={timeZone}
-                  fiscalYearStartMonth={fiscalYearStartMonth}
-                  hideTimeZone={hideTimeZone}
-                  value={value}
-                  onChange={onChange}
-                  quickOptions={quickRanges || getQuickOptions()}
-                  history={history}
-                  showHistory
-                  widthOverride={widthOverride}
-                  onChangeTimeZone={onChangeTimeZone}
-                  onChangeFiscalYearStartMonth={onChangeFiscalYearStartMonth}
-                  hideQuickRanges={hideQuickRanges}
-                  onError={onError}
-                  weekStart={weekStart}
-                />
-              </section>
-            </FocusScope>
-          </div>
-        </Portal>
+        <div data-testid={selectors.components.TimePicker.overlayContent}>
+          <div role="presentation" className={cx(modalBackdrop, styles.backdrop)} {...underlayProps} />
+          <FocusScope contain autoFocus restoreFocus>
+            <section className={styles.content} ref={overlayRef} {...overlayProps} {...dialogProps}>
+              <TimePickerContent
+                timeZone={timeZone}
+                fiscalYearStartMonth={fiscalYearStartMonth}
+                value={value}
+                onChange={onChange}
+                quickOptions={quickRanges || getQuickOptions()}
+                history={history}
+                showHistory
+                widthOverride={widthOverride}
+                onChangeTimeZone={onChangeTimeZone}
+                onChangeFiscalYearStartMonth={onChangeFiscalYearStartMonth}
+                hideQuickRanges={hideQuickRanges}
+                onError={onError}
+                weekStart={weekStart}
+              />
+            </section>
+          </FocusScope>
+        </div>
       )}
 
       {timeSyncButton}
@@ -311,7 +256,7 @@ export const TimePickerTooltip = ({ timeRange, timeZone }: { timeRange: TimeRang
   const now = Date.now();
 
   // Get timezone info only if timeZone is provided
-  const timeZoneInfo = timeZone ? getTimeZoneDisplayInfo(timeZone, now) : undefined;
+  const timeZoneInfo = timeZone ? getTimeZoneInfo(timeZone, now) : undefined;
 
   return (
     <Stack alignItems="center" direction="column" gap={0}>
@@ -371,14 +316,15 @@ const getStyles = (theme: GrafanaTheme2) => {
       },
     }),
     content: css({
+      position: 'absolute',
+      right: 0,
+      top: '116%',
       zIndex: theme.zIndex.dropdown,
 
-      // Wider viewports are positioned by useFloating.
       [theme.breakpoints.down('sm')]: {
         position: 'fixed',
         right: '50%',
         top: '50%',
-        left: 'auto',
         transform: 'translate(50%, -50%)',
         zIndex: theme.zIndex.modal,
       },
@@ -387,7 +333,6 @@ const getStyles = (theme: GrafanaTheme2) => {
 };
 
 const getLabelStyles = (theme: GrafanaTheme2) => {
-  const visualRefreshEnabled = theme.flags.visualDesignRefresh;
   return {
     container: css({
       display: 'flex',
@@ -396,7 +341,7 @@ const getLabelStyles = (theme: GrafanaTheme2) => {
       columnGap: theme.spacing(0.75),
     }),
     utc: css({
-      color: visualRefreshEnabled ? theme.colors.tertiary.text : theme.colors.warning.text,
+      color: theme.colors.warning.text,
       fontSize: theme.typography.bodySmall.fontSize,
       fontWeight: theme.typography.fontWeightMedium,
     }),

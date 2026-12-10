@@ -5,14 +5,6 @@ import { test, expect, type Components, type E2ESelectorGroups } from '@grafana/
 import { addDashboard } from '../utils/dashboard-helpers';
 import { getResources } from '../utils/prometheus-helpers';
 
-test.use({
-  openFeature: {
-    flags: {
-      'grafana.dashboardSettingsRedesign': false,
-    },
-  },
-});
-
 test.describe(
   'Prometheus variable query editor',
   {
@@ -29,17 +21,9 @@ test.describe(
       await expect(editButton).toBeVisible();
       await editButton.click();
 
-      // Open dashboard options in the sidebar
-      const optionsButton = page.getByTestId(selectors.pages.Dashboard.Sidebar.optionsButton);
-      await expect(optionsButton).toBeVisible();
-      await optionsButton.click();
-
-      // Click "View all settings" to open the full settings page
-      const viewAllSettingsButton = page
-        .getByTestId(selectors.components.Sidebar.container)
-        .getByRole('button', { name: 'View all settings' });
-      await expect(viewAllSettingsButton).toBeVisible();
-      await viewAllSettingsButton.click();
+      const settingsButton = page.getByTestId(selectors.components.NavToolbar.editDashboard.settingsButton);
+      await expect(settingsButton).toBeVisible();
+      await settingsButton.click();
 
       const variablesTab = page.getByTestId(selectors.components.Tab.title('Variables'));
       await variablesTab.click();
@@ -101,12 +85,13 @@ test.describe(
       await backToDashboardButton.click();
 
       // Add visualization
-      await page.getByTestId(selectors.pages.Dashboard.Sidebar.addButton).click(); // Open the "Add" pane in the sidebar
-      await page.getByTestId(selectors.components.Sidebar.newPanelButton).click(); // Click the "Add new panel" button
-      await page
-        .getByTestId(selectors.components.Sidebar.container)
-        .getByRole('button', { name: 'Edit visualization' })
-        .click();
+      const createNewPanelButton = page.getByTestId(selectors.pages.AddDashboard.itemButton('Create new panel button'));
+      await expect(createNewPanelButton).toBeVisible();
+      await createNewPanelButton.click();
+
+      // Close the data source picker modal
+      const closeButton = page.getByRole('button', { name: 'Close', exact: true });
+      await closeButton.click({ force: true });
 
       // Select prom data source from the data source list
       await components.dataSourcePicker.set(datasourceName);

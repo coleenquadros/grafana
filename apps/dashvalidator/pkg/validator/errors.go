@@ -159,7 +159,8 @@ func IsValidationError(err error) bool {
 
 // GetValidationError extracts a ValidationError from an error chain
 func GetValidationError(err error) *ValidationError {
-	if validationErr, ok := errors.AsType[*ValidationError](err); ok {
+	var validationErr *ValidationError
+	if errors.As(err, &validationErr) {
 		return validationErr
 	}
 	return nil

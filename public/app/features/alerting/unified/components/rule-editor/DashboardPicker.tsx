@@ -357,12 +357,8 @@ export function getVisualPanels(dashboardDTO: DashboardResponse | undefined) {
   return allDashboardPanels;
 }
 
-function isLegacyDashboardDTO(dashboardDTO: DashboardResponse): dashboardDTO is DashboardDTO {
-  return 'dashboard' in dashboardDTO;
-}
-
 export function getDashboardTitle(dashboardDTO: DashboardResponse | undefined) {
-  if (!dashboardDTO) {
+  if (!dashboardDTO || !('dashboard' in dashboardDTO)) {
     return '';
   }
 
@@ -370,15 +366,11 @@ export function getDashboardTitle(dashboardDTO: DashboardResponse | undefined) {
     return dashboardDTO.spec.title;
   }
 
-  if (isLegacyDashboardDTO(dashboardDTO)) {
-    return dashboardDTO.dashboard.title;
-  }
-
-  return '';
+  return dashboardDTO.dashboard.title;
 }
 
 export function getDashboardUid(dashboardDTO: DashboardResponse | undefined) {
-  if (!dashboardDTO) {
+  if (!dashboardDTO || !('dashboard' in dashboardDTO)) {
     return '';
   }
 
@@ -386,17 +378,11 @@ export function getDashboardUid(dashboardDTO: DashboardResponse | undefined) {
     return dashboardDTO.metadata.name;
   }
 
-  if (isLegacyDashboardDTO(dashboardDTO)) {
-    return dashboardDTO.dashboard.uid;
-  }
-
-  return '';
+  return dashboardDTO.dashboard.uid;
 }
 
-export function getDashboardFolderTitle(
-  dashboardDTO: DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | undefined
-) {
-  if (!dashboardDTO) {
+function getDashboardFolderTitle(dashboardDTO: DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | undefined) {
+  if (!dashboardDTO || !('dashboard' in dashboardDTO)) {
     return undefined;
   }
 
@@ -404,11 +390,9 @@ export function getDashboardFolderTitle(
     return dashboardDTO.metadata.annotations?.[AnnoKeyFolderTitle];
   }
 
-  if (isLegacyDashboardDTO(dashboardDTO)) {
-    return dashboardDTO.meta.folderTitle;
-  }
+  const { meta } = dashboardDTO;
 
-  return undefined;
+  return meta.folderTitle;
 }
 
 const isValidPanel = (panel: PanelDTO): boolean => {

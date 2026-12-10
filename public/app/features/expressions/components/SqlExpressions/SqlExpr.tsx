@@ -1,22 +1,20 @@
 import { css, cx } from '@emotion/css';
 import { useBooleanFlagValue } from '@openfeature/react-sdk';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useLocalStorage, useMeasure } from 'react-use';
 import AutoSizer, { type Size } from 'react-virtualized-auto-sizer';
 
 import { type GrafanaTheme2, type SelectableValue } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import { CompletionItemKind, type TableIdentifier } from '@grafana/plugin-ui';
-import { reportInteraction } from '@grafana/runtime';
-import { useFlagSqlExpressionsColumnAutoComplete } from '@grafana/runtime/internal';
+import { config, reportInteraction } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
-import { formatSQL, quoteIdentifierIfNecessary } from '@grafana/sql';
+import { formatSQL } from '@grafana/sql';
 import { Button, Stack, useStyles2 } from '@grafana/ui';
 
 import { type ExpressionQueryEditorProps } from '../../ExpressionQueryEditor';
 import { type SqlExpressionQuery } from '../../types';
 import { ALLOWED_FUNCTIONS, fetchSQLFields, type FetchSQLFieldsOptions } from '../../utils/metaSqlExpr';
-import { SQL_EXPRESSIONS_DIALECT } from '../../utils/sqlIdentifier';
 import { QueryToolbox } from '../QueryToolbox';
 
 import { getSqlCompletionProvider as getLegacySqlCompletionProvider } from './CompletionProvider/sqlCompletionProvider';
@@ -24,8 +22,7 @@ import { SchemaInspectorPanel } from './SchemaInspector/SchemaInspectorPanel';
 import { SqlEditor } from './SqlEditor/SqlEditor';
 import { type SqlCompletionProvider } from './SqlEditor/utils';
 import { SqlQueryActions } from './SqlQueryActions';
-import { useFunctionSignatures } from './hooks/useFunctionSignatures';
-import { type SQLSchemaField, type SQLSchemas, useSQLSchemas } from './hooks/useSQLSchemas';
+import { useSQLSchemas } from './hooks/useSQLSchemas';
 
 const SQLEditor = lazy(() =>
   import('@grafana/plugin-ui').then((module) => ({
@@ -50,57 +47,23 @@ export interface SqlExprProps {
 
 export const SqlExpr = ({ onChange, refIds, query, alerting = false, queries, metadata, onRunQuery }: SqlExprProps) => {
   const vars = useMemo(() => refIds.map((v) => v.value!), [refIds]);
-  const containerRef = useRef<HTMLDivElement>(null);
   const interpolationScopedVars = metadata?.data?.request?.scopedVars;
   const interpolationFilters = metadata?.data?.request?.filters;
   const interpolationRange = metadata?.range;
   const useCodeMirrorEditor = useBooleanFlagValue('sqlExpressionsCodeMirror', false);
-  const columnAutoCompleteEnabled = useFlagSqlExpressionsColumnAutoComplete();
-
-  // Signature metadata is large, so it is loaded lazily only for the CodeMirror path.
-  const functionSignatures = useFunctionSignatures(useCodeMirrorEditor);
-
-  const {
-    schemas,
-    loading: schemasLoading,
-    error: schemasError,
-    isFeatureEnabled: isSchemasFeatureEnabled,
-    refetch: refetchSchemas,
-  } = useSQLSchemas({
-    queries,
-    enabled: true,
-    timeRange: interpolationRange,
-    scopedVars: interpolationScopedVars,
-    filters: interpolationFilters,
-  });
 
   const completionProvider = useMemo<SqlCompletionProvider>(
     () => ({
       tables: () =>
-        refIds.map((refId) => {
-          const name = refId.value || refId.label || '';
-
-          return {
-            label: refId.label || refId.value || '',
-            // Quote names that need it (e.g. spaces) so the inserted FROM clause parses and runs on the MySQL backend.
-            insertText: quoteIdentifierIfNecessary(name, SQL_EXPRESSIONS_DIALECT),
-            kind: 'table',
-            boost: 99,
-          };
-        }),
+        refIds.map((refId) => ({
+          label: refId.label || refId.value || '',
+          insertText: refId.value || refId.label || '',
+          kind: 'table',
+          boost: 99,
+        })),
       columns: async ({ table }) => {
-        if (!columnAutoCompleteEnabled) {
+        if (!config.featureToggles.sqlExpressionsColumnAutoComplete) {
           return [];
-        }
-
-        // Share Schema Inspector's source of truth: it reflects SQL-converted columns and includes hidden queries.
-        // Mirror its loading/error states too, since the hook keeps the previous schemas during a refetch.
-        if (isSchemasFeatureEnabled) {
-          if (schemasLoading || schemasError || !table || !schemas) {
-            return [];
-          }
-          const tableSchema = findTableSchema(schemas.sqlSchemas, table);
-          return tableSchema?.error ? [] : toSchemaColumnCompletions(tableSchema?.columns);
         }
 
         try {
@@ -120,18 +83,7 @@ export const SqlExpr = ({ onChange, refIds, query, alerting = false, queries, me
           kind: 'function',
         })),
     }),
-    [
-      columnAutoCompleteEnabled,
-      interpolationFilters,
-      interpolationRange,
-      interpolationScopedVars,
-      isSchemasFeatureEnabled,
-      queries,
-      refIds,
-      schemas,
-      schemasError,
-      schemasLoading,
-    ]
+    [interpolationFilters, interpolationRange, interpolationScopedVars, queries, refIds]
   );
 
   const legacyCompletionProvider = useMemo(
@@ -144,9 +96,8 @@ export const SqlExpr = ({ onChange, refIds, query, alerting = false, queries, me
             filters: interpolationFilters,
           }),
         refIds,
-        columnAutoCompleteEnabled,
       }),
-    [columnAutoCompleteEnabled, interpolationFilters, interpolationRange, interpolationScopedVars, queries, refIds]
+    [interpolationFilters, interpolationRange, interpolationScopedVars, queries, refIds]
   );
 
   // Define the language definition for MySQL syntax highlighting and autocomplete
@@ -156,12 +107,10 @@ export const SqlExpr = ({ onChange, refIds, query, alerting = false, queries, me
     formatter: formatSQL,
   };
 
-  // Quote the seeded table name so refIds with spaces or special characters produce a runnable query.
-  const initialTable = quoteIdentifierIfNecessary(vars[0] || 'table name', SQL_EXPRESSIONS_DIALECT);
   const initialQuery = `SELECT
   *
 FROM
-  ${initialTable}
+  ${vars[0]}
 LIMIT
   10`;
 
@@ -169,6 +118,20 @@ LIMIT
   const [isSchemaInspectorOpen = true, setIsSchemaInspectorOpen] = useLocalStorage(SCHEMA_INSPECTOR_OPEN_KEY, true);
 
   const styles = useStyles2((theme) => getStyles(theme));
+
+  const {
+    schemas,
+    loading: schemasLoading,
+    error: schemasError,
+    isFeatureEnabled: isSchemasFeatureEnabled,
+    refetch: refetchSchemas,
+  } = useSQLSchemas({
+    queries,
+    enabled: true,
+    timeRange: interpolationRange,
+    scopedVars: interpolationScopedVars,
+    filters: interpolationFilters,
+  });
 
   const queryContext = useMemo(
     () => ({
@@ -244,12 +207,8 @@ LIMIT
     const handleKeyDown = (event: KeyboardEvent) => {
       const isMac = navigator.userAgent.includes('Mac');
       const isCmdOrCtrl = isMac ? event.metaKey : event.ctrlKey;
-      const target = event.target;
 
-      // Only handle the shortcut when it originates inside this editor. The listener is on document at
-      // capture phase (to win the shortcut over the inner code editor), so without this guard every mounted
-      // instance would fire and it would steal cmd/ctrl+enter from other editors on the page.
-      if (isCmdOrCtrl && event.key === 'Enter' && target instanceof Node && containerRef.current?.contains(target)) {
+      if (isCmdOrCtrl && event.key === 'Enter') {
         event.preventDefault();
         event.stopPropagation();
         executeQuery();
@@ -308,7 +267,6 @@ LIMIT
                   value={query.expression ?? initialQuery}
                   onChange={onEditorChange}
                   completionProvider={completionProvider}
-                  functionSignatures={functionSignatures}
                   formatter={formatSQL}
                   height={editorHeight}
                   ariaLabel={t('expressions.sql-expression.editor.aria-label', 'SQL expression editor')}
@@ -341,7 +299,7 @@ LIMIT
   );
 
   return (
-    <div className={styles.mainContainer} data-testid="sql-expression-editor" ref={containerRef}>
+    <div className={styles.mainContainer} data-testid="sql-expression-editor">
       <Stack direction="column" gap={1}>
         {renderButtons()}
         {renderMainContent()}
@@ -388,21 +346,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
     borderRadius: theme.shape.radius.default,
   }),
 });
-
-// SQL expression tables resolve case-insensitively on the backend, so `FROM a` reads refId `A`.
-function findTableSchema(sqlSchemas: SQLSchemas, table: string) {
-  const refId = Object.keys(sqlSchemas).find((key) => key.toLowerCase() === table.toLowerCase());
-  return refId === undefined ? undefined : sqlSchemas[refId];
-}
-
-function toSchemaColumnCompletions(columns: SQLSchemaField[] | null | undefined) {
-  return (columns ?? []).map(({ name }) => ({
-    label: name,
-    insertText: quoteIdentifierIfNecessary(name, SQL_EXPRESSIONS_DIALECT),
-    kind: 'column' as const,
-    boost: 50,
-  }));
-}
 
 async function fetchFields(table: string | undefined, queries: DataQuery[], options: FetchSQLFieldsOptions = {}) {
   const fields = await fetchSQLFields({ table }, queries, options);

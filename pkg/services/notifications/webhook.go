@@ -120,9 +120,9 @@ func NewTLSClient(tlsConfig *tls.Config) *http.Client {
 			Transport: &http.Transport{
 				TLSClientConfig: tlsConfig,
 				Proxy:           http.ProxyFromEnvironment,
-				DialContext: (&net.Dialer{
+				Dial: (&net.Dialer{
 					Timeout: 30 * time.Second,
-				}).DialContext,
+				}).Dial,
 				TLSHandshakeTimeout: 5 * time.Second,
 			},
 		}

@@ -15,7 +15,7 @@ import (
 
 type secureValueValidator struct{}
 
-var _ contracts.SecureValueValidator = (*secureValueValidator)(nil)
+var _ contracts.SecureValueValidator = &secureValueValidator{}
 
 func ProvideSecureValueValidator() contracts.SecureValueValidator {
 	return &secureValueValidator{}

@@ -103,7 +103,8 @@ func schema_pkg_apis_scope_v0alpha1_FindScopeDashboardBindingsResults(ref common
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(ScopeDashboardBinding{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(ScopeDashboardBinding{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -149,7 +150,8 @@ func schema_pkg_apis_scope_v0alpha1_FindScopeNavigationsResults(ref common.Refer
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(ScopeNavigation{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(ScopeNavigation{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -201,7 +203,8 @@ func schema_pkg_apis_scope_v0alpha1_FindScopeNodeChildrenResults(ref common.Refe
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(ScopeNode{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(ScopeNode{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -333,7 +336,8 @@ func schema_pkg_apis_scope_v0alpha1_ScopeDashboardBindingList(ref common.Referen
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(ScopeDashboardBinding{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(ScopeDashboardBinding{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -396,8 +400,9 @@ func schema_pkg_apis_scope_v0alpha1_ScopeDashboardBindingStatus(ref common.Refer
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -418,7 +423,8 @@ func schema_pkg_apis_scope_v0alpha1_ScopeDashboardBindingStatus(ref common.Refer
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref("io.k8s.apimachinery.pkg.apis.meta.v1.Condition"),
+										Default: map[string]interface{}{},
+										Ref:     ref("io.k8s.apimachinery.pkg.apis.meta.v1.Condition"),
 									},
 								},
 							},
@@ -439,7 +445,8 @@ func schema_pkg_apis_scope_v0alpha1_ScopeDashboardBindingStatus(ref common.Refer
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref("io.k8s.apimachinery.pkg.apis.meta.v1.Condition"),
+										Default: map[string]interface{}{},
+										Ref:     ref("io.k8s.apimachinery.pkg.apis.meta.v1.Condition"),
 									},
 								},
 							},
@@ -486,8 +493,9 @@ func schema_pkg_apis_scope_v0alpha1_ScopeFilter(ref common.ReferenceCallback) co
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -541,7 +549,8 @@ func schema_pkg_apis_scope_v0alpha1_ScopeList(ref common.ReferenceCallback) comm
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(Scope{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(Scope{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -633,7 +642,8 @@ func schema_pkg_apis_scope_v0alpha1_ScopeNavigationList(ref common.ReferenceCall
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(ScopeNavigation{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(ScopeNavigation{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -744,8 +754,9 @@ func schema_pkg_apis_scope_v0alpha1_ScopeNavigationStatus(ref common.ReferenceCa
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -766,7 +777,8 @@ func schema_pkg_apis_scope_v0alpha1_ScopeNavigationStatus(ref common.ReferenceCa
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref("io.k8s.apimachinery.pkg.apis.meta.v1.Condition"),
+										Default: map[string]interface{}{},
+										Ref:     ref("io.k8s.apimachinery.pkg.apis.meta.v1.Condition"),
 									},
 								},
 							},
@@ -787,7 +799,8 @@ func schema_pkg_apis_scope_v0alpha1_ScopeNavigationStatus(ref common.ReferenceCa
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref("io.k8s.apimachinery.pkg.apis.meta.v1.Condition"),
+										Default: map[string]interface{}{},
+										Ref:     ref("io.k8s.apimachinery.pkg.apis.meta.v1.Condition"),
 									},
 								},
 							},
@@ -874,7 +887,8 @@ func schema_pkg_apis_scope_v0alpha1_ScopeNodeList(ref common.ReferenceCallback) 
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(ScopeNode{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(ScopeNode{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -988,8 +1002,9 @@ func schema_pkg_apis_scope_v0alpha1_ScopeSpec(ref common.ReferenceCallback) comm
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -1006,7 +1021,8 @@ func schema_pkg_apis_scope_v0alpha1_ScopeSpec(ref common.ReferenceCallback) comm
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(ScopeFilter{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(ScopeFilter{}.OpenAPIModelName()),
 									},
 								},
 							},

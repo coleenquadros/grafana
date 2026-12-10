@@ -96,7 +96,6 @@ export const ThemeDemo = () => {
     t.colors.primary,
     t.colors.secondary,
     t.colors.tertiary,
-    t.colors.accent,
     t.colors.success,
     t.colors.error,
     t.colors.warning,
@@ -351,7 +350,7 @@ function RichColorDemo({ theme, color }: RichColorDemoProps) {
           className={css({
             background: color.main,
             borderRadius: theme.shape.radius.default,
-            color: theme.colors.getContrastText(color.main, 4.5),
+            color: color.contrastText,
             padding: theme.spacing(1),
             fontWeight: 500,
           })}
@@ -376,7 +375,6 @@ function RichColorDemo({ theme, color }: RichColorDemoProps) {
           className={css({
             background: color.transparent,
             borderRadius: theme.shape.radius.default,
-            color: theme.colors.getContrastText(color.transparent, 4.5),
             padding: theme.spacing(1),
           })}
         >

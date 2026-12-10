@@ -7,28 +7,28 @@ import (
 	"github.com/grafana/grafana-app-sdk/logging"
 	advisor "github.com/grafana/grafana/apps/advisor/pkg/apis/advisor/v0alpha1"
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checks"
-	"github.com/grafana/grafana/apps/advisor/pkg/translations"
 )
 
 const (
-	twinmakerSceneViewerStepID = "twinmaker_sceneviewer"
-	twinmakerAppPluginID       = "grafana-iot-twinmaker-app"
+	twinmakerSceneViewerStepID  = "twinmaker_sceneviewer"
+	twinmakerAppPluginID        = "grafana-iot-twinmaker-app"
+	twinmakerSceneViewerMessage = "The SceneViewer panel in the TwinMaker App will stop working in Grafana 13.1. Ignore or silence this warning if you are not using the SceneViewer panel."
 )
 
-var _ checks.Step = (*twinmakerSceneViewerStep)(nil)
+var _ checks.Step = &twinmakerSceneViewerStep{}
 
 type twinmakerSceneViewerStep struct{}
 
 func (s *twinmakerSceneViewerStep) Title() string {
-	return translations.StepTitle(CheckID, twinmakerSceneViewerStepID)
+	return "TwinMaker SceneViewer deprecation check"
 }
 
 func (s *twinmakerSceneViewerStep) Description() string {
-	return translations.StepDescription(CheckID, twinmakerSceneViewerStepID)
+	return "Warns when the Grafana IoT TwinMaker App is installed that the SceneViewer panel will stop working in Grafana 13.1."
 }
 
 func (s *twinmakerSceneViewerStep) Resolution() string {
-	return translations.StepResolution(CheckID, twinmakerSceneViewerStepID)
+	return twinmakerSceneViewerMessage
 }
 
 func (s *twinmakerSceneViewerStep) ID() string {
@@ -48,10 +48,13 @@ func (s *twinmakerSceneViewerStep) Run(_ context.Context, log logging.Logger, _ 
 	return []advisor.CheckReportFailure{checks.NewCheckReportFailure(
 		advisor.CheckReportFailureSeverityLow,
 		s.ID(),
-		twinmakerAppPluginID,
+		twinmakerSceneViewerMessage,
 		twinmakerSceneViewerStepID,
 		[]advisor.CheckErrorLink{
-			checks.NewErrorLink("view-plugin", fmt.Sprintf("/plugins/%s", p.ID)),
+			{
+				Message: "View plugin",
+				Url:     fmt.Sprintf("/plugins/%s", p.ID),
+			},
 		},
 	)}, nil
 }

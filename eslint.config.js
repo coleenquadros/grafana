@@ -17,9 +17,11 @@ const grafanaConfig = require('@grafana/eslint-config/flat');
 const grafanaPlugin = require('@grafana/eslint-plugin');
 const grafanaI18nPlugin = require('@grafana/i18n/eslint-plugin');
 
-const jsTsFiles = '*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}';
-
-const pluginsToTranslate = ['public/app/plugins/panel', 'public/app/plugins/datasource/azuremonitor'];
+const pluginsToTranslate = [
+  'public/app/plugins/panel',
+  'public/app/plugins/datasource/azuremonitor',
+  'public/app/plugins/datasource/mssql',
+];
 
 const commonTestIgnores = [
   '**/*.{test,spec}.{ts,tsx}',
@@ -64,26 +66,12 @@ const baseImportConfig = {
       group: ['@grafana/ui/src/*', '@grafana/runtime/src/*', '@grafana/data/src/*'],
       message: 'Import from the public export instead.',
     },
-    {
-      group: ['react-router', 'react-router-dom'],
-      message: 'Import from react-router-dom-v5-compat instead until the react-router v6 migration is complete.',
-    },
   ],
   paths: [
     {
       name: 'react-redux',
       importNames: ['useDispatch', 'useSelector'],
       message: 'Please import from app/types/store instead.',
-    },
-    {
-      name: 'react-use',
-      importNames: ['useObservable'],
-      message: 'react-use is being phased out. Import useObservable from @grafana/data/unstable instead.',
-    },
-    {
-      name: 'react-use',
-      importNames: ['useCopyToClipboard'],
-      message: 'Please import copyTextToClipboard from @grafana/ui instead.',
     },
   ],
 };
@@ -158,7 +146,7 @@ module.exports = [
       // it also conflicts with the betterer eslint rules so disabled
       reportUnusedDisableDirectives: false,
     },
-    files: [`**/${jsTsFiles}`],
+    files: ['**/*.{ts,tsx,js}'],
     ignores: ['packages/grafana-ui/src/components/Forms/Legacy/**'],
     plugins: {
       '@emotion': emotionPlugin,
@@ -186,10 +174,8 @@ module.exports = [
       '@grafana/no-border-radius-literal': 'error',
       '@grafana/no-unreduced-motion': 'error',
       '@grafana/no-restricted-img-srcs': 'error',
-      '@grafana/zod-import-namespace': 'error',
       '@grafana/no-direct-date-fns': 'error',
       '@grafana/no-direct-create-monitoring-logger': 'error',
-      '@grafana/no-get-data-source-srv': 'error',
       'react-prefer-function-component/react-prefer-function-component': ['error', { allowJsxUtilityClass: true }],
       'react/prop-types': 'off',
       // need to ignore emotion's `css` prop, see https://github.com/jsx-eslint/eslint-plugin-react/blob/master/docs/rules/no-unknown-property.md#rule-options
@@ -396,17 +382,6 @@ module.exports = [
   },
 
   {
-    name: 'grafana/e2e-selectors-serializable',
-    files: ['packages/grafana-e2e-selectors/src/selectors/**/*.ts'],
-    plugins: {
-      '@grafana': grafanaPlugin,
-    },
-    rules: {
-      '@grafana/serializable-e2e-selectors': 'error',
-    },
-  },
-
-  {
     name: 'grafana/alerting-overrides',
     plugins: {
       unicorn: unicornPlugin,
@@ -525,8 +500,21 @@ module.exports = [
     name: 'grafana/decoupled-plugins-overrides',
     files: [
       'public/app/plugins/datasource/azuremonitor/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/cloud-monitoring/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/cloudwatch/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/grafana-postgresql-datasource/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/grafana-pyroscope-datasource/**/*.{ts,tsx}',
       'public/app/plugins/datasource/grafana-testdata-datasource/**/*.{ts,tsx}',
       'public/app/plugins/datasource/graphite/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/influxdb/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/jaeger/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/loki/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/loki/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/mssql/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/mysql/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/opentsdb/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/parca/**/*.{ts,tsx}',
+      'public/app/plugins/datasource/tempo/**/*.{ts,tsx}',
     ],
     plugins: {
       import: importPlugin,
@@ -618,7 +606,7 @@ module.exports = [
 
   // Old betterer rules config:
   {
-    files: [`**/${jsTsFiles}`],
+    files: ['**/*.{js,jsx,ts,tsx}'],
     ignores: [
       // FIXME: Remove once all enterprise issues are fixed -
       // we don't have a suppressions file/approach for enterprise code yet
@@ -631,7 +619,7 @@ module.exports = [
     },
   },
   {
-    files: [`**/${jsTsFiles}`],
+    files: ['**/*.{js,jsx,ts,tsx}'],
     ignores: [
       ...commonTestIgnores,
       // FIXME: Remove once all enterprise issues are fixed -
@@ -647,8 +635,6 @@ module.exports = [
       '@grafana/no-gf-form': 'error',
       '@grafana/no-config-apps': 'error',
       '@grafana/no-config-panels': 'error',
-      '@grafana/no-config-datasources': 'error',
-      '@grafana/no-config-feature-toggles': 'error',
     },
   },
   {
@@ -661,7 +647,6 @@ module.exports = [
     rules: {
       '@grafana/no-config-apps': 'error',
       '@grafana/no-config-panels': 'error',
-      '@grafana/no-config-datasources': 'error',
     },
     plugins: {
       '@grafana': grafanaPlugin,
@@ -672,7 +657,6 @@ module.exports = [
     rules: {
       '@grafana/no-config-apps': 'error',
       '@grafana/no-config-panels': 'error',
-      '@grafana/no-config-datasources': 'error',
     },
   },
   {

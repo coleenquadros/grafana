@@ -7,6 +7,7 @@ import { t } from '@grafana/i18n';
 import { useStyles2 } from '../../themes/ThemeContext';
 import { useFieldContext } from '../Forms/FieldContext';
 import { Icon } from '../Icon/Icon';
+import { Box } from '../Layout/Box/Box';
 import { Portal } from '../Portal/Portal';
 import { Text } from '../Text/Text';
 import { Tooltip } from '../Tooltip/Tooltip';
@@ -23,7 +24,6 @@ import { useComboboxFloat } from './useComboboxFloat';
 import { MAX_SHOWN_ITEMS, useMeasureMulti } from './useMeasureMulti';
 import { useMultiInputAutoSize } from './useMultiInputAutoSize';
 import { useOptions } from './useOptions';
-import { isKeyboardEvent } from './utils';
 
 interface MultiComboboxBaseProps<T extends string | number>
   extends Omit<ComboboxBaseProps<T>, 'value' | 'onChange' | 'isClearable'> {
@@ -64,7 +64,6 @@ export const MultiCombobox = <T extends string | number>(props: MultiComboboxPro
 
   const styles = useStyles2(getComboboxStyles);
   const [inputValue, setInputValue] = useState('');
-  const [showFocusRing, setShowFocusRing] = useState(false);
 
   const fieldContext = useFieldContext();
   const id = idProp ?? fieldContext.id;
@@ -185,7 +184,6 @@ export const MultiCombobox = <T extends string | number>(props: MultiComboboxPro
     inputId: id,
     inputValue,
     selectedItem: null,
-    defaultHighlightedIndex: 0,
     isItemDisabled: (item) => !!item?.infoOption,
     stateReducer: (state, actionAndChanges) => {
       const { type } = actionAndChanges;
@@ -224,8 +222,6 @@ export const MultiCombobox = <T extends string | number>(props: MultiComboboxPro
     },
 
     onStateChange: ({ inputValue: newInputValue, type, selectedItem: newSelectedItem }) => {
-      setShowFocusRing(isKeyboardEvent(type));
-
       switch (type) {
         case useCombobox.stateChangeTypes.InputKeyDownEnter:
         case useCombobox.stateChangeTypes.ItemClick:
@@ -261,7 +257,6 @@ export const MultiCombobox = <T extends string | number>(props: MultiComboboxPro
           } else if (newSelectedItem) {
             addSelectedItem(newSelectedItem);
           }
-
           break;
         case useCombobox.stateChangeTypes.InputChange:
           // setInputValue is intentionally NOT called here. It is called synchronously in the
@@ -295,9 +290,11 @@ export const MultiCombobox = <T extends string | number>(props: MultiComboboxPro
     <div className={multiStyles.container} ref={containerRef}>
       <div className={cx(multiStyles.wrapper, { [multiStyles.disabled]: disabled })} ref={measureRef}>
         {prefixIcon && (
-          <div className={multiStyles.prefixIcon}>
-            <Icon name={prefixIcon} />
-          </div>
+          <Box marginLeft={0.5}>
+            <Text color="secondary">
+              <Icon name={prefixIcon} />
+            </Text>
+          </Box>
         )}
         <span className={multiStyles.pillWrapper}>
           {visibleItems.map((item, index) => (
@@ -313,7 +310,7 @@ export const MultiCombobox = <T extends string | number>(props: MultiComboboxPro
             </ValuePill>
           ))}
           {selectedItems.length > visibleItems.length && (
-            <div className={multiStyles.overflowWrapper} ref={counterMeasureRef}>
+            <Box display="flex" direction="row" marginLeft={0.5} gap={1} ref={counterMeasureRef}>
               <Text>...</Text>
               <Tooltip
                 interactive
@@ -327,7 +324,7 @@ export const MultiCombobox = <T extends string | number>(props: MultiComboboxPro
               >
                 <div className={multiStyles.restNumber}>{selectedItems.length - visibleItems.length}</div>
               </Tooltip>
-            </div>
+            </Box>
           )}
           <input
             className={multiStyles.input}
@@ -395,7 +392,6 @@ export const MultiCombobox = <T extends string | number>(props: MultiComboboxPro
               loading={loading}
               options={options}
               highlightedIndex={highlightedIndex}
-              showFocusRing={showFocusRing}
               selectedItems={selectedItems}
               scrollRef={scrollRef}
               getItemProps={getItemProps}

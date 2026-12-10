@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import {
-  type DataSourceInstanceListItem,
+  type DataSourceInstanceSettings,
   type DataSourceVariableModel,
   matchPluginId,
   type VariableOption,
@@ -32,15 +32,9 @@ const dataSourceVariableSlice = createSlice({
   reducers: {
     createDataSourceOptions: (
       state: VariablesState,
-      action: PayloadAction<
-        VariablePayload<{
-          sources: DataSourceInstanceListItem[];
-          regex: RegExp | undefined;
-          defaultDataSourceUid: string | undefined;
-        }>
-      >
+      action: PayloadAction<VariablePayload<{ sources: DataSourceInstanceSettings[]; regex: RegExp | undefined }>>
     ) => {
-      const { sources, regex, defaultDataSourceUid } = action.payload.data;
+      const { sources, regex } = action.payload.data;
       const options: VariableOption[] = [];
       const instanceState = getInstanceState(state, action.payload.id);
       if (instanceState.type !== 'datasource') {
@@ -58,7 +52,7 @@ const dataSourceVariableSlice = createSlice({
           options.push({ text: source.name, value: source.uid, selected: false });
         }
 
-        if (isDefault(source, defaultDataSourceUid, regex)) {
+        if (isDefault(source, regex)) {
           options.push({
             text: t('variables.data-source-variable-slice.text.default', 'default'),
             value: 'default',
@@ -84,7 +78,7 @@ const dataSourceVariableSlice = createSlice({
   },
 });
 
-function isValid(source: DataSourceInstanceListItem, regex?: RegExp) {
+function isValid(source: DataSourceInstanceSettings, regex?: RegExp) {
   if (!regex) {
     return true;
   }
@@ -92,8 +86,8 @@ function isValid(source: DataSourceInstanceListItem, regex?: RegExp) {
   return regex.exec(source.name);
 }
 
-function isDefault(source: DataSourceInstanceListItem, defaultDataSourceUid: string | undefined, regex?: RegExp) {
-  if (!defaultDataSourceUid || source.uid !== defaultDataSourceUid) {
+function isDefault(source: DataSourceInstanceSettings, regex?: RegExp) {
+  if (!source.isDefault) {
     return false;
   }
 

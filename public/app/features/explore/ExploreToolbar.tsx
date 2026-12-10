@@ -56,10 +56,9 @@ const getStyles = (theme: GrafanaTheme2, splitted: Boolean, visualRefreshEnabled
     width: splitted && theme.spacing(6),
   }),
   pageToolbar: css({
-    background: theme.flags.visualDesignRefresh ? theme.colors.background.page : theme.colors.background.canvas,
+    background: theme.colors.background.page,
     borderTopLeftRadius: theme.shape.radius.lg,
     borderTopRightRadius: theme.shape.radius.lg,
-    padding: theme.spacing(2, 0),
   }),
 });
 
@@ -245,7 +244,9 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
           />,
         ].filter(Boolean)}
         forceShowLeftItems
-        className={styles.pageToolbar}
+        className={cx({
+          [styles.pageToolbar]: visualRefreshEnabled,
+        })}
       >
         {[
           !splitted ? (
@@ -275,7 +276,6 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
                 className={cx(shouldRotateSplitIcon && styles.rotateIcon)}
               />
               <ToolbarButton
-                data-testid={selectors.pages.Explore.toolbar.closeSplit}
                 tooltip={t('explore.toolbar.split-close-tooltip', 'Close split pane')}
                 onClick={onCloseSplitView}
                 icon="times"

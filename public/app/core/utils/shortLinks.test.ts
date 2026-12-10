@@ -1,4 +1,4 @@
-import { type CurrentUserDTO, type LogRowModel } from '@grafana/data';
+import { type LogRowModel } from '@grafana/data';
 import { config, locationService } from '@grafana/runtime';
 import { SceneTimeRange } from '@grafana/scenes';
 import { DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
@@ -15,6 +15,17 @@ import {
   getLogsPermalinkRange,
   buildShortUrl,
 } from './shortLinks';
+
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  getBackendSrv: () => {
+    return {
+      post: () => {
+        return Promise.resolve({ url: 'https://www.test.grafana.com/goto/bewyw48durgu8d?orgId=1' });
+      },
+    };
+  },
+}));
 
 jest.mock('app/store/store', () => ({
   dispatch: jest.fn((action) => {
@@ -39,20 +50,7 @@ beforeEach(() => {
   });
 
   document.execCommand = jest.fn();
-
-  // `createShortLink` builds the returned URL from `window.location` + `appSubUrl`, so
-  // both need to be deterministic here rather than inherited from jsdom or another test.
-  Object.defineProperty(window, 'location', {
-    value: { protocol: 'https:', host: 'www.test.grafana.com' },
-    writable: true,
-  });
-  config.appSubUrl = '';
-
-  // Set the base org id via `jest.replaceProperty` on `config.bootData.user`
-  // (auto-restored after each test). We spread the existing user so any other
-  // members other tests may rely on are preserved, then override orgId — and we
-  // never mutate the shared `config` in place.
-  jest.replaceProperty(config.bootData, 'user', { ...config.bootData.user, orgId: 1 } as CurrentUserDTO);
+  config.featureToggles.useKubernetesShortURLsAPI = false;
 
   // clear memoizeOne function
   if ('clear' in createShortLink) {
@@ -64,7 +62,25 @@ beforeEach(() => {
 });
 
 describe('createShortLink', () => {
-  it('returns the /goto URL for the ShortURL created via the k8s API', async () => {
+  it('creates short link', async () => {
+    const shortUrl = await createShortLink('d/edhmipji89b0gb/welcome?orgId=1&from=now-6h&to=now&timezone=browser');
+    expect(shortUrl).toBe('https://www.test.grafana.com/goto/bewyw48durgu8d?orgId=1');
+  });
+});
+
+describe('createShortLink using k8s API', () => {
+  it('creates short link', async () => {
+    // Mock window.location for k8s API test
+    const mockLocation = {
+      protocol: 'https:',
+      host: 'www.test.grafana.com',
+    };
+    Object.defineProperty(window, 'location', {
+      value: mockLocation,
+      writable: true,
+    });
+
+    config.featureToggles.useKubernetesShortURLsAPI = true;
     const shortUrl = await createShortLink('d/edhmipji89b0gb/welcome?orgId=1&from=now-6h&to=now&timezone=browser');
     expect(shortUrl).toBe('https://www.test.grafana.com/goto/bewyw48durgu8d?orgId=1');
   });
@@ -73,6 +89,11 @@ describe('createShortLink', () => {
 describe('createShortLink retries after failure', () => {
   it('retries after k8s API failure instead of returning cached rejection', async () => {
     jest.spyOn(console, 'error').mockImplementation();
+
+    config.featureToggles.useKubernetesShortURLsAPI = true;
+
+    const mockLocation = { protocol: 'https:', host: 'www.test.grafana.com' };
+    Object.defineProperty(window, 'location', { value: mockLocation, writable: true });
 
     const { dispatch } = require('app/store/store');
     // dispatch is called for: 1) initiate (fail), 2) notifyApp (error), 3) initiate (success)
@@ -142,13 +163,9 @@ describe('buildShortUrl', () => {
       writable: true,
     });
     config.appSubUrl = '';
-    // On-prem by default (namespace not `stacks-*`), so orgId is carried.
-    jest.replaceProperty(config, 'namespace', 'org-1');
   });
 
-  it('uses the current org ID rather than the resource namespace', () => {
-    jest.replaceProperty(config.bootData, 'user', { ...config.bootData.user, orgId: 5 } as CurrentUserDTO);
-
+  it('builds short URL with metadata name and namespace', () => {
     const shortUrl: ShortURL = {
       kind: 'ShortURL',
       apiVersion: 'shorturl.grafana.app/v1beta1',
@@ -161,47 +178,25 @@ describe('buildShortUrl', () => {
     };
 
     const result = buildShortUrl(shortUrl);
-    expect(result).toBe('https://grafana.example.com/goto/abc123def?orgId=5');
-  });
-
-  it('omits orgId on Cloud (no multi-org)', () => {
-    // Cloud instances use a `stacks-*` namespace and don't support multi-org,
-    // so the orgId query param would be pure noise.
-    jest.replaceProperty(config, 'namespace', 'stacks-42');
-    jest.replaceProperty(config.bootData, 'user', { ...config.bootData.user, orgId: 1 } as CurrentUserDTO);
-
-    const shortUrl: ShortURL = {
-      kind: 'ShortURL',
-      apiVersion: 'shorturl.grafana.app/v1beta1',
-      metadata: {
-        name: 'cloud-shortlink',
-        namespace: 'stacks-42',
-      },
-      spec: defaultSpec(),
-      status: defaultStatus(),
-    };
-
-    const result = buildShortUrl(shortUrl);
-    expect(result).toBe('https://grafana.example.com/goto/cloud-shortlink');
+    expect(result).toBe('https://grafana.example.com/goto/abc123def?orgId=org-5');
   });
 
   it('builds short URL with appSubUrl configured', () => {
     config.appSubUrl = '/grafana';
-    jest.replaceProperty(config.bootData, 'user', { ...config.bootData.user, orgId: 1 } as CurrentUserDTO);
 
     const shortUrl: ShortURL = {
       kind: 'ShortURL',
       apiVersion: 'shorturl.grafana.app/v1beta1',
       metadata: {
         name: 'xyz789',
-        namespace: 'default',
+        namespace: 'org-1',
       },
       spec: defaultSpec(),
       status: defaultStatus(),
     };
 
     const result = buildShortUrl(shortUrl);
-    expect(result).toBe('https://grafana.example.com/grafana/goto/xyz789?orgId=1');
+    expect(result).toBe('https://grafana.example.com/grafana/goto/xyz789?orgId=org-1');
   });
 });
 

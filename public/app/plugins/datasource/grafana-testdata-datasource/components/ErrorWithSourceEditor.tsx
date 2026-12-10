@@ -1,10 +1,8 @@
-import { type SelectableValue } from '@grafana/data';
 import { InlineField, InlineFieldRow, Select } from '@grafana/ui';
 
 import { type EditorProps } from '../QueryEditor';
-import { type TestDataErrorSource } from '../dataquery';
 
-const OPTIONS: Array<SelectableValue<TestDataErrorSource>> = [
+const OPTIONS = [
   {
     label: 'Plugin',
     value: 'plugin',

@@ -12,21 +12,24 @@ import (
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
 )
 
 // We currently block the creation of library panels in provisioned folders.
 func TestIntegrationLibraryPanels_ProvisionedFolders(t *testing.T) {
 	helper := sharedHelper(t)
 	helper.CreateLocalRepo(t, common.TestRepo{
-		Name:       "test-repo",
-		SyncTarget: "folder",
+		Name:            "test-repo",
+		SyncTarget:      "folder",
+		ExpectedFolders: 1,
 	})
 
-	helper.RequireRepoDashboardCount(t, "test-repo", 0)
-	helper.RequireRepoFolderCount(t, "test-repo", 1)
-
 	t.Run("should fail to create library element in provisioned folder", func(t *testing.T) {
-		managedFolderName := helper.RequireSingleRepoFolder(t, "test-repo").GetName()
+		folders, err := helper.Folders.Resource.List(t.Context(), metav1.ListOptions{})
+		require.NoError(t, err)
+		require.Len(t, folders.Items, 1)
+
+		managedFolderName := folders.Items[0].GetName()
 		libraryElement := map[string]interface{}{
 			"kind":      1,
 			"name":      "Library Panel",
@@ -46,7 +49,10 @@ func TestIntegrationLibraryPanels_ProvisionedFolders(t *testing.T) {
 
 	t.Run("should fail to patch library element, moving it in a provisioned folder", func(t *testing.T) {
 		// Getting managed folder
-		managedFolderName := helper.RequireSingleRepoFolder(t, "test-repo").GetName()
+		folders, err := helper.Folders.Resource.List(t.Context(), metav1.ListOptions{})
+		require.NoError(t, err)
+		require.Len(t, folders.Items, 1)
+		managedFolderName := folders.Items[0].GetName()
 
 		unmanagedFolder := &unstructured.Unstructured{
 			Object: map[string]interface{}{
@@ -112,21 +118,31 @@ func TestIntegrationLibraryPanels_UnprovisionedFolders(t *testing.T) {
 	const repo = "test-repo"
 	helper := sharedHelper(t)
 	helper.CreateLocalRepo(t, common.TestRepo{
-		Name:       repo,
-		SyncTarget: "folder",
+		Name:            repo,
+		SyncTarget:      "folder",
+		ExpectedFolders: 1,
 	})
 
-	helper.RequireRepoDashboardCount(t, repo, 0)
-	helper.RequireRepoFolderCount(t, repo, 1)
-
 	t.Run("should create library element when folder is released", func(t *testing.T) {
-		managedFolder := helper.RequireSingleRepoFolder(t, repo)
-		managedFolderName := managedFolder.GetName()
-		require.Contains(t, managedFolder.GetAnnotations(), utils.AnnoKeyManagerKind, "folder should be managed")
-		require.Contains(t, managedFolder.GetAnnotations(), utils.AnnoKeyManagerIdentity, "folder should be managed")
+		folders, err := helper.Folders.Resource.List(t.Context(), metav1.ListOptions{})
+		require.NoError(t, err)
+		require.Len(t, folders.Items, 1)
+		managedFolderName := folders.Items[0].GetName()
+		require.Contains(t, folders.Items[0].GetAnnotations(), utils.AnnoKeyManagerKind, "folder should be managed")
+		require.Contains(t, folders.Items[0].GetAnnotations(), utils.AnnoKeyManagerIdentity, "folder should be managed")
 
-		helper.ReleaseAndDeleteRepository(t, repo)
-		common.WaitForResourcesReleased(t, helper.Folders.Resource, "folders")
+		_, err = helper.Repositories.Resource.Patch(t.Context(), repo, types.JSONPatchType, []byte(`[
+		{
+			"op": "replace",
+			"path": "/metadata/finalizers",
+			"value": ["cleanup", "release-orphan-resources"]
+		}
+		]`), metav1.PatchOptions{})
+		require.NoError(t, err, "should successfully patch finalizers")
+
+		require.NoError(t, helper.Repositories.Resource.Delete(t.Context(), repo, metav1.DeleteOptions{}))
+		helper.WaitForRepositoryDeleted(t, t.Context(), repo)
+		common.WaitForResourcesReleased(t, t.Context(), helper.Folders.Resource, "folders")
 
 		libraryElement := map[string]interface{}{
 			"kind":      1,

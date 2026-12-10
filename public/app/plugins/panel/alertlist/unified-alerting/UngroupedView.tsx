@@ -3,7 +3,7 @@ import { useLocation } from 'react-use';
 
 import { type GrafanaTheme2, intervalToAbbreviatedDurationString } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Icon, TextLink, Stack, useStyles2 } from '@grafana/ui';
+import { Icon, Stack, useStyles2 } from '@grafana/ui';
 import alertDef from 'app/features/alerting/state/alertDef';
 import { Spacer } from 'app/features/alerting/unified/components/Spacer';
 import { fromCombinedRule, stringifyIdentifier } from 'app/features/alerting/unified/utils/rule-id';
@@ -89,16 +89,18 @@ const UngroupedModeView = ({ rules, options, handleInstancesLimit, limitInstance
                       </div>
                       <Spacer />
                       {href && (
-                        <TextLink
+                        <a
                           href={href}
-                          external={true}
-                          inline={false}
+                          target="__blank"
+                          className={styles.link}
+                          rel="noopener"
                           aria-label={t('alertlist.ungrouped-mode-view.aria-label-view-alert-rule', 'View alert rule')}
                         >
                           <span className={cx({ [styles.hidden]: hideViewRuleLinkText })}>
                             <Trans i18nKey="alertlist.ungrouped-mode-view.view-alert-rule">View alert rule</Trans>
                           </span>
-                        </TextLink>
+                          <Icon name={'external-link-alt'} size="sm" />
+                        </a>
                       )}
                     </Stack>
                     <div className={styles.alertDuration}>

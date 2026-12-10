@@ -2,7 +2,6 @@ package notifier
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	alertingModels "github.com/grafana/alerting/models"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
-	ngalertac "github.com/grafana/grafana/pkg/services/ngalert/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -121,10 +119,7 @@ func (t *ReceiverTestingService) PatchIntegrationAndTest(ctx context.Context, us
 
 func (t *ReceiverTestingService) authorizeEdits(ctx context.Context, user identity.Requester, rcv *models.Receiver, integration, existing *models.Integration) error {
 	// if user does not have permissions to update protected, check the diff and return error if there is a change in protected fields
-	canUpdateProtected, err := t.authz.HasUpdateProtected(ctx, user, rcv)
-	if err != nil && !errors.Is(err, ngalertac.ErrAuthorizationBase) {
-		return fmt.Errorf("failed to check protected fields permission: %w", err)
-	}
+	canUpdateProtected, _ := t.authz.HasUpdateProtected(ctx, user, rcv)
 	if canUpdateProtected {
 		return nil
 	}
@@ -132,7 +127,7 @@ func (t *ReceiverTestingService) authorizeEdits(ctx context.Context, user identi
 	if len(diff) == 0 {
 		return nil
 	}
-	err = t.authz.AuthorizeUpdateProtected(ctx, user, rcv)
+	err := t.authz.AuthorizeUpdateProtected(ctx, user, rcv)
 	if err != nil {
 		return makeProtectedFieldsAuthzError(err, map[string][]schema.IntegrationFieldPath{
 			existing.UID: diff,
@@ -154,14 +149,13 @@ func (t *ReceiverTestingService) testIntegration(ctx context.Context, user ident
 	if err != nil {
 		return IntegrationTestResult{}, models.ErrReceiverTestingInvalidIntegration(err.Error())
 	}
-	decryptFn := DecryptIntegrationSettings(ctx, t.encryptionService)
-	err = integration.Validate(decryptFn)
+	err = integration.Validate(DecryptIntegrationSettings(ctx, t.encryptionService))
 	if err != nil {
 		return IntegrationTestResult{}, models.ErrReceiverInvalid(err)
 	}
 	orgID := user.GetOrgID()
 	if integration.Config.Type() == schema.EmailType {
-		if err := t.emailValidator.ValidateIntegration(ctx, orgID, integration, decryptFn, log.New("ngalert", "component", "integration-testing").FromContext(ctx)); err != nil {
+		if err := t.emailValidator.ValidateIntegration(ctx, orgID, integration, log.New("ngalert", "component", "integration-testing").FromContext(ctx)); err != nil {
 			return IntegrationTestResult{}, models.ErrReceiverInvalid(err)
 		}
 	}

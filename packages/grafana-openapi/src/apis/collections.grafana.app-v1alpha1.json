@@ -717,7 +717,12 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Stars"
+              "default": {},
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Stars"
+                }
+              ]
             }
           },
           "kind": {
@@ -757,7 +762,8 @@
             "description": "The set of resources",
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "default": ""
             },
             "x-kubernetes-list-type": "set"
           }
@@ -770,7 +776,12 @@
           "resource": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StarsResource"
+              "default": {},
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/StarsResource"
+                }
+              ]
             }
           }
         }

@@ -11,10 +11,9 @@ import (
 	"github.com/grafana/grafana-app-sdk/logging"
 	advisor "github.com/grafana/grafana/apps/advisor/pkg/apis/advisor/v0alpha1"
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checks"
-	"github.com/grafana/grafana/apps/advisor/pkg/translations"
 )
 
-var _ checks.Step = (*outOfSupportVersionStep)(nil)
+var _ checks.Step = &outOfSupportVersionStep{}
 
 const (
 	outOfSupportVersion = "out_of_support_version"
@@ -27,15 +26,18 @@ type outOfSupportVersionStep struct {
 }
 
 func (s *outOfSupportVersionStep) Title() string {
-	return translations.StepTitle(CheckID, outOfSupportVersion)
+	return "Grafana version check"
 }
 
 func (s *outOfSupportVersionStep) Description() string {
-	return translations.StepDescription(CheckID, outOfSupportVersion)
+	return "Check if the current Grafana version is out of support."
 }
 
 func (s *outOfSupportVersionStep) Resolution() string {
-	return translations.StepResolution(CheckID, outOfSupportVersion)
+	return "Out of support versions will not receive security updates or bug fixes. " +
+		"Upgrade to a more recent version. " +
+		"<a href='https://grafana.com/docs/grafana/latest/upgrade-guide/when-to-upgrade/#what-to-know-about-version-support' target='_blank'>" +
+		"Learn more about version support</a>."
 }
 
 func (s *outOfSupportVersionStep) ID() string {

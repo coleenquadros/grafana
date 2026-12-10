@@ -1,19 +1,11 @@
-import { configureStore } from '@reduxjs/toolkit';
-import { http, HttpResponse } from 'msw';
-import { type Store } from 'redux';
-
 import { type DashboardHit } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { config, setBackendSrv } from '@grafana/runtime';
-import { getCustomSearchHandler, apiFoldersHandlers, starsRoute } from '@grafana/test-utils/handlers';
+import { getCustomSearchHandler, apiFoldersHandlers } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
-import { setTestFlags } from '@grafana/test-utils/unstable';
-import { collectionsAPIv1alpha1 } from 'app/api/clients/collections/v1alpha1';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
-import { TEAM_FOLDERS_UID } from 'app/features/search/constants';
-import { setStore } from 'app/store/store';
 
-import { listDashboards, listFolders, listStarredFolders } from './services';
+import { listDashboards, listFolders } from './services';
 
 jest.mock('app/core/services/context_srv', () => {
   const contextSrvModule = jest.requireActual('app/core/services/context_srv');
@@ -75,17 +67,13 @@ describe('browse-dashboards services', () => {
     beforeEach(() => {
       jest.clearAllMocks();
       mockContextSrv.hasPermission = jest.fn().mockReturnValue(true);
-      setTestFlags({ foldersAppPlatformAPI: false });
+      config.featureToggles.foldersAppPlatformAPI = false;
       config.sharedWithMeFolderUID = 'sharedwithme';
-    });
-
-    afterEach(() => {
-      setTestFlags({});
     });
 
     describe('old API (foldersAppPlatformAPI = false)', () => {
       beforeEach(() => {
-        setTestFlags({ foldersAppPlatformAPI: false });
+        config.featureToggles.foldersAppPlatformAPI = false;
       });
 
       it('returns folders in correct format', async () => {
@@ -122,7 +110,7 @@ describe('browse-dashboards services', () => {
 
     describe('new API (foldersAppPlatformAPI = true)', () => {
       beforeEach(() => {
-        setTestFlags({ foldersAppPlatformAPI: true });
+        config.featureToggles.foldersAppPlatformAPI = true;
       });
 
       it('returns the correct folders for the requested page', async () => {
@@ -155,22 +143,16 @@ describe('browse-dashboards services', () => {
         });
       });
 
-      it('adds shared with me and team folders at root level', async () => {
+      it('adds shared with me folder at root level', async () => {
         server.use(getCustomSearchHandler(allHits));
         const result = await listFolders(undefined, undefined, 1, PAGE_SIZE);
 
-        expect(result).toHaveLength(4);
+        expect(result).toHaveLength(3);
         expect(result[0]).toMatchObject({
           kind: 'folder',
           uid: 'sharedwithme',
           title: 'Shared with me',
           url: undefined, // shared with me has no URL
-        });
-        expect(result[1]).toMatchObject({
-          kind: 'folder',
-          uid: TEAM_FOLDERS_UID,
-          title: 'My team folders',
-          url: undefined, // team folders is a virtual folder with no URL
         });
       });
 
@@ -195,9 +177,8 @@ describe('browse-dashboards services', () => {
 
         const result = await listFolders(undefined, undefined, 1, PAGE_SIZE);
 
-        expect(result).toHaveLength(3);
+        expect(result).toHaveLength(2);
         expect(result.find((f) => f.uid === 'sharedwithme')).toBeUndefined();
-        expect(result[0]).toMatchObject({ uid: TEAM_FOLDERS_UID });
       });
     });
 
@@ -227,94 +208,6 @@ describe('browse-dashboards services', () => {
         expect(sharedFolder?.url).toBeUndefined();
         expect(regularFolder?.url).toBeDefined();
       });
-    });
-
-    describe('starred folders virtual item', () => {
-      // One call — putConfiguration replaces the whole flag set, so a second call would drop the first.
-      beforeEach(() => {
-        setTestFlags({ foldersAppPlatformAPI: true, 'grafana.starredFolders': true });
-      });
-
-      it('inserts the starred folders item after team folders and before real folders', async () => {
-        server.use(getCustomSearchHandler(allHits));
-
-        const result = await listFolders(undefined, undefined, 1, PAGE_SIZE);
-        const uids = result.map((f) => f.uid);
-
-        expect(uids[0]).toBe('sharedwithme');
-        expect(uids[1]).toBe('teamfolders');
-        expect(uids[2]).toBe('starred_folders');
-        expect(uids.indexOf('starred_folders')).toBeLessThan(uids.indexOf('root-folder-1'));
-        // The virtual container is a plain text row with no folder URL.
-        expect(result.find((f) => f.uid === 'starred_folders')?.url).toBeUndefined();
-      });
-    });
-  });
-
-  describe('listStarredFolders', () => {
-    const starsResponse = (resources: Array<{ group: string; kind: string; names: string[] }>) => ({
-      kind: 'StarsList',
-      apiVersion: 'collections.grafana.app/v1alpha1',
-      metadata: { resourceVersion: '1' },
-      items: [
-        {
-          metadata: { name: 'user-u000000001', namespace: 'default', resourceVersion: '1' },
-          spec: { resource: resources },
-        },
-      ],
-    });
-
-    const starredFolderHits: DashboardHit[] = [
-      { resource: 'folders', name: 'fa', title: 'Folder A', field: {} },
-      { resource: 'folders', name: 'fb', title: 'Folder B', field: {} },
-    ];
-
-    beforeEach(() => {
-      // listStarredFolders reads stars via an RTK Query dispatch on the global store, so wire one up.
-      const store = configureStore({
-        reducer: { [collectionsAPIv1alpha1.reducerPath]: collectionsAPIv1alpha1.reducer },
-        middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(collectionsAPIv1alpha1.middleware),
-      });
-      setStore(store as unknown as Store);
-    });
-
-    it('resolves starred folders to prefixed view items under the virtual root', async () => {
-      server.use(
-        http.get(starsRoute, () =>
-          HttpResponse.json(
-            starsResponse([
-              { group: 'dashboard.grafana.app', kind: 'Dashboard', names: ['dash-1'] },
-              { group: 'folder.grafana.app', kind: 'Folder', names: ['fa', 'fb'] },
-            ])
-          )
-        ),
-        getCustomSearchHandler(starredFolderHits)
-      );
-
-      const result = await listStarredFolders();
-
-      expect(result).toHaveLength(2);
-      expect(result[0]).toMatchObject({
-        kind: 'folder',
-        uid: 'starred_folders/fa',
-        title: 'Folder A',
-        parentUID: 'starred_folders',
-      });
-      expect(result[0].url).toContain('/dashboards/f/fa/');
-      expect(result[1]).toMatchObject({ uid: 'starred_folders/fb', title: 'Folder B', parentUID: 'starred_folders' });
-    });
-
-    it('returns an empty array when there is no starred folder resource', async () => {
-      server.use(
-        http.get(starsRoute, () =>
-          HttpResponse.json(starsResponse([{ group: 'dashboard.grafana.app', kind: 'Dashboard', names: ['dash-1'] }]))
-        ),
-        getCustomSearchHandler(starredFolderHits)
-      );
-
-      const result = await listStarredFolders();
-
-      expect(result).toEqual([]);
     });
   });
 });

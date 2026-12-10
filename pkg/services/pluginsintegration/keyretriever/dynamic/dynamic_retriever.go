@@ -68,7 +68,10 @@ func (kr *KeyRetriever) Run(ctx context.Context) error {
 		kr.log.Error("Error reading last key update time", "error", err)
 		return err
 	}
-	nextSendInterval := max(time.Until(lastUpdated.Add(publicKeySyncInterval)), time.Minute)
+	nextSendInterval := time.Until(lastUpdated.Add(publicKeySyncInterval))
+	if nextSendInterval < time.Minute {
+		nextSendInterval = time.Minute
+	}
 
 	downloadKeysTicker := time.NewTicker(nextSendInterval)
 	defer downloadKeysTicker.Stop()

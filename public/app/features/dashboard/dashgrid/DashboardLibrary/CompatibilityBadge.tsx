@@ -2,7 +2,7 @@ import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
-import { Badge, Button, Spinner, TextLink, Tooltip, useStyles2 } from '@grafana/ui';
+import { Badge, Button, Spinner, Tooltip, useStyles2 } from '@grafana/ui';
 
 /**
  * Discriminated union for compatibility check states.
@@ -78,7 +78,7 @@ export const CompatibilityBadge = ({ state, onCheck, onRetry }: CompatibilityBad
   }
 
   if (state.status === 'error') {
-    const tooltipContent = getErrorTooltip(state.errorCode);
+    const tooltipContent = getErrorTooltip(state.errorCode, styles.tooltipLink);
 
     return (
       <Tooltip interactive={true} content={tooltipContent}>
@@ -181,7 +181,7 @@ function getScoreIndicator(score: number, metricsFound: number, metricsTotal: nu
   };
 }
 
-function getErrorTooltip(errorCode: string | undefined) {
+function getErrorTooltip(errorCode: string | undefined, linkClassName: string) {
   const category = categorizeError(errorCode);
   if (category === 'not_supported') {
     return (
@@ -195,17 +195,23 @@ function getErrorTooltip(errorCode: string | undefined) {
   return (
     <Trans i18nKey="dashboard-library.compatibility-badge.error-tooltip">
       Compatibility check failed. First, verify the{' '}
-      <TextLink variant="bodySmall" href="https://grafana.com/docs/grafana/latest/datasources/" external>
+      <a
+        href="https://grafana.com/docs/grafana/latest/datasources/"
+        target="_blank"
+        rel="noopener noreferrer"
+        className={linkClassName}
+      >
         data source
-      </TextLink>{' '}
+      </a>{' '}
       is working. Then open the dashboard and review the{' '}
-      <TextLink
-        variant="bodySmall"
+      <a
         href="https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/modify-dashboard-settings/"
-        external
+        target="_blank"
+        rel="noopener noreferrer"
+        className={linkClassName}
       >
         variables
-      </TextLink>
+      </a>
       .
     </Trans>
   );
@@ -230,6 +236,13 @@ function getStyles(theme: GrafanaTheme2) {
       cursor: 'pointer',
       '&:hover': {
         opacity: 0.8,
+      },
+    }),
+    tooltipLink: css({
+      color: theme.colors.text.link,
+      textDecoration: 'underline',
+      '&:hover': {
+        textDecoration: 'none',
       },
     }),
   };

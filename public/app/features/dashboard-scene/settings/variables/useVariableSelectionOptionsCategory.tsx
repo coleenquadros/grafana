@@ -1,7 +1,7 @@
 import { useCallback, useId, useMemo, useRef } from 'react';
 
 import { t } from '@grafana/i18n';
-import { MultiValueVariable, type SceneVariable, SceneVariableValueChangedEvent } from '@grafana/scenes';
+import { type MultiValueVariable, SceneVariableValueChangedEvent } from '@grafana/scenes';
 import { Input, Switch } from '@grafana/ui';
 import { OptionsPaneCategoryDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneCategoryDescriptor';
 import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
@@ -12,35 +12,31 @@ function useVariableHasMultiProps(variable: MultiValueVariable) {
   return hasMultiProps;
 }
 
-export function useVariableSelectionOptionsCategory(variable: SceneVariable): OptionsPaneCategoryDescriptor | null {
+export function useVariableSelectionOptionsCategory(variable: MultiValueVariable): OptionsPaneCategoryDescriptor {
   const multiValueId = useId();
   const includeAllId = useId();
   const customAllValueId = useId();
   const allowCustomId = useId();
 
   return useMemo(() => {
-    if (!(variable instanceof MultiValueVariable)) {
-      return null;
-    }
-
     return new OptionsPaneCategoryDescriptor({
-      title: t('dashboard.sidebar.variable.selection-options.category', 'Selection options'),
+      title: t('dashboard.edit-pane.variable.selection-options.category', 'Selection options'),
       id: 'selection-options-category',
       isOpenDefault: true,
     })
       .addItem(
         new OptionsPaneItemDescriptor({
-          title: t('dashboard.sidebar.variable.selection-options.multi-value', 'Multi-value'),
+          title: t('dashboard.edit-pane.variable.selection-options.multi-value', 'Multi-value'),
           id: multiValueId,
           render: (descriptor) => <MultiValueSwitch id={descriptor.props.id} variable={variable} />,
         })
       )
       .addItem(
         new OptionsPaneItemDescriptor({
-          title: t('dashboard.sidebar.variable.selection-options.include-all', 'Include All value'),
+          title: t('dashboard.edit-pane.variable.selection-options.include-all', 'Include All value'),
           id: includeAllId,
           description: t(
-            'dashboard.sidebar.variable.selection-options.include-all-description',
+            'dashboard.edit-pane.variable.selection-options.include-all-description',
             'Enables a single option that represent all values'
           ),
           render: (descriptor) => <IncludeAllSwitch id={descriptor.props.id} variable={variable} />,
@@ -48,10 +44,10 @@ export function useVariableSelectionOptionsCategory(variable: SceneVariable): Op
       )
       .addItem(
         new OptionsPaneItemDescriptor({
-          title: t('dashboard.sidebar.variable.selection-options.custom-all-value', 'Custom all value'),
+          title: t('dashboard.edit-pane.variable.selection-options.custom-all-value', 'Custom all value'),
           id: customAllValueId,
           description: t(
-            'dashboard.sidebar.variable.selection-options.custom-all-value-description',
+            'dashboard.edit-pane.variable.selection-options.custom-all-value-description',
             'A wildcard regex or other value to represent All'
           ),
           useShowIf: () => {
@@ -64,10 +60,10 @@ export function useVariableSelectionOptionsCategory(variable: SceneVariable): Op
       )
       .addItem(
         new OptionsPaneItemDescriptor({
-          title: t('dashboard.sidebar.variable.selection-options.allow-custom-values', 'Allow custom values'),
+          title: t('dashboard.edit-pane.variable.selection-options.allow-custom-values', 'Allow custom values'),
           id: allowCustomId,
           description: t(
-            'dashboard.sidebar.variable.selection-options.allow-custom-values-description',
+            'dashboard.edit-pane.variable.selection-options.allow-custom-values-description',
             'Enables users to enter values'
           ),
           useShowIf: () => {

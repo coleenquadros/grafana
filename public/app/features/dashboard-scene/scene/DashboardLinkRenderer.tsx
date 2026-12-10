@@ -12,13 +12,12 @@ import {
 } from 'app/features/dashboard/components/SubMenu/DashboardLinksDashboard';
 import { getLinkSrv } from 'app/features/panel/panellinks/link_srv';
 
-import { duplicateLink, linkSelectionId, openEditLinkPane } from '../settings/links/LinkEdit';
+import { linkSelectionId, openLinkEditPane } from '../settings/links/LinkAddEditableElement';
 import { linkEditActions } from '../settings/links/actions';
 import { LINK_ICON_MAP } from '../settings/links/utils';
 
+import { ControlActionsPopover, ControlEditActions } from './ControlActionsPopover';
 import { type DashboardScene } from './DashboardScene';
-import { EditActionsPopover } from './edit-actions-popover/EditActionsPopover';
-import { LinkEditActions } from './edit-actions-popover/LinkEditActions';
 
 export interface Props {
   link: DashboardLink;
@@ -35,11 +34,7 @@ export function DashboardLinkRenderer({ link, dashboardUID, inMenu, linkIndex, d
   const { isSelected, isSelectable } = useElementSelection(selectionId);
 
   const onClickEditLink = useCallback(() => {
-    openEditLinkPane(dashboard, Number(linkIndex));
-  }, [dashboard, linkIndex]);
-
-  const onClickDuplicateLink = useCallback(() => {
-    duplicateLink(dashboard, linkIndex);
+    openLinkEditPane(dashboard, Number(linkIndex));
   }, [dashboard, linkIndex]);
 
   const onClickDeleteLink = useCallback(() => {
@@ -48,14 +43,13 @@ export function DashboardLinkRenderer({ link, dashboardUID, inMenu, linkIndex, d
 
   const editActions = useMemo(
     () => (
-      <LinkEditActions
-        name={link.title}
+      <ControlEditActions
+        element={{ name: link.title, type: 'link' }}
         onClickEdit={onClickEditLink}
-        onClickDuplicate={onClickDuplicateLink}
         onClickDelete={onClickDeleteLink}
       />
     ),
-    [link.title, onClickEditLink, onClickDuplicateLink, onClickDeleteLink]
+    [link.title, onClickEditLink, onClickDeleteLink]
   );
 
   let content: React.ReactNode;
@@ -92,11 +86,11 @@ export function DashboardLinkRenderer({ link, dashboardUID, inMenu, linkIndex, d
   );
 
   return (
-    <EditActionsPopover content={editActions}>
+    <ControlActionsPopover isEditable={Boolean(isSelectable)} content={editActions}>
       <div className={containerClassName} data-testid={selectors.components.DashboardLinks.container}>
         {content}
       </div>
-    </EditActionsPopover>
+    </ControlActionsPopover>
   );
 }
 

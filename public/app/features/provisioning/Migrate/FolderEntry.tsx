@@ -4,19 +4,17 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Checkbox, Icon, IconButton, Stack, Text, useStyles2 } from '@grafana/ui';
 
-import { type FolderRow, resourceKey } from './hooks/useMigrationData';
+import { type FolderRow } from './hooks/useFolderMigrationData';
 
 interface FolderEntryProps {
   folder: FolderRow;
   isExpanded: boolean;
   isSelected: boolean;
-  /** Composite keys (see `resourceKey`) of individually-ticked resources. */
-  selectedResourceKeys: Set<string>;
-  /** Composite keys of resources covered by a selected folder. */
-  folderCoveredResourceKeys: Set<string>;
+  selectedDashboardUids: Set<string>;
+  folderCoveredDashboardUids: Set<string>;
   onToggleExpanded: () => void;
   onToggleFolder: () => void;
-  onToggleResource: (key: string) => void;
+  onToggleDashboard: (uid: string) => void;
 }
 
 /**
@@ -29,11 +27,11 @@ export function FolderEntry({
   folder,
   isExpanded,
   isSelected,
-  selectedResourceKeys,
-  folderCoveredResourceKeys,
+  selectedDashboardUids,
+  folderCoveredDashboardUids,
   onToggleExpanded,
   onToggleFolder,
-  onToggleResource,
+  onToggleDashboard,
 }: FolderEntryProps) {
   const styles = useStyles2(getStyles);
   return (
@@ -57,15 +55,10 @@ export function FolderEntry({
         />
         <Icon name="folder" />
         <Stack direction="column" gap={0} flex={1}>
-          {folder.path.length > 0 && (
-            <Text variant="bodySmall" color="secondary" truncate>
-              {folder.path.join(' / ')}
-            </Text>
-          )}
           <Text>{folder.title}</Text>
           <Text variant="bodySmall" color="secondary">
             {t('provisioning.migrate.resources-folder-summary', '', {
-              count: folder.resourceCount,
+              count: folder.dashboardCount,
               defaultValue_one: '{{count}} resource',
               defaultValue_other: '{{count}} resources',
             })}
@@ -74,20 +67,19 @@ export function FolderEntry({
       </div>
       {isExpanded && (
         <div className={styles.children}>
-          {folder.directResources.map((resource) => {
-            const key = resourceKey(resource);
-            const coveredByFolder = folderCoveredResourceKeys.has(key);
-            const checked = coveredByFolder || selectedResourceKeys.has(key);
+          {folder.directDashboards.map((dash) => {
+            const coveredByFolder = folderCoveredDashboardUids.has(dash.uid);
+            const checked = coveredByFolder || selectedDashboardUids.has(dash.uid);
             return (
-              <div key={`resource-${key}`} className={styles.childRow}>
+              <div key={`dash-${dash.uid}`} className={styles.childRow}>
                 <Checkbox
                   value={checked}
                   disabled={coveredByFolder}
-                  onChange={() => onToggleResource(key)}
-                  aria-label={resource.title}
+                  onChange={() => onToggleDashboard(dash.uid)}
+                  aria-label={dash.title}
                 />
-                <Icon name={resource.kind.icon} size="sm" />
-                <Text variant="bodySmall">{resource.title}</Text>
+                <Icon name="apps" size="sm" />
+                <Text variant="bodySmall">{dash.title}</Text>
               </div>
             );
           })}

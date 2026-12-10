@@ -203,16 +203,10 @@ func (a *sqlAdapter) ListTags(ctx context.Context, namespace string, opts TagLis
 		return nil, err
 	}
 
-	// The legacy repository only exposes a single substring match on Tag, so
-	// either value is passed through as-is.
-	tag := opts.Contains
-	if tag == "" {
-		tag = opts.Prefix
-	}
 	query := &annotations.TagsQuery{
 		OrgID: orgID,
 		Limit: int64(opts.Limit),
-		Tag:   tag,
+		Tag:   opts.Prefix,
 	}
 
 	result, err := a.repo.FindTags(ctx, query)
@@ -250,7 +244,7 @@ func (a *sqlAdapter) toK8sResource(item *annotations.ItemDTO, namespace string) 
 	}
 
 	if item.ID > 0 {
-		SetLegacyID(anno, item.ID)
+		setLegacyID(anno, item.ID)
 	}
 	if m, err := utils.MetaAccessor(anno); err == nil {
 		if item.UserUID != "" {

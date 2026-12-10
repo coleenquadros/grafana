@@ -45,34 +45,14 @@ func V35(_ context.Context, dashboard map[string]interface{}) error {
 
 	for _, panel := range panels {
 		p, ok := panel.(map[string]interface{})
-		if !ok {
+		if !ok || p["type"] != "timeseries" {
 			continue
 		}
 
-		migratePanelV35(p)
-
-		// Handle nested panels in collapsed rows
-		if !IsArray(p["panels"]) {
-			continue
-		}
-		for _, nestedPanel := range p["panels"].([]interface{}) {
-			np, ok := nestedPanel.(map[string]interface{})
-			if !ok {
-				continue
-			}
-			migratePanelV35(np)
-		}
+		applyXAxisVisibilityOverride(p)
 	}
 
 	return nil
-}
-
-// migratePanelV35 applies the x-axis visibility override to a single timeseries panel.
-func migratePanelV35(panel map[string]interface{}) {
-	if panel["type"] != "timeseries" {
-		return
-	}
-	applyXAxisVisibilityOverride(panel)
 }
 
 // applyXAxisVisibilityOverride adds a field override to ensure x-axis visibility

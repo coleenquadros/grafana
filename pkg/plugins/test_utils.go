@@ -8,9 +8,9 @@ import (
 )
 
 var (
-	_ FS          = (*inMemoryFS)(nil)
-	_ fs.File     = (*inMemoryFile)(nil)
-	_ fs.FileInfo = (*inMemoryFileInfo)(nil)
+	_ FS          = &inMemoryFS{}
+	_ fs.File     = &inMemoryFile{}
+	_ fs.FileInfo = &inMemoryFileInfo{}
 )
 
 // inMemoryFS is an FS that stores files in-memory.

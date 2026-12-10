@@ -3,7 +3,7 @@ import { HttpResponse, delay, http } from 'msw';
 import { render, screen, userEvent, waitFor } from 'test/test-utils';
 import { byLabelText, byRole, byText } from 'testing-library-selector';
 
-import { config, setPluginLinksHook } from '@grafana/runtime';
+import { setPluginLinksHook } from '@grafana/runtime';
 import server from '@grafana/test-utils/server';
 import { alertmanagerApi } from 'app/features/alerting/unified/api/alertmanagerApi';
 import { mockAlertRuleApi, setupMswServer } from 'app/features/alerting/unified/mockApi';
@@ -51,6 +51,7 @@ jest.mock('@grafana/assistant', () => ({
 
 // metadata and interactive elements
 const ELEMENTS = {
+  loading: byText(/Loading rule/i),
   metadata: {
     summary: (text: string) => byText(text),
     runbook: (url: string) => byRole('link', { name: url }),
@@ -258,7 +259,7 @@ describe('RuleViewer', () => {
 
         expect(await screen.findByRole('button', { name: /Compare versions/i })).toBeDisabled();
 
-        expect(await screen.findAllByRole('row')).toHaveLength(7);
+        expect(screen.getAllByRole('row')).toHaveLength(7);
         expect(screen.getAllByRole('row')[1]).toHaveTextContent(/6Provisioning2025-01-18 04:35:17/i);
         expect(screen.getAllByRole('row')[1]).toHaveTextContent('Updated by provisioning service');
         expect(screen.getAllByRole('row')[1]).toHaveTextContent('+4-3Latest');
@@ -279,23 +280,18 @@ describe('RuleViewer', () => {
 
         expect(screen.getAllByRole('row')[6]).toHaveTextContent(/1Unknown 2025-01-13 04:35:17/i);
 
-        // findBy* resolves as soon as the button exists — it does not retry the enabled/disabled
-        // assertion — so the state check has to be wrapped in waitFor to survive a loaded CI runner.
-        const compareButton = screen.getByRole('button', { name: /Compare versions/i });
-
         await user.click(screen.getByLabelText('1'));
         await user.click(screen.getByLabelText('2'));
-        await waitFor(() => expect(compareButton).toBeEnabled());
-
+        expect(await screen.findByRole('button', { name: /Compare versions/i })).toBeEnabled();
         await user.click(screen.getByLabelText('1'));
-        await waitFor(() => expect(compareButton).toBeDisabled());
+        expect(await screen.findByRole('button', { name: /Compare versions/i })).toBeDisabled();
       });
       it('shows version history with special case `updated_by` values', async () => {
         await renderRuleViewer(mockRule, mockRuleIdentifier, ActiveTab.VersionHistory);
         expect(await screen.findByRole('button', { name: /Compare versions/i })).toBeDisabled();
 
         // Check for special updated_by values - use getAllByRole since some text appears in multiple columns
-        expect((await screen.findAllByRole('cell', { name: /provisioning/i })).length).toBeGreaterThan(0);
+        expect(screen.getAllByRole('cell', { name: /provisioning/i }).length).toBeGreaterThan(0);
         expect(screen.getByRole('cell', { name: /^alerting$/i })).toBeInTheDocument();
         expect(screen.getByRole('cell', { name: /^Unknown$/i })).toBeInTheDocument();
         expect(screen.getByRole('cell', { name: /user id foo/i })).toBeInTheDocument();
@@ -305,7 +301,7 @@ describe('RuleViewer', () => {
         const { user } = await renderRuleViewer(mockRule, mockRuleIdentifier, ActiveTab.VersionHistory);
         expect(await screen.findByRole('button', { name: /Compare versions/i })).toBeDisabled();
 
-        await user.click(await screen.findByLabelText('1'));
+        await user.click(screen.getByLabelText('1'));
         await user.click(screen.getByLabelText('2'));
         // The button becomes enabled only after both checkboxes have been processed and the
         // component re-renders with canCompare=true. Wait explicitly rather than relying on
@@ -325,7 +321,7 @@ describe('RuleViewer', () => {
         const { user } = await renderRuleViewer(mockRule, mockRuleIdentifier, ActiveTab.VersionHistory);
         expect(await screen.findByRole('button', { name: /Compare versions/i })).toBeDisabled();
 
-        await user.click(await screen.findByLabelText('6'));
+        await user.click(screen.getByLabelText('6'));
         await user.click(screen.getByLabelText('5'));
         const compareButton = screen.getByRole('button', { name: /Compare versions/i });
         await waitFor(() => expect(compareButton).toBeEnabled());
@@ -387,7 +383,7 @@ describe('RuleViewer', () => {
 
         await screen.findByRole('button', { name: /Compare versions/i });
 
-        expect(await screen.findAllByRole('row')).toHaveLength(3); // 1 header + 2 data rows
+        expect(screen.getAllByRole('row')).toHaveLength(3); // 1 header + 2 data rows
         expect(screen.queryByRole('columnheader', { name: /Notes/i })).not.toBeInTheDocument();
       });
     });
@@ -411,15 +407,6 @@ describe('RuleViewer', () => {
       ]);
     });
 
-    /**
-     * The badge only appears once the Alertmanager query resolves, so checking for its absence
-     * straight after render could pass before the response is even delivered. Waiting out the
-     * findBy timeout gives the badge every chance to show up first.
-     */
-    const expectNoInhibitedBadge = async () => {
-      await expect(screen.findByText('Inhibited')).rejects.toThrow();
-    };
-
     it('should show "Inhibited" state in the title when the rule has inhibited instances', async () => {
       setAlertmanagerAlertsHandler([
         mockAlertmanagerAlert({
@@ -438,7 +425,9 @@ describe('RuleViewer', () => {
 
       await renderRuleViewer(mockRule, mockRuleIdentifier);
 
-      await expectNoInhibitedBadge();
+      // wait for the page to settle
+      await screen.findByText('Test alert');
+      expect(screen.queryByText('Inhibited')).not.toBeInTheDocument();
     });
 
     it('should not show "Inhibited" when inhibited alerts belong to a different rule', async () => {
@@ -451,20 +440,8 @@ describe('RuleViewer', () => {
 
       await renderRuleViewer(mockRule, mockRuleIdentifier);
 
-      await expectNoInhibitedBadge();
-    });
-
-    it('should not show "Inhibited" for unprocessed instances of the rule', async () => {
-      setAlertmanagerAlertsHandler([
-        mockAlertmanagerAlert({
-          labels: { __alert_rule_uid__: grafanaRulerRule.grafana_alert.uid, alertname: 'Test alert' },
-          status: { state: AlertState.Unprocessed, silencedBy: [], inhibitedBy: [] },
-        }),
-      ]);
-
-      await renderRuleViewer(mockRule, mockRuleIdentifier);
-
-      await expectNoInhibitedBadge();
+      await screen.findByText('Test alert');
+      expect(screen.queryByText('Inhibited')).not.toBeInTheDocument();
     });
 
     it('should not show a stale "Inhibited" badge while re-fetching after the rule is no longer inhibited', async () => {
@@ -519,8 +496,8 @@ describe('RuleViewer', () => {
       ]);
     });
 
-    it('should render a data source managed alert rule', async () => {
-      await renderRuleViewer(mockRule, mockRuleIdentifier);
+    it('should render a data source managed alert rule', () => {
+      renderRuleViewer(mockRule, mockRuleIdentifier);
 
       // assert on basic info to be vissible
       expect(screen.getByText('cloud test alert')).toBeInTheDocument();
@@ -542,7 +519,7 @@ describe('RuleViewer', () => {
 
       const user = userEvent.setup();
 
-      await renderRuleViewer(sloRule, sloRuleIdentifier);
+      renderRuleViewer(sloRule, sloRuleIdentifier);
 
       expect(ELEMENTS.actions.more.button.get()).toBeInTheDocument();
 
@@ -561,7 +538,7 @@ describe('RuleViewer', () => {
       );
       const assertsRuleIdentifier = ruleId.fromCombinedRule(mimir.name, assertsRule);
 
-      await renderRuleViewer(assertsRule, assertsRuleIdentifier);
+      renderRuleViewer(assertsRule, assertsRuleIdentifier);
 
       expect(ELEMENTS.actions.more.button.get()).toBeInTheDocument();
 
@@ -598,7 +575,7 @@ describe('RuleViewer', () => {
     const mockRuleIdentifier = ruleId.fromCombinedRule(prometheus.name, mockRule);
 
     it('should render metadata for vanilla Prometheus alert rule', async () => {
-      await renderRuleViewer(mockRule, mockRuleIdentifier);
+      renderRuleViewer(mockRule, mockRuleIdentifier);
 
       expect(screen.getByText('prom test alert')).toBeInTheDocument();
 
@@ -607,45 +584,6 @@ describe('RuleViewer', () => {
       expect(ELEMENTS.metadata.summary(mockRule.annotations[Annotation.summary]).getAll()).toHaveLength(2);
 
       expect(ELEMENTS.details.pendingPeriod.get()).toHaveTextContent(/15m/i);
-    });
-  });
-
-  describe('History tab', () => {
-    const mockRule = getGrafanaRule(
-      { name: 'Test alert', uid: 'test-rule-uid' },
-      { uid: grafanaRulerRule.grafana_alert.uid }
-    );
-    const mockRuleIdentifier = ruleId.fromCombinedRule('grafana', mockRule);
-    const originalStateHistory = config.unifiedAlerting.stateHistory;
-    const originalDeprecatedBackend = config.unifiedAlerting.alertStateHistoryBackend;
-
-    beforeEach(() => {
-      grantPermissionsHelper([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingInstanceRead]);
-    });
-
-    afterEach(() => {
-      config.unifiedAlerting.stateHistory = originalStateHistory;
-      config.unifiedAlerting.alertStateHistoryBackend = originalDeprecatedBackend;
-    });
-
-    it('shows the history tab when a backend records state history', async () => {
-      config.unifiedAlerting.stateHistory = { backend: 'annotations' };
-
-      await renderRuleViewer(mockRule, mockRuleIdentifier, ActiveTab.Query);
-
-      expect(screen.getByText('History')).toBeInTheDocument();
-    });
-
-    it.each([
-      { name: 'the prometheus backend cannot answer history queries', stateHistory: { backend: 'prometheus' } },
-      { name: 'state history is turned off', stateHistory: undefined },
-    ])('hides the history tab when $name', async ({ stateHistory }) => {
-      config.unifiedAlerting.stateHistory = stateHistory;
-      config.unifiedAlerting.alertStateHistoryBackend = undefined;
-
-      await renderRuleViewer(mockRule, mockRuleIdentifier, ActiveTab.Query);
-
-      expect(screen.queryByText('History')).not.toBeInTheDocument();
     });
   });
 
@@ -695,7 +633,7 @@ describe('RuleViewer', () => {
         expect.objectContaining({
           ruleUid: 'test-rule-uid',
         }),
-        undefined
+        expect.any(Object)
       );
       expect(screen.getByTestId('enrichment-section')).toBeInTheDocument();
     });
@@ -716,7 +654,7 @@ describe('RuleViewer', () => {
         expect.objectContaining({
           ruleUid: 'test-rule-uid',
         }),
-        undefined
+        expect.any(Object)
       );
       expect(screen.getByTestId('enrichment-section')).toBeInTheDocument();
     });
@@ -765,7 +703,7 @@ const renderRuleViewer = async (
     { historyOptions: { initialEntries: [path] }, store }
   );
 
-  await screen.findByRole('heading', { name: rule.name });
+  await waitFor(() => expect(ELEMENTS.loading.query()).not.toBeInTheDocument());
 
   return view;
 };

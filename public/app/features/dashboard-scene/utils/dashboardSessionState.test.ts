@@ -1,6 +1,5 @@
-import { locationService } from '@grafana/runtime';
+import { config, locationService } from '@grafana/runtime';
 import { CustomVariable, SceneTimeRange, SceneVariableSet, UrlSyncManager } from '@grafana/scenes';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { type DashboardDataDTO } from 'app/types/dashboard';
 
 import { DashboardScene } from '../scene/DashboardScene';
@@ -18,11 +17,11 @@ import {
 
 describe('dashboardSessionState', () => {
   beforeAll(() => {
-    setTestFlags({ preserveDashboardStateWhenNavigating: true });
+    config.featureToggles.preserveDashboardStateWhenNavigating = true;
   });
 
   afterAll(() => {
-    setTestFlags({});
+    config.featureToggles.preserveDashboardStateWhenNavigating = false;
   });
 
   beforeEach(() => {

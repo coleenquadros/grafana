@@ -4,7 +4,10 @@ package dualwrite
 func batch[T any](items []T, batchSize int, fn func([]T) error) error {
 	count := len(items)
 	for i := 0; i < count; {
-		end := min(i+batchSize, count)
+		end := i + batchSize
+		if end > count {
+			end = count
+		}
 
 		if err := fn(items[i:end]); err != nil {
 			return err

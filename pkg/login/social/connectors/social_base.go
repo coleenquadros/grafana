@@ -12,7 +12,6 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,7 +24,6 @@ import (
 	"golang.org/x/text/language"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/remotecache"
 	"github.com/grafana/grafana/pkg/login/social"
@@ -39,7 +37,7 @@ import (
 type SocialBase struct {
 	*oauth2.Config
 	info          *social.OAuthInfo
-	cfgProvider   configprovider.ConfigProvider
+	cfg           *setting.Cfg
 	reloadMutex   sync.RWMutex
 	log           log.Logger
 	features      featuremgmt.FeatureToggles
@@ -50,52 +48,40 @@ type SocialBase struct {
 }
 
 func newSocialBase(name string,
-	ctx context.Context,
 	orgRoleMapper *OrgRoleMapper,
 	info *social.OAuthInfo,
 	features featuremgmt.FeatureToggles,
-	cfgProvider configprovider.ConfigProvider,
-) (*SocialBase, error) {
-	return newSocialBaseWithCache(name, ctx, orgRoleMapper, info, features, cfgProvider, nil)
+	cfg *setting.Cfg,
+) *SocialBase {
+	return newSocialBaseWithCache(name, orgRoleMapper, info, features, cfg, nil)
 }
 
 func newSocialBaseWithCache(name string,
-	ctx context.Context,
 	orgRoleMapper *OrgRoleMapper,
 	info *social.OAuthInfo,
 	features featuremgmt.FeatureToggles,
-	cfgProvider configprovider.ConfigProvider,
+	cfg *setting.Cfg,
 	cache remotecache.CacheStorage,
-) (*SocialBase, error) {
+) *SocialBase {
 	logger := log.New("oauth." + name)
-	cfg, err := cfgProvider.Get(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("get configuration for OAuth provider %q: %w", name, err)
-	}
 
 	return &SocialBase{
 		Config:        createOAuthConfig(info, cfg, name),
 		info:          info,
 		log:           logger,
 		features:      features,
-		cfgProvider:   cfgProvider,
+		cfg:           cfg,
 		orgRoleMapper: orgRoleMapper,
-		orgMappingCfg: orgRoleMapper.ParseOrgMappingSettings(ctx, info.OrgMapping, info.RoleAttributeStrict),
+		orgMappingCfg: orgRoleMapper.ParseOrgMappingSettings(context.Background(), info.OrgMapping, info.RoleAttributeStrict),
 		providerName:  name,
 		cache:         cache,
-	}, nil
+	}
 }
 
-func (s *SocialBase) updateInfo(ctx context.Context, name string, info *social.OAuthInfo) error {
-	cfg, err := s.cfgProvider.Get(ctx)
-	if err != nil {
-		return fmt.Errorf("get configuration for OAuth provider %q: %w", name, err)
-	}
-
-	s.Config = createOAuthConfig(info, cfg, name)
+func (s *SocialBase) updateInfo(ctx context.Context, name string, info *social.OAuthInfo) {
+	s.Config = createOAuthConfig(info, s.cfg, name)
 	s.info = info
 	s.orgMappingCfg = s.orgRoleMapper.ParseOrgMappingSettings(ctx, info.OrgMapping, info.RoleAttributeStrict)
-	return nil
 }
 
 type groupStruct struct {
@@ -158,17 +144,12 @@ func (s *SocialBase) TokenSource(ctx context.Context, t *oauth2.Token) oauth2.To
 }
 
 func (s *SocialBase) getBaseSupportBundleContent(bf *bytes.Buffer) error {
-	cfg, err := s.cfgProvider.Get(context.Background())
-	if err != nil {
-		return fmt.Errorf("get OAuth support bundle configuration: %w", err)
-	}
-
 	bf.WriteString("## Client configuration\n\n")
 	bf.WriteString("```ini\n")
 	fmt.Fprintf(bf, "allow_assign_grafana_admin = %v\n", s.info.AllowAssignGrafanaAdmin)
 	fmt.Fprintf(bf, "allow_sign_up = %v\n", s.info.AllowSignup)
 	fmt.Fprintf(bf, "allowed_domains = %v\n", s.info.AllowedDomains)
-	fmt.Fprintf(bf, "auto_assign_org_role = %v\n", cfg.AutoAssignOrgRole)
+	fmt.Fprintf(bf, "auto_assign_org_role = %v\n", s.cfg.AutoAssignOrgRole)
 	fmt.Fprintf(bf, "role_attribute_path = %v\n", s.info.RoleAttributePath)
 	fmt.Fprintf(bf, "role_attribute_strict = %v\n", s.info.RoleAttributeStrict)
 	fmt.Fprintf(bf, "skip_org_role_sync = %v\n", s.info.SkipOrgRoleSync)
@@ -186,15 +167,6 @@ func (s *SocialBase) getBaseSupportBundleContent(bf *bytes.Buffer) error {
 	bf.WriteString("```\n\n")
 
 	return nil
-}
-
-func (s *SocialBase) isDev(ctx context.Context) bool {
-	cfg, err := s.cfgProvider.Get(ctx)
-	if err != nil {
-		s.log.FromContext(ctx).Warn("Failed to get configuration while checking environment", "error", err)
-		return false
-	}
-	return cfg.Env == setting.Dev
 }
 
 func (s *SocialBase) extractRoleAndAdminOptional(rawJSON []byte, groups []string) (org.RoleType, bool, error) {
@@ -248,8 +220,10 @@ func (s *SocialBase) isGroupMember(groups []string) bool {
 	}
 
 	for _, allowedGroup := range s.info.AllowedGroups {
-		if slices.Contains(groups, allowedGroup) {
-			return true
+		for _, group := range groups {
+			if group == allowedGroup {
+				return true
+			}
 		}
 	}
 
@@ -325,7 +299,6 @@ func (s *SocialBase) getJWKSCacheKeyForURL(jwkSetURL string) string {
 
 // retrieveJWKSFromCache retrieves JWKS from cache by cache key.
 func (s *SocialBase) retrieveJWKSFromCache(ctx context.Context, cacheKey string) (*keySetJWKS, time.Duration, error) {
-	logger := s.log.FromContext(ctx)
 	if s.cache == nil {
 		return &keySetJWKS{}, 0, nil
 	}
@@ -333,17 +306,16 @@ func (s *SocialBase) retrieveJWKSFromCache(ctx context.Context, cacheKey string)
 	if val, err := s.cache.Get(ctx, cacheKey); err == nil {
 		var jwks keySetJWKS
 		err := json.Unmarshal(val, &jwks)
-		logger.Debug("Retrieved cached key set", "cacheKey", cacheKey)
+		s.log.Debug("Retrieved cached key set", "cacheKey", cacheKey)
 		return &jwks, 0, err
 	}
-	logger.Debug("Keyset not found in cache")
+	s.log.Debug("Keyset not found in cache")
 
 	return &keySetJWKS{}, 0, nil
 }
 
 // cacheJWKS caches the JWKS under the given cache key.
 func (s *SocialBase) cacheJWKS(ctx context.Context, cacheKey string, jwks *keySetJWKS, cacheExpiration time.Duration) error {
-	logger := s.log.FromContext(ctx)
 	if s.cache == nil {
 		return nil
 	}
@@ -354,7 +326,7 @@ func (s *SocialBase) cacheJWKS(ctx context.Context, cacheKey string, jwks *keySe
 	}
 
 	if err := s.cache.Set(ctx, cacheKey, jsonBuf.Bytes(), cacheExpiration); err != nil {
-		logger.Warn("Failed to cache key set", "err", err)
+		s.log.Warn("Failed to cache key set", "err", err)
 	}
 
 	return nil
@@ -370,8 +342,8 @@ func getCacheExpiration(header string) time.Duration {
 	}
 
 	// Cache-Control: public, max-age=14400 (or "max-age = 14400" with spaces)
-	cacheControl := strings.SplitSeq(header, ",")
-	for v := range cacheControl {
+	cacheControl := strings.Split(header, ",")
+	for _, v := range cacheControl {
 		if strings.Contains(v, "max-age") {
 			parts := strings.Split(v, "=")
 			if len(parts) == 2 {
@@ -389,7 +361,6 @@ func getCacheExpiration(header string) time.Duration {
 
 // retrieveJWKSFromURL retrieves JWKS from the configured URL
 func (s *SocialBase) retrieveJWKSFromURL(ctx context.Context, client *http.Client, jwkSetURL string) (*keySetJWKS, time.Duration, error) {
-	logger := s.log.FromContext(ctx)
 	if jwkSetURL == "" {
 		return nil, 0, fmt.Errorf("JWK Set URL is not configured")
 	}
@@ -406,7 +377,7 @@ func (s *SocialBase) retrieveJWKSFromURL(ctx context.Context, client *http.Clien
 	}
 
 	cacheExpiration := getCacheExpiration(resp.Headers.Get("cache-control"))
-	logger.Debug("Retrieved key set from URL", "url", jwkSetURL, "cacheExpiration", cacheExpiration)
+	s.log.Debug("Retrieved key set from URL", "url", jwkSetURL, "cacheExpiration", cacheExpiration)
 
 	return &jwks, cacheExpiration, nil
 }
@@ -415,7 +386,6 @@ func (s *SocialBase) retrieveJWKSFromURL(ctx context.Context, client *http.Clien
 // For each URL, the cache is checked first (keyed by hash of URL), then the URL is fetched if needed.
 // Tries each URL in order until a key verifies the signature.
 func (s *SocialBase) validateIDTokenSignatureWithURLs(ctx context.Context, client *http.Client, idTokenString string, jwkSetURLs []string) ([]byte, error) {
-	logger := s.log.FromContext(ctx)
 	parsedToken, err := jwt.ParseSigned(idTokenString, []jose.SignatureAlgorithm{
 		jose.EdDSA, jose.HS256, jose.HS384, jose.HS512,
 		jose.RS256, jose.RS384, jose.RS512,
@@ -441,27 +411,27 @@ func (s *SocialBase) validateIDTokenSignatureWithURLs(ctx context.Context, clien
 		// Try cache first for this URL
 		keyset, expiry, err := s.retrieveJWKSFromCache(ctx, cacheKey)
 		if err != nil {
-			logger.Warn("Error retrieving JWKS from cache", "url", jwkSetURL, "error", err)
+			s.log.Warn("Error retrieving JWKS from cache", "url", jwkSetURL, "error", err)
 		}
 		// If cache miss or empty, fetch from URL
 		if keyset == nil || len(keyset.Keys) == 0 {
 			keyset, expiry, err = s.retrieveJWKSFromURL(ctx, client, jwkSetURL)
 			if err != nil {
-				logger.Warn("Error retrieving JWKS from URL", "url", jwkSetURL, "error", err)
+				s.log.Warn("Error retrieving JWKS from URL", "url", jwkSetURL, "error", err)
 				continue
 			}
 		}
 
 		keys := keyset.Key(keyID)
 		for _, key := range keys {
-			logger.Debug("Trying to verify token with key", "kid", key.KeyID)
+			s.log.Debug("Trying to verify token with key", "kid", key.KeyID)
 			var claims map[string]any
 			if err := parsedToken.Claims(key, &claims); err == nil {
 				// Successfully verified, cache the keyset if we got it from URL (expiry > 0)
 				if expiry != 0 {
-					logger.Debug("Caching key set", "kid", key.KeyID, "expiry", expiry)
+					s.log.Debug("Caching key set", "kid", key.KeyID, "expiry", expiry)
 					if err := s.cacheJWKS(ctx, cacheKey, keyset, expiry); err != nil {
-						logger.Warn("Failed to cache key set", "err", err)
+						s.log.Warn("Failed to cache key set", "err", err)
 					}
 				}
 
@@ -471,7 +441,7 @@ func (s *SocialBase) validateIDTokenSignatureWithURLs(ctx context.Context, clien
 				}
 				return rawJSON, nil
 			}
-			logger.Debug("Failed to verify token with key", "kid", key.KeyID, "err", err)
+			s.log.Debug("Failed to verify token with key", "kid", key.KeyID, "err", err)
 		}
 	}
 

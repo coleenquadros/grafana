@@ -47,7 +47,8 @@ func New(
 }
 
 func (l *Loader) recordError(ctx context.Context, p *plugins.Plugin, err error) {
-	if pErr, ok := errors.AsType[*plugins.Error](err); ok {
+	var pErr *plugins.Error
+	if errors.As(err, &pErr) {
 		l.errorTracker.Record(ctx, pErr)
 		return
 	}

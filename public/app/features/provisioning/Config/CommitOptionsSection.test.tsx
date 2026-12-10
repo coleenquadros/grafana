@@ -1,5 +1,7 @@
 import { type DefaultValues, useForm } from 'react-hook-form';
-import { render, screen } from 'test/test-utils';
+import { act, render, screen } from 'test/test-utils';
+
+import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { type RepositoryFormData } from '../types';
 
@@ -22,14 +24,11 @@ function Wrapper({ defaultSigningKeyConfigured, defaultValues, onSubmit = () => 
         messageTemplateName="commit.singleResourceMessageTemplate"
         enforceTemplateName="commit.enforceTemplate"
         type="github"
-        authorNameName="commit.authorName"
-        authorEmailName="commit.authorEmail"
         signingMethodName="signingMethod"
         signingKeyName="commitSigningKey"
         smimeCertificateName="smimeCertificate"
         signerNameName="commit.signerName"
         signerEmailName="commit.signerEmail"
-        signerIsAuthorName="commit.signerIsAuthor"
         defaultSigningKeyConfigured={defaultSigningKeyConfigured}
       />
       <button type="submit">Submit</button>
@@ -38,6 +37,18 @@ function Wrapper({ defaultSigningKeyConfigured, defaultValues, onSubmit = () => 
 }
 
 describe('CommitOptionsSection', () => {
+  beforeEach(() => {
+    // Default to the gitConventions flag being enabled; specific tests override.
+    setTestFlags({ 'provisioning.gitConventions': true });
+  });
+
+  afterEach(async () => {
+    // setTestFlags fires OpenFeature events that update mounted components, so reset within act().
+    await act(async () => {
+      setTestFlags({});
+    });
+  });
+
   it('renders collapsed by default, hiding the inner fields', () => {
     render(<Wrapper />);
 
@@ -80,49 +91,19 @@ describe('CommitOptionsSection', () => {
 
     await user.click(screen.getByText('Commit options'));
 
-    expect(screen.getByRole('textbox', { name: /Commit message template/i })).toHaveAttribute(
-      'name',
-      'commit.singleResourceMessageTemplate'
-    );
+    expect(screen.getByRole('textbox')).toHaveAttribute('name', 'commit.singleResourceMessageTemplate');
     expect(screen.getByRole('checkbox')).toHaveAttribute('name', 'commit.enforceTemplate');
   });
 
-  describe('commit author', () => {
-    it('shows the author fields when no signing method is selected', async () => {
-      const { user } = render(<Wrapper />);
+  it('hides the enforce option when the gitConventions flag is off but keeps the message template', async () => {
+    setTestFlags({ 'provisioning.gitConventions': false });
+    const { user } = render(<Wrapper />);
 
-      await user.click(screen.getByText('Commit options'));
+    await user.click(screen.getByText('Commit options'));
 
-      expect(screen.getByLabelText(/Author name/)).toHaveAttribute('name', 'commit.authorName');
-      expect(screen.getByLabelText(/Author email/)).toHaveAttribute('name', 'commit.authorEmail');
-    });
-
-    it('hides the author fields when a signing method is selected', async () => {
-      const { user } = render(<Wrapper />);
-
-      await user.click(screen.getByText('Commit options'));
-      await user.click(screen.getByLabelText('GPG'));
-
-      expect(screen.queryByLabelText(/Author name/)).not.toBeInTheDocument();
-      expect(screen.queryByLabelText(/Author email/)).not.toBeInTheDocument();
-    });
-
-    it('clears the author fields when a signing method is selected', async () => {
-      const onSubmit = jest.fn();
-      const { user } = render(
-        <Wrapper
-          defaultValues={{ commit: { authorName: 'Sync Bot', authorEmail: 'bot@example.com' } }}
-          onSubmit={onSubmit}
-        />
-      );
-
-      await user.click(screen.getByText('Commit options'));
-      await user.click(screen.getByLabelText('GPG'));
-      await user.click(screen.getByLabelText('None'));
-
-      expect(screen.getByLabelText(/Author name/)).toHaveValue('');
-      expect(screen.getByLabelText(/Author email/)).toHaveValue('');
-    });
+    expect(screen.getByText('Commit message template')).toBeInTheDocument();
+    expect(screen.queryByText('Enforce commit message template')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
   describe('commit signing', () => {

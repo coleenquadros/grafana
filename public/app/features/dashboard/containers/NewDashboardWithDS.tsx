@@ -1,33 +1,31 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom-v5-compat';
 
 import { Trans } from '@grafana/i18n';
-import { locationService, useDataSourceInstanceSettings } from '@grafana/runtime';
+import { getDataSourceSrv, locationService } from '@grafana/runtime';
 import { Page } from 'app/core/components/Page/Page';
 import { useDispatch } from 'app/types/store';
 
 import { setInitialDatasource } from '../state/reducers';
 
 export default function NewDashboardWithDS() {
+  const [error, setError] = useState<string | null>(null);
   const { datasourceUid } = useParams();
   const dispatch = useDispatch();
-  const { isLoading, settings } = useDataSourceInstanceSettings(datasourceUid);
 
   useEffect(() => {
-    if (isLoading || !settings) {
+    const ds = getDataSourceSrv().getInstanceSettings(datasourceUid);
+    if (!ds) {
+      setError('Data source not found');
       return;
     }
 
     dispatch(setInitialDatasource(datasourceUid));
 
     locationService.replace('/dashboard/new');
-  }, [datasourceUid, dispatch, isLoading, settings]);
+  }, [datasourceUid, dispatch]);
 
-  if (isLoading) {
-    return null;
-  }
-
-  if (!settings) {
+  if (error) {
     return (
       <Page navId="dashboards">
         <Page.Contents>

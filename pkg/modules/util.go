@@ -1,7 +1,11 @@
 package modules
 
-import "slices"
-
 func stringsContain(values []string, search string) bool {
-	return slices.Contains(values, search)
+	for _, v := range values {
+		if search == v {
+			return true
+		}
+	}
+
+	return false
 }

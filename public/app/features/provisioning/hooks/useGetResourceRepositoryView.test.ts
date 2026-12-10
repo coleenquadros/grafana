@@ -40,7 +40,6 @@ function setupMocks({
   settingsError,
   folder,
   folderLoading = false,
-  folderFetching = false,
   folderError,
 }: {
   settingsItems?: RepositoryView[];
@@ -48,7 +47,6 @@ function setupMocks({
   settingsError?: unknown;
   folder?: Folder;
   folderLoading?: boolean;
-  folderFetching?: boolean;
   folderError?: unknown;
 } = {}) {
   mockUseGetFrontendSettingsQuery.mockReturnValue({
@@ -59,36 +57,30 @@ function setupMocks({
     isFetching: false,
   } as unknown as ReturnType<typeof useGetFrontendSettingsQuery>);
 
-  // Mirrors RTK: `data` keeps the last successful result once the arg flips to skipToken or to a
-  // folder that is still fetching, while `currentData` only reflects the arg the hook was called with.
-  mockUseGetFolderQuery.mockImplementation(
-    (arg) =>
-      ({
-        data: folder,
-        currentData: arg === skipToken || folderFetching ? undefined : folder,
-        isLoading: folderLoading,
-        error: folderError,
-        refetch: jest.fn(),
-        isFetching: folderLoading || folderFetching,
-      }) as unknown as ReturnType<typeof useGetFolderQuery>
-  );
+  mockUseGetFolderQuery.mockReturnValue({
+    data: folder,
+    isLoading: folderLoading,
+    error: folderError,
+    refetch: jest.fn(),
+    isFetching: false,
+  } as unknown as ReturnType<typeof useGetFolderQuery>);
 }
 
 describe('useGetResourceRepositoryView', () => {
-  const originalProvisioningEnabled = config.provisioningEnabled;
+  const originalToggles = config.featureToggles;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    config.provisioningEnabled = true;
+    config.featureToggles = { ...originalToggles, provisioning: true };
   });
 
   afterEach(() => {
-    config.provisioningEnabled = originalProvisioningEnabled;
+    config.featureToggles = originalToggles;
   });
 
   describe('provisioning disabled', () => {
     it('returns Disabled status', () => {
-      config.provisioningEnabled = false;
+      config.featureToggles = { ...originalToggles, provisioning: false };
       setupMocks();
 
       const { result } = renderHook(() => useGetResourceRepositoryView({ folderName: 'some-folder' }));
@@ -114,15 +106,6 @@ describe('useGetResourceRepositoryView', () => {
       const { result } = renderHook(() => useGetResourceRepositoryView({ folderName: 'some-folder' }));
 
       expect(result.current.status).toBe(RepoViewStatus.Loading);
-    });
-
-    it('returns Loading while a newly targeted folder is fetching, not the previously fetched one', () => {
-      setupMocks({ settingsItems: [repoView()], folder: folderData(), folderFetching: true });
-
-      const { result } = renderHook(() => useGetResourceRepositoryView({ folderName: 'other-folder' }));
-
-      expect(result.current.status).toBe(RepoViewStatus.Loading);
-      expect(result.current.folder).toBeUndefined();
     });
   });
 
@@ -228,32 +211,6 @@ describe('useGetResourceRepositoryView', () => {
       expect(result.current.orphanedRepoName).toBe('deleted-repo');
     });
 
-    it('falls through to the folder when the named repository is gone and a folder target is given', () => {
-      setupMocks({
-        settingsItems: [repoView()],
-        folder: folderData({ [AnnoKeyManagerKind]: ManagerKind.Repo, [AnnoKeyManagerIdentity]: 'my-repo' }),
-      });
-
-      const { result } = renderHook(() =>
-        useGetResourceRepositoryView({ name: 'deleted-repo', folderName: 'nested-folder' })
-      );
-
-      expect(result.current.status).toBe(RepoViewStatus.Ready);
-      expect(result.current.repository?.name).toBe('my-repo');
-      expect(result.current.orphanedRepoName).toBeUndefined();
-    });
-
-    it('falls through to the folderless repository at the root when the named repository is gone', () => {
-      setupMocks({ settingsItems: [repoView({ name: 'root-repo', target: 'folderless' })] });
-
-      const { result } = renderHook(() =>
-        useGetResourceRepositoryView({ name: 'deleted-repo', includeFolderless: true })
-      );
-
-      expect(result.current.status).toBe(RepoViewStatus.Ready);
-      expect(result.current.repository?.name).toBe('root-repo');
-    });
-
     it('sets isInstanceManaged when an instance repo exists', () => {
       const instanceRepo = repoView({ name: 'instance-repo', target: 'instance' });
       setupMocks({ settingsItems: [instanceRepo] });
@@ -261,28 +218,6 @@ describe('useGetResourceRepositoryView', () => {
       const { result } = renderHook(() => useGetResourceRepositoryView({ name: 'missing-repo' }));
 
       expect(result.current.isInstanceManaged).toBe(true);
-    });
-  });
-
-  describe('repoType', () => {
-    it.each([
-      ['name-based lookup', { name: 'my-repo' }],
-      ['folder-based lookup', { folderName: 'my-repo' }],
-    ])('reports the repository type on a %s', (_, args) => {
-      setupMocks({ settingsItems: [repoView({ type: 'local' })] });
-
-      const { result } = renderHook(() => useGetResourceRepositoryView(args));
-
-      // Consumers pick the read-only tooltip copy from this, so undefined reads as a Git repo
-      expect(result.current.repoType).toBe('local');
-    });
-
-    it('is undefined when no repository resolves', () => {
-      setupMocks({ settingsItems: [] });
-
-      const { result } = renderHook(() => useGetResourceRepositoryView({ folderName: 'unmanaged-folder' }));
-
-      expect(result.current.repoType).toBeUndefined();
     });
   });
 
@@ -435,80 +370,6 @@ describe('useGetResourceRepositoryView', () => {
     });
   });
 
-  describe('includeFolderless', () => {
-    it('returns the folderless repo at root when nothing else matches', () => {
-      const folderlessRepo = repoView({ name: 'folderless-repo', target: 'folderless' });
-      setupMocks({ settingsItems: [folderlessRepo] });
-
-      const { result } = renderHook(() => useGetResourceRepositoryView({ includeFolderless: true }));
-
-      expect(result.current.status).toBe(RepoViewStatus.Ready);
-      expect(result.current.repository).toBe(folderlessRepo);
-    });
-
-    it('prefers the instance repo over a folderless one', () => {
-      const instanceRepo = repoView({ name: 'instance-repo', target: 'instance' });
-      const folderlessRepo = repoView({ name: 'folderless-repo', target: 'folderless' });
-      setupMocks({ settingsItems: [instanceRepo, folderlessRepo] });
-
-      const { result } = renderHook(() => useGetResourceRepositoryView({ includeFolderless: true }));
-
-      expect(result.current.repository).toBe(instanceRepo);
-    });
-
-    it('does not fall back to the folderless repo when a folder is targeted', () => {
-      const folderlessRepo = repoView({ name: 'folderless-repo', target: 'folderless' });
-      setupMocks({ settingsItems: [folderlessRepo], folder: folderData() });
-
-      const { result } = renderHook(() =>
-        useGetResourceRepositoryView({ folderName: 'unmanaged-db-folder', includeFolderless: true })
-      );
-
-      expect(result.current.status).toBe(RepoViewStatus.Ready);
-      expect(result.current.repository).toBeUndefined();
-    });
-
-    it('does not resolve a folderless repo unless the caller asks for it', () => {
-      const folderlessRepo = repoView({ name: 'folderless-repo', target: 'folderless' });
-      setupMocks({ settingsItems: [folderlessRepo] });
-
-      const { result } = renderHook(() => useGetResourceRepositoryView({}));
-
-      expect(result.current.repository).toBeUndefined();
-    });
-
-    it('resolves the folderless repo at root after a folder was previously targeted', () => {
-      const folderlessRepo = repoView({ name: 'folderless-repo', target: 'folderless' });
-      const pickedFolder = folderData({
-        [AnnoKeyManagerKind]: ManagerKind.Repo,
-        [AnnoKeyManagerIdentity]: 'folderless-repo',
-      });
-      setupMocks({ settingsItems: [folderlessRepo], folder: pickedFolder });
-
-      const initialProps: { folderName?: string; includeFolderless?: boolean } = {
-        folderName: 'nested-folder',
-        includeFolderless: true,
-      };
-      const { result, rerender } = renderHook((props) => useGetResourceRepositoryView(props), { initialProps });
-
-      expect(result.current.folder).toBe(pickedFolder);
-
-      rerender({ folderName: undefined, includeFolderless: true });
-
-      expect(result.current.status).toBe(RepoViewStatus.Ready);
-      expect(result.current.repository).toBe(folderlessRepo);
-      expect(result.current.folder).toBeUndefined();
-    });
-
-    it('overrides the query skip so root-level lookups still fetch settings', () => {
-      setupMocks();
-
-      renderHook(() => useGetResourceRepositoryView({ includeFolderless: true }));
-
-      expect(mockUseGetFrontendSettingsQuery).not.toHaveBeenCalledWith(skipToken);
-    });
-  });
-
   describe('isMissingRepo', () => {
     it('is false while loading, even though no repository is resolved yet', () => {
       setupMocks({ settingsLoading: true });
@@ -566,7 +427,7 @@ describe('useGetResourceRepositoryView', () => {
     });
 
     it('is true when provisioning is disabled (no repository can exist)', () => {
-      config.provisioningEnabled = false;
+      config.featureToggles = { ...originalToggles, provisioning: false };
       setupMocks();
 
       const { result } = renderHook(() => useGetResourceRepositoryView({ folderName: 'some-folder' }));

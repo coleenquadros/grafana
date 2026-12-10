@@ -10,6 +10,7 @@ import {
   Drawer,
   Tab,
   TabsBar,
+  CodeEditor,
   useStyles2,
   Field,
   InlineSwitch,
@@ -22,7 +23,6 @@ import {
   Stack,
   TextLink,
 } from '@grafana/ui';
-import { CodeMirrorEditor } from '@grafana/ui/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -132,13 +132,14 @@ export function HelpWizard({ panel, onClose }: Props) {
           </div>
           <AutoSizer disableWidth>
             {({ height }) => (
-              <CodeMirrorEditor
-                height={`${height}px`}
+              <CodeEditor
+                width="100%"
+                height={height}
                 language={showMessage === ShowMessage.GithubComment ? 'markdown' : 'json'}
-                basicSetup={{ lineNumbers: true }}
+                showLineNumbers={true}
+                showMiniMap={true}
                 value={showMessage === ShowMessage.GithubComment ? markdownText : snapshotText}
-                aria-label={t('dashboard-scene.help-wizard.support-snapshot-editor', 'Support snapshot editor')}
-                onChange={() => {}}
+                readOnly={false}
                 onBlur={service.onSetSnapshotText}
               />
             )}

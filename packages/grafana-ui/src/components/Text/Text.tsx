@@ -62,7 +62,14 @@ export const Text = React.forwardRef<HTMLElement, TextProps>(
       return childElement(undefined);
     }
 
-    return <TruncatedText childElement={childElement} ref={ref} />;
+    return (
+      <TruncatedText
+        childElement={childElement}
+        // eslint-disable-next-line react/no-children-prop
+        children={children}
+        ref={ref}
+      />
+    );
   }
 );
 
@@ -84,6 +91,9 @@ const getTextStyles = (
       margin: 0,
       padding: 0,
       ...customVariant(theme, element, variant),
+    },
+    variant && {
+      ...theme.typography[variant],
     },
     color && {
       color: customColor(color, theme),

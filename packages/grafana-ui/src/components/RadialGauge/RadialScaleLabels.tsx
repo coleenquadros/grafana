@@ -6,7 +6,7 @@ import { t } from '@grafana/i18n';
 import { measureText } from '../../utils/measureText';
 
 import { type RadialGaugeDimensions } from './types';
-import { getFieldConfigMinMax, drawRadialArcPath, getFieldDisplayProcessor } from './utils';
+import { getFieldConfigMinMax, drawRadialArcPath } from './utils';
 
 interface RadialScaleLabelsProps {
   fieldDisplay: FieldDisplay;
@@ -20,7 +20,8 @@ interface RadialScaleLabelsProps {
 }
 
 interface RadialScaleLabel {
-  labelValue: string;
+  value: number;
+  labelValue?: string;
   startOffset: number;
   label: string;
 }
@@ -46,7 +47,6 @@ export const RadialScaleLabels = memo(
 
     const { centerX, centerY, scaleLabelsFontSize, scaleLabelsRadius, barWidth } = dimensions;
     const [min, max] = getFieldConfigMinMax(fieldDisplay);
-    const displayProcessor = getFieldDisplayProcessor(fieldDisplay);
     const thresholds = rawThresholds.filter(
       (threshold) =>
         resolvedThresholdValue(threshold.value, thresholdsMode, min, max) >= min &&
@@ -112,9 +112,9 @@ export const RadialScaleLabels = memo(
 
     const labels: RadialScaleLabel[] = thresholds.map((threshold) => {
       const resolvedValue = resolvedThresholdValue(threshold.value, thresholdsMode, min, max);
-      const labelText =
-        thresholdsMode === ThresholdsMode.Percentage ? `${threshold.value}%` : displayProcessor(resolvedValue).text;
+      const labelText = thresholdsMode === ThresholdsMode.Percentage ? `${threshold.value}%` : String(threshold.value);
       return {
+        value: resolvedValue,
         labelValue: labelText,
         startOffset: getStartOffset(labelText, resolvedValue),
         label: t(`gauge.threshold`, 'Threshold {{value}}', { value: labelText }),
@@ -122,11 +122,10 @@ export const RadialScaleLabels = memo(
     });
 
     if (neutral !== undefined) {
-      const labelText = displayProcessor(neutral).text;
       labels.push({
-        labelValue: labelText,
-        startOffset: getStartOffset(labelText, neutral),
-        label: t(`gauge.neutral`, 'Neutral {{value}}', { value: labelText }),
+        value: neutral,
+        startOffset: getStartOffset(String(neutral), neutral),
+        label: t(`gauge.neutral`, 'Neutral {{value}}', { value: neutral }),
       });
     }
 
@@ -144,7 +143,7 @@ export const RadialScaleLabels = memo(
             aria-label={label.label}
           >
             <textPath href={`#${pathId}`} startOffset={label.startOffset}>
-              {label.labelValue}
+              {label.labelValue ?? label.value}
             </textPath>
           </text>
         ))}

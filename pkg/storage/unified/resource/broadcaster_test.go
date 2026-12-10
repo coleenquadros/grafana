@@ -2,6 +2,7 @@ package resource
 
 import (
 	"context"
+	"errors"
 	"io"
 	"testing"
 	"time"
@@ -112,7 +113,8 @@ func TestBroadcaster(t *testing.T) {
 }
 
 func TestBroadcasterUnsubscribe(t *testing.T) {
-	ctx := t.Context()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	ch := make(chan int)
 	t.Cleanup(func() { close(ch) })
@@ -156,19 +158,20 @@ func TestBroadcasterUnsubscribe(t *testing.T) {
 }
 
 func TestBroadcasterSlowConsumerDeadlock(t *testing.T) {
-	ctx := t.Context()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	ch := make(chan int)
 
 	// Use small overflow cap so slow consumers get disconnected quickly.
 	const subBuf = 10
 	const ovfCap = 20
-	b := newBroadcasterWithSizes(ctx, ch, subBuf, ovfCap, nil, nil, nil)
+	b := newBroadcasterWithSizes(ctx, ch, subBuf, ovfCap, nil, nil)
 
 	// Create 101 subscribers that never read — enough to exceed the
 	// internal unsubscribe channel buffer and exercise bulk disconnect.
 	const numSubs = internalChanSize + 1
-	for range numSubs {
+	for i := 0; i < numSubs; i++ {
 		_, err := b.Subscribe(ctx, "test", "test")
 		require.NoError(t, err)
 	}
@@ -178,7 +181,7 @@ func TestBroadcasterSlowConsumerDeadlock(t *testing.T) {
 	// event. Use a timeout to detect deadlock.
 	done := make(chan struct{})
 	go func() {
-		for i := range subBuf + ovfCap + 1 {
+		for i := 0; i < subBuf+ovfCap+1; i++ {
 			ch <- i
 		}
 		close(done)
@@ -193,14 +196,15 @@ func TestBroadcasterSlowConsumerDeadlock(t *testing.T) {
 }
 
 func TestBroadcasterOverflowSpoolsInsteadOfDisconnecting(t *testing.T) {
-	ctx := t.Context()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	ch := make(chan int)
 	t.Cleanup(func() { close(ch) })
 
 	const subBuf = 10
 	const ovfCap = 100
-	b := newBroadcasterWithSizes(ctx, ch, subBuf, ovfCap, nil, nil, nil)
+	b := newBroadcasterWithSizes(ctx, ch, subBuf, ovfCap, nil, nil)
 
 	sub, err := b.Subscribe(ctx, "test", "test")
 	require.NoError(t, err)
@@ -209,13 +213,13 @@ func TestBroadcasterOverflowSpoolsInsteadOfDisconnecting(t *testing.T) {
 	// With overflow, the subscriber should NOT be disconnected.
 	const totalItems = subBuf + 20
 	go func() {
-		for i := range totalItems {
+		for i := 0; i < totalItems; i++ {
 			ch <- i
 		}
 	}()
 
 	// Read all items — they should arrive in order.
-	for i := range totalItems {
+	for i := 0; i < totalItems; i++ {
 		select {
 		case v, ok := <-sub:
 			require.True(t, ok, "subscriber channel closed prematurely at item %d", i)
@@ -227,7 +231,8 @@ func TestBroadcasterOverflowSpoolsInsteadOfDisconnecting(t *testing.T) {
 }
 
 func TestBroadcasterDisconnectsOnOverflowCapExceeded(t *testing.T) {
-	ctx := t.Context()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	ch := make(chan int)
 	t.Cleanup(func() { close(ch) })
@@ -236,7 +241,7 @@ func TestBroadcasterDisconnectsOnOverflowCapExceeded(t *testing.T) {
 
 	const subBuf = 10
 	const ovfCap = 20
-	b := newBroadcasterWithSizes(ctx, ch, subBuf, ovfCap, metrics, nil, nil)
+	b := newBroadcasterWithSizes(ctx, ch, subBuf, ovfCap, metrics, nil)
 
 	sub, err := b.Subscribe(ctx, "test", "test")
 	require.NoError(t, err)
@@ -245,7 +250,7 @@ func TestBroadcasterDisconnectsOnOverflowCapExceeded(t *testing.T) {
 	// The subscriber never reads, so it should be disconnected.
 	done := make(chan struct{})
 	go func() {
-		for i := range subBuf + ovfCap + 10 {
+		for i := 0; i < subBuf+ovfCap+10; i++ {
 			ch <- i
 		}
 		close(done)
@@ -278,7 +283,8 @@ func TestBroadcasterDisconnectsOnOverflowCapExceeded(t *testing.T) {
 }
 
 func TestBroadcasterReadIntoDoesNotFillChannel(t *testing.T) {
-	ctx := t.Context()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	ch := make(chan int)
 	t.Cleanup(func() { close(ch) })
@@ -287,11 +293,11 @@ func TestBroadcasterReadIntoDoesNotFillChannel(t *testing.T) {
 	// so readInto should leave headroom.
 	const subBuf = defaultCacheSize + 100
 	const ovfCap = 1000
-	b := newBroadcasterWithSizes(ctx, ch, subBuf, ovfCap, nil, nil, nil)
+	b := newBroadcasterWithSizes(ctx, ch, subBuf, ovfCap, nil, nil)
 
 	// Fill the cache to capacity by sending items through the input channel
 	// (no subscribers yet, so items only go to cache).
-	for i := range defaultCacheSize {
+	for i := 0; i < defaultCacheSize; i++ {
 		ch <- i
 	}
 
@@ -310,12 +316,12 @@ func TestBroadcasterReadIntoDoesNotFillChannel(t *testing.T) {
 	// Send additional events. The channel has headroom (buffer > cache)
 	// so these arrive without overflowing.
 	const extra = 10
-	for i := range extra {
+	for i := 0; i < extra; i++ {
 		ch <- 1000 + i
 	}
 
 	// Read all remaining items — subscriber should still be alive.
-	for i := range extra {
+	for i := 0; i < extra; i++ {
 		select {
 		case _, ok := <-sub:
 			require.True(t, ok, "subscriber disconnected at item %d", i)
@@ -326,7 +332,8 @@ func TestBroadcasterReadIntoDoesNotFillChannel(t *testing.T) {
 }
 
 func TestBroadcasterOverflowMemoryReleasedWhenCaughtUp(t *testing.T) {
-	ctx := t.Context()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	ch := make(chan int)
 	t.Cleanup(func() { close(ch) })
@@ -335,7 +342,7 @@ func TestBroadcasterOverflowMemoryReleasedWhenCaughtUp(t *testing.T) {
 
 	const subBuf = 10
 	const ovfCap = 100
-	b := newBroadcasterWithSizes(ctx, ch, subBuf, ovfCap, metrics, nil, nil)
+	b := newBroadcasterWithSizes(ctx, ch, subBuf, ovfCap, metrics, nil)
 
 	sub, err := b.Subscribe(ctx, "test", "test")
 	require.NoError(t, err)
@@ -343,13 +350,13 @@ func TestBroadcasterOverflowMemoryReleasedWhenCaughtUp(t *testing.T) {
 	// Send more items than the channel buffer can hold, causing overflow.
 	const totalItems = subBuf + 15
 	go func() {
-		for i := range totalItems {
+		for i := 0; i < totalItems; i++ {
 			ch <- i
 		}
 	}()
 
 	// Read all items to catch up.
-	for i := range totalItems {
+	for i := 0; i < totalItems; i++ {
 		select {
 		case _, ok := <-sub:
 			require.True(t, ok)
@@ -390,7 +397,7 @@ func TestBroadcasterMetricsSubscribeFailures(t *testing.T) {
 		subCancel()
 
 		b := &broadcaster[int]{
-			subscribe:    make(chan *subscribeRequest[int]),
+			subscribe:    make(chan *subscription[int]),
 			terminated:   make(chan struct{}),
 			metrics:      metrics,
 			watchBufSize: watchChanSize,
@@ -407,12 +414,13 @@ func TestBroadcasterMetricsSubscribeFailures(t *testing.T) {
 
 		ctx := context.Background()
 		input := make(chan int)
-		b := newBroadcasterWithSizes(ctx, input, watchChanSize, defaultOverflowCap, metrics, nil, nil)
+		b := newBroadcasterWithSizes(ctx, input, watchChanSize, defaultOverflowCap, metrics, nil)
 		close(input)
-		<-b.terminated
 
-		_, err := b.Subscribe(ctx, "sub1", "test")
-		require.ErrorIs(t, err, io.EOF)
+		require.Eventually(t, func() bool {
+			_, err := b.Subscribe(ctx, "sub1", "test")
+			return errors.Is(err, io.EOF)
+		}, time.Second, 10*time.Millisecond)
 		requireMetricValue(t, metrics.SubscriptionsTotal.WithLabelValues("test", subscriptionResultTerminated), 1)
 	})
 }

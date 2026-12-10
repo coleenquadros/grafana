@@ -152,23 +152,32 @@ function useGlobalScopesSearch(searchQuery: string, parentId?: string | null) {
 
           const parentNodesMap = new Map<string | undefined, string>();
 
-          // Make sure we only request unqiue parent node names
-          const uniqueParentNodeNames = [
-            ...new Set(nodes.map((node) => node.spec.parentName).filter((name) => name !== undefined)),
-          ];
-          getScopeNodes(uniqueParentNodeNames).then((parentNodes) => {
-            for (const parentNode of parentNodes) {
-              parentNodesMap.set(parentNode.metadata.name, parentNode.spec.title);
-            }
+          if (config.featureToggles.useMultipleScopeNodesEndpoint) {
+            // Make sure we only request unqiue parent node names
+            const uniqueParentNodeNames = [
+              ...new Set(nodes.map((node) => node.spec.parentName).filter((name) => name !== undefined)),
+            ];
+            getScopeNodes(uniqueParentNodeNames).then((parentNodes) => {
+              for (const parentNode of parentNodes) {
+                parentNodesMap.set(parentNode.metadata.name, parentNode.spec.title);
+              }
 
+              const leafNodes = nodes.filter((node) => node.spec.nodeType === 'leaf');
+              const actions = [getScopesParentAction()];
+              for (const node of leafNodes) {
+                const parentName = parentNodesMap.get(node.spec.parentName);
+                actions.push(mapScopeNodeToAction(node, selectScope, parentId || undefined, parentName || undefined));
+              }
+              setActions(actions);
+            });
+          } else {
             const leafNodes = nodes.filter((node) => node.spec.nodeType === 'leaf');
             const actions = [getScopesParentAction()];
             for (const node of leafNodes) {
-              const parentName = parentNodesMap.get(node.spec.parentName);
-              actions.push(mapScopeNodeToAction(node, selectScope, parentId || undefined, parentName || undefined));
+              actions.push(mapScopeNodeToAction(node, selectScope, parentId || undefined));
             }
             setActions(actions);
-          });
+          }
         }
       });
     } else {

@@ -34,12 +34,13 @@ import (
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage"
+	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 	"github.com/grafana/grafana/pkg/services/secrets"
 
 	"github.com/grafana/grafana/pkg/infra/db"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier"
-	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
+	"github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/notifications"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/user"
@@ -166,11 +167,11 @@ func TestIntegrationNotificationChannels(t *testing.T) {
 
 	{
 		// Create rules that will fire as quickly as possible
-		originalFunction := rulestore.GenerateNewAlertRuleUID
+		originalFunction := store.GenerateNewAlertRuleUID
 		t.Cleanup(func() {
-			rulestore.GenerateNewAlertRuleUID = originalFunction
+			store.GenerateNewAlertRuleUID = originalFunction
 		})
-		rulestore.GenerateNewAlertRuleUID = func(_ *db.Session, _ int64, ruleTitle string) (string, error) {
+		store.GenerateNewAlertRuleUID = func(_ *db.Session, _ int64, ruleTitle string) (string, error) {
 			return "UID_" + ruleTitle, nil
 		}
 
@@ -1253,51 +1254,6 @@ var expAlertmanagerConfigFromAPI = `
     },
     "receivers": [
       {
-        "name": "alertmanager_recv",
-        "grafana_managed_receiver_configs": [
-          {
-            "uid": "",
-            "name": "alertmanager_test",
-            "type": "prometheus-alertmanager",
-            "disableResolveMessage": false,
-            "settings": {
-              "url": "http://CHANNEL_ADDR/alertmanager_recv/alertmanager_test"
-            },
-            "secureFields": {}
-          }
-        ]
-      },
-      {
-        "name": "dingding_recv",
-        "grafana_managed_receiver_configs": [
-          {
-            "uid": "",
-            "name": "dingding_test",
-            "type": "dingding",
-            "disableResolveMessage": false,
-            "settings": {},
-            "secureFields": {
-              "url": true
-            }
-          }
-        ]
-      },
-      {
-        "name": "discord_recv",
-        "grafana_managed_receiver_configs": [
-          {
-            "uid": "",
-            "name": "discord_test",
-            "type": "discord",
-            "disableResolveMessage": false,
-            "settings": {},
-            "secureFields": {
-              "url": true
-            }
-          }
-        ]
-      },
-      {
         "name": "email_recv",
         "grafana_managed_receiver_configs": [
           {
@@ -1314,6 +1270,32 @@ var expAlertmanagerConfigFromAPI = `
         ]
       },
       {
+        "name": "dingding_recv",
+        "grafana_managed_receiver_configs": [
+          {
+            "uid": "",
+            "name": "dingding_test",
+            "type": "dingding",
+            "disableResolveMessage": false,
+            "settings": {},
+            "secureFields": {"url": true}
+          }
+        ]
+      },
+      {
+        "name": "discord_recv",
+        "grafana_managed_receiver_configs": [
+          {
+            "uid": "",
+            "name": "discord_test",
+            "type": "discord",
+            "disableResolveMessage": false,
+            "settings": {},
+            "secureFields": {"url": true}
+          }
+        ]
+      },
+      {
         "name": "googlechat_recv",
         "grafana_managed_receiver_configs": [
           {
@@ -1322,9 +1304,7 @@ var expAlertmanagerConfigFromAPI = `
             "type": "googlechat",
             "disableResolveMessage": false,
             "settings": {},
-            "secureFields": {
-              "url": true
-            }
+            "secureFields": {"url": true}
           }
         ]
       },
@@ -1345,71 +1325,49 @@ var expAlertmanagerConfigFromAPI = `
         ]
       },
       {
-        "name": "line_recv",
+        "name": "victorops_recv",
         "grafana_managed_receiver_configs": [
           {
             "uid": "",
-            "name": "line_test",
-            "type": "LINE",
+            "name": "victorops_test",
+            "type": "victorops",
             "disableResolveMessage": false,
             "settings": {},
-            "secureFields": {
-              "token": true
-            }
+            "secureFields": {"url": true}
           }
         ]
       },
       {
-        "name": "opsgenie_recv",
+        "name": "teams_recv",
         "grafana_managed_receiver_configs": [
           {
             "uid": "",
-            "name": "opsgenie_test",
-            "type": "opsgenie",
+            "name": "teams_test",
+            "type": "teams",
             "disableResolveMessage": false,
             "settings": {
-              "apiUrl": "http://CHANNEL_ADDR/opsgenie_recv/opsgenie_test"
+              "url": "http://CHANNEL_ADDR/teams_recv/teams_test"
             },
-            "secureFields": {
-              "apiKey": true
-            }
+            "secureFields": {}
           }
         ]
       },
       {
-        "name": "pagerduty_recv",
+        "name": "webhook_recv",
         "grafana_managed_receiver_configs": [
           {
             "uid": "",
-            "name": "pagerduty_test",
-            "type": "pagerduty",
+            "name": "webhook_test",
+            "type": "webhook",
             "disableResolveMessage": false,
             "settings": {
-              "class": "testclass",
-              "component": "Integration Test",
-              "group": "testgroup",
-              "severity": "warning",
-              "summary": "Integration Test {{ template \"pagerduty.default.description\" . }}",
-              "url": "http://CHANNEL_ADDR/pagerduty_recvX/pagerduty_testX"
+              "url": "http://CHANNEL_ADDR/webhook_recv/webhook_test",
+              "username": "my_username",
+              "httpMethod": "POST",
+              "maxAlerts": "5"
             },
             "secureFields": {
-              "integrationKey": true
-            }
-          }
-        ]
-      },
-      {
-        "name": "pushover_recv",
-        "grafana_managed_receiver_configs": [
-          {
-            "uid": "",
-            "name": "pushover_test",
-            "type": "pushover",
-            "disableResolveMessage": false,
-            "settings": {},
-            "secureFields": {
-              "userKey": true,
-              "apiToken": true
+              "password": true
             }
           }
         ]
@@ -1433,36 +1391,30 @@ var expAlertmanagerConfigFromAPI = `
         ]
       },
       {
-        "name": "slack_failed_recv",
+        "name": "pushover_recv",
         "grafana_managed_receiver_configs": [
           {
             "uid": "",
-            "name": "slack_failed_test",
-            "type": "slack",
+            "name": "pushover_test",
+            "type": "pushover",
             "disableResolveMessage": false,
-            "settings": {
-              "recipient": "#test-channel",
-              "username": "test",
-              "text": "Integration Test"
-            },
+            "settings": {},
             "secureFields": {
-              "url": true
+              "userKey": true,
+              "apiToken": true
             }
           }
         ]
       },
       {
-        "name": "slack_inactive_recv",
+        "name": "line_recv",
         "grafana_managed_receiver_configs": [
           {
             "uid": "",
-            "name": "inactive",
-            "type": "slack",
+            "name": "line_test",
+            "type": "LINE",
             "disableResolveMessage": false,
-            "settings": {
-              "recipient": "#inactive-channel",
-              "username": "Integration Test"
-            },
+            "settings": {},
             "secureFields": {
               "token": true
             }
@@ -1470,6 +1422,73 @@ var expAlertmanagerConfigFromAPI = `
         ]
       },
       {
+        "name": "threema_recv",
+        "grafana_managed_receiver_configs": [
+          {
+            "uid": "",
+            "name": "threema_test",
+            "type": "threema",
+            "disableResolveMessage": false,
+            "settings": {
+              "gateway_id": "*1234567",
+              "recipient_id": "abcdefgh"
+            },
+            "secureFields": {
+              "api_secret": true
+            }
+          }
+        ]
+      },
+      {
+        "name": "opsgenie_recv",
+        "grafana_managed_receiver_configs": [
+          {
+            "uid": "",
+            "name": "opsgenie_test",
+            "type": "opsgenie",
+            "disableResolveMessage": false,
+            "settings": {
+              "apiUrl": "http://CHANNEL_ADDR/opsgenie_recv/opsgenie_test"
+            },
+            "secureFields": {
+              "apiKey": true
+            }
+          }
+        ]
+      },
+      {
+        "name": "alertmanager_recv",
+        "grafana_managed_receiver_configs": [
+          {
+            "uid": "",
+            "name": "alertmanager_test",
+            "type": "prometheus-alertmanager",
+            "disableResolveMessage": false,
+            "settings": {
+              "url": "http://CHANNEL_ADDR/alertmanager_recv/alertmanager_test"
+            },
+            "secureFields": {}
+          }
+        ]
+      },
+      {
+        "name": "telegram_recv",
+        "grafana_managed_receiver_configs": [
+          {
+            "uid": "",
+            "name": "telegram_test",
+            "type": "telegram",
+            "disableResolveMessage": false,
+            "settings": {
+              "chatid": "telegram_chat_id"
+            },
+            "secureFields": {
+              "bottoken": true
+            }
+          }
+        ]
+      },
+	  {
         "name": "slack_recv1",
         "grafana_managed_receiver_configs": [
           {
@@ -1514,87 +1533,61 @@ var expAlertmanagerConfigFromAPI = `
           }
         ]
       },
-      {
-        "name": "teams_recv",
-        "grafana_managed_receiver_configs": [
-          {
+	  {
+		"name": "slack_failed_recv",
+		"grafana_managed_receiver_configs": [
+		  {
             "uid": "",
-            "name": "teams_test",
-            "type": "teams",
+            "name": "slack_failed_test",
+            "type": "slack",
             "disableResolveMessage": false,
             "settings": {
-              "url": "http://CHANNEL_ADDR/teams_recv/teams_test"
-            },
-            "secureFields": {}
-          }
-        ]
-      },
-      {
-        "name": "telegram_recv",
-        "grafana_managed_receiver_configs": [
-          {
-            "uid": "",
-            "name": "telegram_test",
-            "type": "telegram",
-            "disableResolveMessage": false,
-            "settings": {
-              "chatid": "telegram_chat_id"
+              "recipient": "#test-channel",
+              "username": "test",
+			  "text": "Integration Test"
             },
             "secureFields": {
-              "bottoken": true
+			  "url": true
             }
           }
-        ]
-      },
-      {
-        "name": "threema_recv",
-        "grafana_managed_receiver_configs": [
-          {
+		]
+	  },
+	  {
+		"name": "slack_inactive_recv",
+		"grafana_managed_receiver_configs": [
+		  {
             "uid": "",
-            "name": "threema_test",
-            "type": "threema",
+            "name": "inactive",
+            "type": "slack",
             "disableResolveMessage": false,
             "settings": {
-              "gateway_id": "*1234567",
-              "recipient_id": "abcdefgh"
+              "recipient": "#inactive-channel",
+			  "username": "Integration Test"
             },
             "secureFields": {
-              "api_secret": true
+			  "token": true
             }
           }
-        ]
-      },
+		]
+	  },
       {
-        "name": "victorops_recv",
+        "name": "pagerduty_recv",
         "grafana_managed_receiver_configs": [
           {
             "uid": "",
-            "name": "victorops_test",
-            "type": "victorops",
-            "disableResolveMessage": false,
-            "settings": {},
-            "secureFields": {
-              "url": true
-            }
-          }
-        ]
-      },
-      {
-        "name": "webhook_recv",
-        "grafana_managed_receiver_configs": [
-          {
-            "uid": "",
-            "name": "webhook_test",
-            "type": "webhook",
+            "name": "pagerduty_test",
+            "type": "pagerduty",
             "disableResolveMessage": false,
             "settings": {
-              "url": "http://CHANNEL_ADDR/webhook_recv/webhook_test",
-              "username": "my_username",
-              "httpMethod": "POST",
-              "maxAlerts": "5"
+              "class": "testclass",
+              "component": "Integration Test",
+              "group": "testgroup",
+              "severity": "warning",
+              "summary": "Integration Test {{ template \"pagerduty.default.description\" . }}",
+              "url": "http://CHANNEL_ADDR/pagerduty_recvX/pagerduty_testX"
             },
             "secureFields": {
-              "password": true
+              "integrationKey": true
             }
           }
         ]
@@ -1992,7 +1985,7 @@ func saveAndApplyAlertmanagerConfiguration(t *testing.T, env *server.TestEnv, or
 	config, err := notifier.Load([]byte(rawConfig))
 	require.NoError(t, err)
 
-	err = notifier.EncryptReceiverConfigs(config.GetReceivers(), func(ctx context.Context, payload []byte) ([]byte, error) {
+	err = notifier.EncryptReceiverConfigs(config.AlertmanagerConfig.Receivers, func(ctx context.Context, payload []byte) ([]byte, error) {
 		return env.Server.HTTPServer.AlertNG.MultiOrgAlertmanager.Crypto.Encrypt(ctx, payload, secrets.WithoutScope())
 	})
 	require.NoError(t, err)
@@ -2015,7 +2008,7 @@ func saveAndApplyAlertmanagerConfiguration(t *testing.T, env *server.TestEnv, or
 }
 
 func isAutogenRoute(route *apimodels.Route) bool {
-	return notifier.IsAutogeneratedRoot(route)
+	return notifier.IsAutogeneratedRoot(v1.RouteToModel(route))
 }
 
 func removeAutogenConfigIfExists(route *apimodels.Route) {

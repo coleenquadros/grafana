@@ -10,12 +10,11 @@ import (
 
 	"github.com/google/go-github/v82/github"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-
-	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
 )
 
 // API errors that we need to convey after parsing real GH errors (or faking them).
 var (
+	ErrAuthentication     = apierrors.NewUnauthorized("authentication failed")
 	ErrServiceUnavailable = apierrors.NewServiceUnavailable("github is unavailable")
 
 	ErrNotFound            = errors.New("not found")
@@ -103,7 +102,7 @@ func (r *githubClient) GetApp(ctx context.Context) (App, error) {
 		if errors.As(err, &ghErr) && ghErr.Response != nil {
 			switch ghErr.Response.StatusCode {
 			case http.StatusUnauthorized, http.StatusForbidden:
-				return App{}, connection.ErrAuthentication
+				return App{}, ErrAuthentication
 			case http.StatusNotFound:
 				return App{}, fmt.Errorf("app: %w", ErrNotFound)
 			case http.StatusServiceUnavailable:
@@ -139,7 +138,7 @@ func (r *githubClient) GetAppInstallation(ctx context.Context, installationID st
 		if errors.As(err, &ghErr) && ghErr.Response != nil {
 			switch ghErr.Response.StatusCode {
 			case http.StatusUnauthorized, http.StatusForbidden:
-				return AppInstallation{}, connection.ErrAuthentication
+				return AppInstallation{}, ErrAuthentication
 			case http.StatusNotFound:
 				return AppInstallation{}, fmt.Errorf("installation: %w", ErrNotFound)
 			case http.StatusServiceUnavailable:
@@ -236,12 +235,13 @@ func (r *githubClient) CreateInstallationAccessToken(ctx context.Context, instal
 
 	token, _, err := r.gh.Apps.CreateInstallationToken(ctx, int64(id), opts)
 	if err != nil {
-		if ghErr, ok := errors.AsType[*github.ErrorResponse](err); ok {
+		var ghErr *github.ErrorResponse
+		if errors.As(err, &ghErr) {
 			switch ghErr.Response.StatusCode {
 			case http.StatusServiceUnavailable:
 				return InstallationToken{}, ErrServiceUnavailable
 			case http.StatusUnauthorized, http.StatusForbidden:
-				return InstallationToken{}, connection.ErrAuthentication
+				return InstallationToken{}, ErrAuthentication
 			case http.StatusNotFound:
 				// Not Found is returned by this API when the given installation is not present.
 				return InstallationToken{}, fmt.Errorf("installation: %w", ErrNotFound)

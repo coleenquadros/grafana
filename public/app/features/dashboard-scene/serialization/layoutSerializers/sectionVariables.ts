@@ -1,3 +1,5 @@
+import { config } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type SceneVariables, SceneVariableSet } from '@grafana/scenes';
 import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 
@@ -14,7 +16,13 @@ export function serializeSectionVariables(variableSet?: SceneVariables): Variabl
 }
 
 export function deserializeSectionVariables(variables?: VariableKind[]): SceneVariableSet | undefined {
-  if (!variables || variables.length === 0) {
+  // OpenFeature is not initialized for anonymous users, so fall back to
+  // the static feature toggle to ensure section variables work without auth.
+  const sectionVariablesEnabled = getFeatureFlagClient().getBooleanValue(
+    FlagKeys.DashboardSectionVariables,
+    Boolean(config.featureToggles.dashboardSectionVariables)
+  );
+  if (!variables || variables.length === 0 || !sectionVariablesEnabled) {
     return undefined;
   }
 

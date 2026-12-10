@@ -20,8 +20,6 @@ interface VariableOptionsUpdate {
   results: MetricFindValue[];
 }
 
-const naturalCollator = new Intl.Collator(undefined, { numeric: true });
-
 export const initialQueryVariableModelState: QueryVariableModel = {
   ...initialVariableModelState,
   type: 'query',
@@ -75,7 +73,7 @@ export const sortVariableValues = (options: any[], sortOrder: VariableSort) => {
         return 1;
       }
 
-      return naturalCollator.compare(a.text, b.text);
+      return a.text.localeCompare(b.text, undefined, { numeric: true });
     });
   }
 

@@ -18,7 +18,7 @@ func AddAlertingScopeRemovalMigration(mg *migrator.Migrator) {
 	mg.AddMigration(AlertingScopeRemovalMigrationID, &alertingScopeRemovalMigrator{})
 }
 
-var _ migrator.CodeMigration = (*alertingScopeRemovalMigrator)(nil)
+var _ migrator.CodeMigration = new(alertingScopeRemovalMigrator)
 
 type alertingScopeRemovalMigrator struct {
 	permissionMigrator
@@ -39,7 +39,7 @@ func AddAnnotationsAllScopeReplacementMigration(mg *migrator.Migrator) {
 	mg.AddMigration(AnnotationsAllScopeReplacementMigrationID, &annotationsAllScopeReplacementMigrator{})
 }
 
-var _ migrator.CodeMigration = (*annotationsAllScopeReplacementMigrator)(nil)
+var _ migrator.CodeMigration = new(annotationsAllScopeReplacementMigrator)
 
 type annotationsAllScopeReplacementMigrator struct {
 	permissionMigrator

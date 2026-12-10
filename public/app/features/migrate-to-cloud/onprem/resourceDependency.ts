@@ -10,7 +10,7 @@ export function buildDependencyMaps(resourceDependencies: ResourceDependencyDto[
 
   for (const dependency of resourceDependencies) {
     const resourceType = dependency.resourceType as ResourceTypeId;
-    const dependencies: ResourceTypeId[] = dependency.dependencies || [];
+    const dependencies = (dependency.dependencies || []) as ResourceTypeId[];
 
     dependencyMap.set(resourceType, dependencies);
 

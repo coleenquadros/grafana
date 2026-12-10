@@ -8,7 +8,6 @@ import { t } from '@grafana/i18n';
 
 import { useStyles2 } from '../../themes/ThemeContext';
 import { getFocusStyles } from '../../themes/mixins';
-import { RadioButtonDot } from '../Forms/RadioButtonList/RadioButtonDot';
 
 import { CardContainer, type CardContainerProps, getCardContainerStyles } from './CardContainer';
 
@@ -132,7 +131,6 @@ const Heading = ({ children, className, 'aria-label': ariaLabel }: ChildProps & 
   };
   const optionLabel = t('grafana-ui.card.option', 'option');
   const headingId = useId();
-  const radioId = useId();
   const hasHeadingContent = React.Children.count(children) > 0;
 
   return (
@@ -148,12 +146,13 @@ const Heading = ({ children, className, 'aria-label': ariaLabel }: ChildProps & 
       ) : (
         <span id={headingId}>{children}</span>
       )}
+      {/* Input must be readonly because we are providing a value for the checked prop with no onChange handler */}
       {isSelected !== undefined && (
-        <RadioButtonDot
+        <input
           {...(hasHeadingContent ? { 'aria-labelledby': headingId } : { 'aria-label': optionLabel })}
-          id={radioId}
-          name={radioId}
+          type="radio"
           checked={isSelected}
+          readOnly
         />
       )}
     </div>
@@ -175,8 +174,8 @@ const getHeadingStyles = (theme: GrafanaTheme2) => ({
     lineHeight: theme.typography.body.lineHeight,
     color: theme.colors.text.primary,
     fontWeight: theme.typography.fontWeightMedium,
-    '& input': {
-      pointerEvents: 'none',
+    '& input[readonly]': {
+      cursor: 'inherit',
     },
   }),
   linkHack: css({

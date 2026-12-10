@@ -5,9 +5,8 @@ import { useLocation, useParams } from 'react-router-dom-v5-compat';
 import AutoSizer, { type Size } from 'react-virtualized-auto-sizer';
 
 import { type GrafanaTheme2 } from '@grafana/data';
-import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
-import { reportInteraction } from '@grafana/runtime';
+import { config, reportInteraction } from '@grafana/runtime';
 import { Drawer, FilterInput, IconButton, useStyles2, Text, Stack } from '@grafana/ui';
 import { useGetFolderQueryFacade, useUpdateFolder } from 'app/api/clients/folder/v1beta1/hooks';
 import { Page } from 'app/core/components/Page/Page';
@@ -16,12 +15,11 @@ import { useDispatch } from 'app/types/store';
 
 import { FolderRepo } from '../../core/components/NestedFolderPicker/FolderRepo';
 import { TemplateDashboardModal } from '../dashboard/dashgrid/DashboardLibrary/TemplateDashboardModal';
-import { useTemplateDashboardsAvailability } from '../dashboard/dashgrid/DashboardLibrary/hooks/useTemplateDashboardsAvailability';
 import { ProvisionedFolderPreviewBanner } from '../provisioning/components/Folders/ProvisionedFolderPreviewBanner';
 import { RenameProvisionedFolderForm } from '../provisioning/components/Folders/RenameProvisionedFolderForm';
 import { OrphanedResourceBanner } from '../provisioning/components/Shared/OrphanedResourceBanner';
 import { RepoViewStatus, useGetResourceRepositoryView } from '../provisioning/hooks/useGetResourceRepositoryView';
-import { getSourcePath, isItemManagedByRepository } from '../provisioning/utils/managedResource';
+import { isItemManagedByRepository } from '../provisioning/utils/managedResource';
 import { useSearchStateManager } from '../search/state/SearchStateManager';
 import { getSearchPlaceholder } from '../search/tempI18nPhrases';
 
@@ -32,7 +30,7 @@ import { FolderDetailsActions } from './components/FolderDetailsActions/FolderDe
 import { QuotaLimitBanner } from './components/QuotaLimitBanner';
 import { RecentlyViewedDashboards } from './components/RecentlyViewedDashboards';
 import { SearchView } from './components/SearchView';
-import { canEditItemType, getFolderPermissions } from './permissions';
+import { getFolderPermissions } from './permissions';
 import { useHasSelection } from './state/hooks';
 import { setAllSelection } from './state/slice';
 
@@ -46,24 +44,15 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
   const isSearching = stateManager.hasSearchFilters();
   const location = useLocation();
   const search = useMemo(() => new URLSearchParams(location.search), [location.search]);
-  // At root, the starred param turns the page into the "Starred" view — give it the Starred nav identity
-  // so the mega menu highlights Starred instead of Dashboards. Inside a folder it's just a filter.
-  const isStarredView = !folderUID && search.has('starred');
   const {
     isReadOnlyRepo,
     status: repoViewStatus,
     orphanedRepoName,
     repository,
-    folder: folderResource,
   } = useGetResourceRepositoryView({ folderName: folderUID });
   const isRecentlyViewedEnabledValue = useBooleanFlagValue('recentlyViewedDashboards', false);
-  const { isAvailable: isTemplateDashboardsAvailable } = useTemplateDashboardsAvailability();
+  const isExperimentRecentlyViewedDashboards = useBooleanFlagValue('experimentRecentlyViewedDashboards', false);
   const isRecentlyViewedEnabled = !folderUID && isRecentlyViewedEnabledValue;
-
-  // CUJ-only signal: silent so it doesn't create analytics noise
-  useEffect(() => {
-    reportInteraction('grafana_browse_dashboards_page_view', { folderUID: folderUID ?? '' }, { silent: true });
-  }, [folderUID]);
 
   useEffect(() => {
     stateManager.initStateFromUrl(folderUID);
@@ -93,17 +82,22 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
     }
   }, [isSearching, searchState.result, stateManager]);
 
-  // Report once per page load when the recently viewed section is shown
-  const hasReportedListViewed = useRef(false);
+  // Emit exposure event for A/A test once when page loads
+  const hasEmittedExposureEvent = useRef(false);
 
   useEffect(() => {
-    if (!isRecentlyViewedEnabled || hasReportedListViewed.current) {
+    if (!isRecentlyViewedEnabled || hasEmittedExposureEvent.current) {
       return;
     }
 
-    hasReportedListViewed.current = true;
-    reportInteraction('dashboards_browse_list_viewed');
-  }, [isRecentlyViewedEnabled]);
+    hasEmittedExposureEvent.current = true;
+    const isExperimentTreatment = isExperimentRecentlyViewedDashboards;
+
+    reportInteraction('dashboards_browse_list_viewed', {
+      experiment_dashboard_list_recently_viewed: isExperimentTreatment ? 'treatment' : 'control',
+      has_recently_viewed_component: isExperimentTreatment,
+    });
+  }, [isRecentlyViewedEnabled, isExperimentRecentlyViewedDashboards]);
 
   const { data: folderDTO } = useGetFolderQueryFacade(folderUID);
   const navModel = useNavModel(folderDTO, 'dashboards');
@@ -158,19 +152,14 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
             onClick={() => setShowRenameDrawer(true)}
           />
         )}
-        <FolderRepo
-          folder={folder}
-          enableRepositoryLink
-          sourcePath={folderResource ? getSourcePath(folderResource) : undefined}
-          canEdit={canEditItemType('folder', permissions)}
-        />
+        <FolderRepo folder={folder} />
       </Stack>
     );
   };
 
   return (
     <Page
-      navId={isStarredView ? 'starred' : 'dashboards/browse'}
+      navId="dashboards/browse"
       pageNav={navModel}
       onEditTitle={showEditTitle && !isProvisionedFolder ? onEditTitle : undefined}
       renderTitle={renderTitle}
@@ -188,7 +177,6 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
         {isRecentlyViewedEnabled && <RecentlyViewedDashboards />}
         <div>
           <FilterInput
-            data-testid={selectors.pages.BrowseDashboards.searchInput}
             placeholder={getSearchPlaceholder(searchState.includePanels)}
             value={searchState.query}
             escapeRegex={false}
@@ -222,7 +210,7 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
             }
           </AutoSizer>
         </div>
-        {isTemplateDashboardsAvailable && <TemplateDashboardModal />}
+        {config.featureToggles.dashboardTemplates && <TemplateDashboardModal />}
       </Page.Contents>
       {showRenameDrawer && folderDTO && (
         <Drawer

@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checks"
-	"github.com/grafana/grafana/apps/advisor/pkg/translations"
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 )
 
@@ -31,7 +30,7 @@ func (c *check) ID() string {
 }
 
 func (c *check) Name() string {
-	return translations.CheckName(CheckID)
+	return "SSO setting"
 }
 
 func (c *check) Init(ctx context.Context) error {

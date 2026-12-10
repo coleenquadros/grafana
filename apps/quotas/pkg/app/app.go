@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 
@@ -11,10 +10,10 @@ import (
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-app-sdk/operator"
 	"github.com/grafana/grafana-app-sdk/resource"
-	"github.com/grafana/grafana/pkg/storage/unified/resourceclient/resourceutil"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	unifiedStorage "github.com/grafana/grafana/pkg/storage/unified/resource"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -23,11 +22,11 @@ import (
 )
 
 type QuotasAppConfig struct {
-	ResourceClient resourcepb.QuotasClient
+	ResourceClient unifiedStorage.ResourceClient
 }
 
 type QuotasHandler struct {
-	ResourceClient resourcepb.QuotasClient
+	ResourceClient unifiedStorage.ResourceClient
 }
 
 func NewQuotasHandler(cfg *QuotasAppConfig) *QuotasHandler {
@@ -58,19 +57,8 @@ func (h *QuotasHandler) GetQuota(ctx context.Context, writer app.CustomRouteResp
 		},
 	}
 	quota, err := h.ResourceClient.GetQuotaUsage(ctx, quotaReq)
-	if err := resourceutil.StatusErrorFromResponse(quota.GetError(), err); err != nil {
-		var apiStatus apierrors.APIStatus
-		if !errors.As(err, &apiStatus) {
-			return err
-		}
-		// The SDK's custom route error writer drops details and causes.
-		status := apiStatus.Status()
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(int(status.Code))
-		return json.NewEncoder(writer).Encode(status)
-	}
-	if quota == nil {
-		return fmt.Errorf("GetQuotaUsage returned a nil response")
+	if err != nil {
+		return err
 	}
 
 	writer.Header().Set("Content-Type", "application/json")

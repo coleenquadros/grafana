@@ -18,7 +18,7 @@ import React from 'react';
 import { type CoreApp, type GrafanaTheme2, type LinkModel, type TimeRange, type TraceLog } from '@grafana/data';
 import { type TraceToProfilesOptions } from '@grafana/o11y-ds-frontend';
 import { type TimeZone } from '@grafana/schema';
-import { stylesFactory, useStyles2 } from '@grafana/ui';
+import { stylesFactory, withTheme2 } from '@grafana/ui';
 
 import { type SpanLinkFunc } from '../types/links';
 import { type TraceSpan, type TraceSpanReference } from '../types/trace';
@@ -72,16 +72,12 @@ const getStyles = stylesFactory((theme: GrafanaTheme2) => {
     indentSpacer: css({
       label: 'indentSpacer',
       flex: 'none',
-      display: 'flex',
-      alignItems: 'stretch',
     }),
     detailWrapper: css({
       label: 'detailWrapper',
       flex: '1',
       minWidth: 0,
-      backgroundColor: theme.flags.visualDesignRefresh
-        ? theme.colors.background.primary
-        : theme.colors.background.canvas,
+      backgroundColor: theme.colors.background.canvas,
       border: `1px solid ${theme.colors.border.weak}`,
     }),
   };
@@ -103,13 +99,13 @@ export type SpanDetailRowProps = {
   traceToProfilesOptions?: TraceToProfilesOptions;
   timeZone: TimeZone;
   tagsToggle: (spanID: string) => void;
-  summaryAttributesToggle: (spanID: string) => void;
   traceStartTime: number;
   traceDuration: number;
   traceName: string;
   hoverIndentGuideIds: Set<string>;
   addHoverIndentGuideId: (spanID: string) => void;
   removeHoverIndentGuideId: (spanID: string) => void;
+  theme: GrafanaTheme2;
   createSpanLink?: SpanLinkFunc;
   focusedSpanId?: string;
   createFocusSpanLink: (traceId: string, spanId: string) => LinkModel;
@@ -120,7 +116,7 @@ export type SpanDetailRowProps = {
   setTraceFlameGraphs: (flameGraphs: TraceFlameGraphs) => void;
   setRedrawListView: (redraw: {}) => void;
   timeRange: TimeRange;
-  app: CoreApp | string;
+  app: CoreApp;
 };
 
 const UnthemedSpanDetailRow = React.memo<SpanDetailRowProps>((props) => {
@@ -138,10 +134,10 @@ const UnthemedSpanDetailRow = React.memo<SpanDetailRowProps>((props) => {
     traceToProfilesOptions,
     timeZone,
     tagsToggle,
-    summaryAttributesToggle,
     traceStartTime,
     traceDuration,
     traceName,
+    theme,
     createSpanLink,
     focusedSpanId,
     createFocusSpanLink,
@@ -158,7 +154,7 @@ const UnthemedSpanDetailRow = React.memo<SpanDetailRowProps>((props) => {
     visibleSpanIds,
   } = props;
 
-  const styles = useStyles2(getStyles);
+  const styles = getStyles(theme);
 
   return (
     <TimelineRow>
@@ -190,7 +186,6 @@ const UnthemedSpanDetailRow = React.memo<SpanDetailRowProps>((props) => {
               traceToProfilesOptions={traceToProfilesOptions}
               timeZone={timeZone}
               tagsToggle={tagsToggle}
-              summaryAttributesToggle={summaryAttributesToggle}
               traceStartTime={traceStartTime}
               traceDuration={traceDuration}
               traceName={traceName}
@@ -211,6 +206,7 @@ const UnthemedSpanDetailRow = React.memo<SpanDetailRowProps>((props) => {
     </TimelineRow>
   );
 });
+
 UnthemedSpanDetailRow.displayName = 'UnthemedSpanDetailRow';
 
-export default UnthemedSpanDetailRow;
+export default withTheme2(UnthemedSpanDetailRow);

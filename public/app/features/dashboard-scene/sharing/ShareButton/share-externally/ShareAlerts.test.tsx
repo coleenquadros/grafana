@@ -11,9 +11,8 @@ import {
   type VizPanelState,
 } from '@grafana/scenes';
 import { contextSrv } from 'app/core/services/context_srv';
-import { DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
+import { DashboardScene, type DashboardSceneState } from 'app/features/dashboard-scene/scene/DashboardScene';
 import { DefaultGridLayoutManager } from 'app/features/dashboard-scene/scene/layout-default/DefaultGridLayoutManager';
-import { type DashboardSceneState } from 'app/features/dashboard-scene/scene/types/dashboard';
 
 import { ShareDrawerContext } from '../../ShareDrawer/ShareDrawerContext';
 

@@ -1,6 +1,6 @@
 import { store } from '@grafana/data';
+import { config } from '@grafana/runtime';
 import { SceneGridLayout, SceneTimeRange, VizPanel } from '@grafana/scenes';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { DASHBOARD_FROM_LS_KEY, type DashboardDTO } from 'app/types/dashboard';
 
 import { DashboardScene } from '../scene/DashboardScene';
@@ -33,19 +33,21 @@ function buildTestScene(): DashboardScene {
 }
 
 describe('addPanelsOnLoadBehavior', () => {
+  const originalFT = config.featureToggles.dashboardNewLayouts;
+
   beforeEach(() => {
-    setTestFlags({ dashboardNewLayouts: true });
+    config.featureToggles.dashboardNewLayouts = true;
   });
 
   afterEach(() => {
-    setTestFlags({});
+    config.featureToggles.dashboardNewLayouts = originalFT;
     store.delete(DASHBOARD_FROM_LS_KEY);
   });
 
   describe('when there is no data in localStorage', () => {
     it('does not call scene.addPanel and does not throw', () => {
       const scene = buildTestScene();
-      scene.state.sidebar.activate();
+      scene.state.editPane.activate();
       const addPanelSpy = jest.spyOn(scene, 'addPanel');
 
       addPanelsOnLoadBehavior(scene);
@@ -59,7 +61,7 @@ describe('addPanelsOnLoadBehavior', () => {
     it('always clears the LS key', () => {
       store.setObject(DASHBOARD_FROM_LS_KEY, buildTestDTO());
       const scene = buildTestScene();
-      scene.state.sidebar.activate();
+      scene.state.editPane.activate();
 
       addPanelsOnLoadBehavior(scene);
       expect(store.exists(DASHBOARD_FROM_LS_KEY)).toBe(false);
@@ -68,7 +70,7 @@ describe('addPanelsOnLoadBehavior', () => {
     it('adds each panel to the scene via scene.addPanel', () => {
       store.setObject(DASHBOARD_FROM_LS_KEY, buildTestDTO());
       const scene = buildTestScene();
-      scene.state.sidebar.activate();
+      scene.state.editPane.activate();
       const addPanelSpy = jest.spyOn(scene, 'addPanel');
 
       addPanelsOnLoadBehavior(scene);
@@ -88,7 +90,7 @@ describe('addPanelsOnLoadBehavior', () => {
         })
       );
       const scene = buildTestScene();
-      scene.state.sidebar.activate();
+      scene.state.editPane.activate();
       const addPanelSpy = jest.spyOn(scene, 'addPanel');
 
       addPanelsOnLoadBehavior(scene);
@@ -97,7 +99,7 @@ describe('addPanelsOnLoadBehavior', () => {
     });
   });
 
-  it('defers panel addition until sidebar activates when it is not yet active', () => {
+  it('defers panel addition until editPane activates when it is not yet active', () => {
     store.setObject(DASHBOARD_FROM_LS_KEY, buildTestDTO());
     const scene = buildTestScene();
     const addPanelSpy = jest.spyOn(scene, 'addPanel');
@@ -106,7 +108,7 @@ describe('addPanelsOnLoadBehavior', () => {
 
     expect(addPanelSpy).not.toHaveBeenCalled();
 
-    scene.state.sidebar.activate();
+    scene.state.editPane.activate();
 
     expect(addPanelSpy).toHaveBeenCalledTimes(1);
     expect(addPanelSpy).toHaveBeenCalledWith(expect.any(VizPanel));
@@ -117,7 +119,7 @@ describe('addPanelsOnLoadBehavior', () => {
       const dto = buildTestDTO({ time: { from: 'now-6h', to: 'now' } });
       store.setObject(DASHBOARD_FROM_LS_KEY, dto);
       const scene = buildTestScene();
-      scene.state.sidebar.activate();
+      scene.state.editPane.activate();
 
       addPanelsOnLoadBehavior(scene);
 
@@ -128,7 +130,7 @@ describe('addPanelsOnLoadBehavior', () => {
     it('does not modify the scene time range when the DTO has no time', () => {
       store.setObject(DASHBOARD_FROM_LS_KEY, buildTestDTO());
       const scene = buildTestScene();
-      scene.state.sidebar.activate();
+      scene.state.editPane.activate();
       const originalFrom = scene.state.$timeRange?.state.from;
       const originalTo = scene.state.$timeRange?.state.to;
 

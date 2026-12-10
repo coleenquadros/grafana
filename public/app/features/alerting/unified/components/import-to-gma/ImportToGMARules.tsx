@@ -2,12 +2,9 @@ import { useState } from 'react';
 import { Controller, FormProvider, type SubmitHandler, useForm, useFormContext } from 'react-hook-form';
 import { useToggle } from 'react-use';
 
-import {
-  type DataSourcesWithValidRecordingTargetByUidResult,
-  isSupportedExternalPrometheusFlavoredRulesSourceType,
-  useDataSourcesWithValidRecordingTargetByUid,
-} from '@grafana/alerting/internal';
+import { type DataSourceInstanceSettings } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
+import { config } from '@grafana/runtime';
 import {
   Box,
   Button,
@@ -29,7 +26,11 @@ import { ProvisioningAwareFolderPicker } from 'app/features/provisioning/compone
 
 import { getAlertRulesNavId } from '../../navigation/useAlertRulesNav';
 import { type Folder } from '../../types/rule-form';
-import { DataSourceType } from '../../utils/datasource';
+import {
+  DataSourceType,
+  isSupportedExternalPrometheusFlavoredRulesSourceType,
+  isValidRecordingRulesTarget,
+} from '../../utils/datasource';
 import { DOCS_URL_ALERTING_MIGRATION } from '../../utils/docs';
 import { stringifyErrorLike } from '../../utils/misc';
 import { withPageErrorBoundary } from '../../withPageErrorBoundary';
@@ -85,7 +86,7 @@ const ImportToGMARules = () => {
   const [selectedDatasourceName, importSource] = watch(['selectedDatasourceName', 'importSource']);
 
   const [formImportPayload, setFormImportPayload] = useState<ImportFormValues | null>(null);
-  const recordingTargets = useDataSourcesWithValidRecordingTargetByUid();
+  const isImportYamlEnabled = config.featureToggles.alertingImportYAMLUI;
 
   const onSubmit: SubmitHandler<ImportFormValues> = async (formData) => {
     setFormImportPayload(formData);
@@ -97,12 +98,15 @@ const ImportToGMARules = () => {
       description: t('alerting.import-to-gma.source.datasource-description', 'Import rules from existing data sources'),
       value: 'datasource',
     },
-    {
+  ];
+
+  if (isImportYamlEnabled) {
+    importSourceOptions.push({
       label: t('alerting.import-to-gma.source.yaml', 'Prometheus YAML file'),
       description: t('alerting.import-to-gma.source.yaml-description', 'Import rules from a Prometheus YAML file.'),
       value: 'yaml',
-    },
-  ];
+    });
+  }
 
   return (
     <AlertingPageWrapper
@@ -135,12 +139,12 @@ const ImportToGMARules = () => {
                 />
               </Field>
 
-              {importSource === 'datasource' && <DataSourceField recordingTargets={recordingTargets} />}
+              {importSource === 'datasource' && <DataSourceField />}
 
-              {importSource === 'yaml' && (
+              {isImportYamlEnabled && importSource === 'yaml' && (
                 <>
                   <YamlFileUpload />
-                  <YamlTargetDataSourceField recordingTargets={recordingTargets} />
+                  <YamlTargetDataSourceField />
                 </>
               )}
               {/* Optional settings */}
@@ -205,7 +209,7 @@ const ImportToGMARules = () => {
                   </InlineFieldRow>
 
                   <Box marginLeft={1} width={50}>
-                    <TargetDataSourceForRecordingRulesField recordingTargets={recordingTargets} />
+                    <TargetDataSourceForRecordingRulesField />
                   </Box>
                 </Box>
               </Collapse>
@@ -292,16 +296,13 @@ function YamlFileUpload() {
   );
 }
 
-function YamlTargetDataSourceField({
-  recordingTargets,
-}: {
-  recordingTargets: DataSourcesWithValidRecordingTargetByUidResult;
-}) {
+function YamlTargetDataSourceField() {
   const {
     formState: { errors },
     setValue,
     getValues,
   } = useFormContext<ImportFormValues>();
+
   return (
     <Field
       label={t('alerting.import-to-gma.yaml.target-datasource', 'Target data source')}
@@ -323,12 +324,11 @@ function YamlTargetDataSourceField({
             noDefault
             inputId="yaml-target-data-source"
             alerting
-            disabled={recordingTargets.isLoading}
-            filter={(ds) => isSupportedExternalPrometheusFlavoredRulesSourceType(ds.type)}
-            onChange={(ds) => {
+            filter={(ds: DataSourceInstanceSettings) => isSupportedExternalPrometheusFlavoredRulesSourceType(ds.type)}
+            onChange={(ds: DataSourceInstanceSettings) => {
               setValue('yamlImportTargetDatasourceUID', ds.uid);
               const recordingRulesTargetDs = getValues('targetDatasourceUID');
-              if (!recordingRulesTargetDs && recordingTargets.byUid.has(ds.uid)) {
+              if (!recordingRulesTargetDs && isValidRecordingRulesTarget(ds)) {
                 setValue('targetDatasourceUID', ds.uid);
               }
             }}
@@ -345,16 +345,13 @@ function YamlTargetDataSourceField({
   );
 }
 
-function TargetDataSourceForRecordingRulesField({
-  recordingTargets,
-}: {
-  recordingTargets: DataSourcesWithValidRecordingTargetByUidResult;
-}) {
+function TargetDataSourceForRecordingRulesField() {
   const {
     control,
     formState: { errors },
     setValue,
   } = useFormContext<ImportFormValues>();
+
   return (
     <Field
       required
@@ -364,15 +361,8 @@ function TargetDataSourceForRecordingRulesField({
         'The Prometheus data source to store recording rules in'
       )}
       htmlFor="recording-rules-target-data-source"
-      error={
-        errors.targetDatasourceUID?.message ??
-        (recordingTargets.error &&
-          t(
-            'alerting.recording-rules.target-data-sources-error',
-            'Failed to load the list of data sources that can store recording rules'
-          ))
-      }
-      invalid={Boolean(errors.targetDatasourceUID?.message || recordingTargets.error)}
+      error={errors.targetDatasourceUID?.message}
+      invalid={!!errors.targetDatasourceUID?.message}
       noMargin
     >
       <Controller<ImportFormValues, 'targetDatasourceUID'>
@@ -382,10 +372,8 @@ function TargetDataSourceForRecordingRulesField({
             current={field.value}
             inputId="recording-rules-target-data-source"
             noDefault
-            disabled={recordingTargets.isLoading}
-            isLoading={recordingTargets.isLoading}
-            filter={(ds) => recordingTargets.byUid.has(ds.uid)}
-            onChange={(ds) => {
+            filter={isValidRecordingRulesTarget}
+            onChange={(ds: DataSourceInstanceSettings) => {
               setValue('targetDatasourceUID', ds.uid);
             }}
           />
@@ -452,13 +440,14 @@ function TargetFolderField() {
   );
 }
 
-function DataSourceField({ recordingTargets }: { recordingTargets: DataSourcesWithValidRecordingTargetByUidResult }) {
+function DataSourceField() {
   const {
     control,
     formState: { errors },
     setValue,
     getValues,
   } = useFormContext<ImportFormValues>();
+
   return (
     <Field
       label={
@@ -489,15 +478,14 @@ function DataSourceField({ recordingTargets }: { recordingTargets: DataSourcesWi
             {...field}
             width={50}
             inputId="datasource-picker"
-            disabled={recordingTargets.isLoading}
-            onChange={(ds) => {
+            onChange={(ds: DataSourceInstanceSettings) => {
               setValue('selectedDatasourceUID', ds.uid);
               setValue('selectedDatasourceName', ds.name);
 
               // If we've chosen a Prometheus data source, we can set the recording rules target data source to the same as the source
               const recordingRulesTargetDs = getValues('targetDatasourceUID');
               if (!recordingRulesTargetDs) {
-                const targetDataSourceUID = recordingTargets.byUid.has(ds.uid) ? ds.uid : undefined;
+                const targetDataSourceUID = isValidRecordingRulesTarget(ds) ? ds.uid : undefined;
                 setValue('targetDatasourceUID', targetDataSourceUID);
               }
             }}

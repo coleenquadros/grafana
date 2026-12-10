@@ -51,7 +51,7 @@ describe('MultiCombobox', () => {
     ];
     render(<MultiCombobox options={options} value={[]} onChange={jest.fn()} />);
     const input = screen.getByRole('combobox');
-    await user.click(input);
+    user.click(input);
     expect(await screen.findByText('A')).toBeInTheDocument();
     expect(screen.getByText('B')).toBeInTheDocument();
     expect(screen.getByText('C')).toBeInTheDocument();

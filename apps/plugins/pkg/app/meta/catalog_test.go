@@ -48,8 +48,8 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 				CreatePluginVersion: "4.15.0",
 				Manifest: grafanaComPluginManifest{
 					Files: map[string]string{
-						"module.js":                   "deadbeef",
-						"test-child-plugin/module.js": "beefcafe",
+						"module.js":                   "hash123",
+						"test-child-plugin/module.js": "child-hash123",
 					},
 				},
 				Children: []grafanaComChildPluginVersion{
@@ -67,22 +67,17 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		}))
 		defer server.Close()
 
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-		require.NoError(t, err)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 		require.NoError(t, err)
 		require.NotNil(t, result)
-		// The plugin.json has no version, so it falls back to the gcom version.
-		expectedWithVersion := expectedMeta
-		expectedWithVersion.Info.Version = "1.0.0"
-		assert.Equal(t, expectedWithVersion, result.Meta.PluginJson)
+		assert.Equal(t, expectedMeta, result.Meta.PluginJson)
 		assert.Equal(t, pluginsv0alpha1.MetaSpecClassExternal, result.Meta.Class)
 		assert.Equal(t, pluginsv0alpha1.MetaV0alpha1SpecSignatureStatusValid, result.Meta.Signature.Status)
 		assert.Equal(t, pluginsv0alpha1.MetaV0alpha1SpecSignatureTypeGrafana, *result.Meta.Signature.Type)
 		assert.Equal(t, "grafana", *result.Meta.Signature.Org)
 		assert.Equal(t, result.Meta.Module.Path, "https://cdn.grafana.com/plugins/test-plugin/1.0.0/module.js")
-		// The manifest stores a raw hex hash; the meta exposes it in SRI format.
-		assert.Equal(t, "sha256-3q2+7w==", *result.Meta.Module.Hash)
+		assert.Equal(t, "hash123", *result.Meta.Module.Hash)
 		assert.Equal(t, pluginsv0alpha1.MetaV0alpha1SpecModuleLoadingStrategyScript, result.Meta.Module.LoadingStrategy)
 		assert.Equal(t, "https://cdn.grafana.com/plugins/test-plugin/1.0.0", result.Meta.BaseURL)
 		assert.Equal(t, []string{"test-child-plugin"}, result.Meta.Children)
@@ -98,11 +93,8 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 			require.NoError(t, err)
 			require.NotNil(t, childResult)
-			// Child plugin should have its own JSON data, with the version
-			// inherited from the parent (its own plugin.json has none).
-			expectedChild := childJSON
-			expectedChild.Info.Version = "1.0.0"
-			assert.Equal(t, expectedChild, childResult.Meta.PluginJson)
+			// Child plugin should have its own JSON data
+			assert.Equal(t, childJSON, childResult.Meta.PluginJson)
 			assert.Equal(t, pluginsv0alpha1.MetaSpecClassExternal, childResult.Meta.Class)
 
 			// Child inherits signature from parent
@@ -112,7 +104,7 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 			// Child has its own module path based on child path
 			assert.Equal(t, "https://cdn.grafana.com/plugins/test-plugin/1.0.0/test-child-plugin/module.js", childResult.Meta.Module.Path)
-			assert.Equal(t, "sha256-vu/K/g==", *childResult.Meta.Module.Hash)
+			assert.Equal(t, "child-hash123", *childResult.Meta.Module.Hash)
 
 			// BaseURL should be constructed from parent CDNURL + child path
 			assert.Equal(t, "https://cdn.grafana.com/plugins/test-plugin/1.0.0/test-child-plugin", childResult.Meta.BaseURL)
@@ -142,7 +134,7 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 				CreatePluginVersion: "4.15.0",
 				Manifest: grafanaComPluginManifest{
 					Files: map[string]string{
-						"module.js": "deadbeef",
+						"module.js": "hash123",
 					},
 				},
 			}
@@ -153,31 +145,12 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		}))
 		defer server.Close()
 
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-		require.NoError(t, err)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		result, err := provider.GetMeta(ctx, PluginRef{ID: "grafana-postgresql-datasource", Version: "5.0.0"})
 		require.NoError(t, err)
 		require.NotNil(t, result)
 		assert.Equal(t, "grafana-postgresql-datasource", result.Meta.PluginJson.Id)
 		assert.Equal(t, []string{"postgres"}, result.Meta.AliasIds)
-	})
-
-	t.Run("returns error for empty version without making a request", func(t *testing.T) {
-		called := false
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			called = true
-			w.WriteHeader(http.StatusOK)
-		}))
-		defer server.Close()
-
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: ""})
-
-		assert.Error(t, err)
-		assert.True(t, errors.Is(err, ErrMetaNotFound))
-		assert.Nil(t, result)
-		assert.False(t, called, "should not call grafana.com when version is empty")
 	})
 
 	t.Run("returns ErrMetaNotFound for 404 status", func(t *testing.T) {
@@ -186,8 +159,7 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		}))
 		defer server.Close()
 
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-		require.NoError(t, err)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		result, err := provider.GetMeta(ctx, PluginRef{ID: "nonexistent-plugin", Version: "1.0.0"})
 
 		assert.Error(t, err)
@@ -195,18 +167,17 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		assert.Nil(t, result)
 	})
 
-	t.Run("returns ErrMetaNotFound for non-200 status codes", func(t *testing.T) {
+	t.Run("returns error for non-200 status codes", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusInternalServerError)
 		}))
 		defer server.Close()
 
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-		require.NoError(t, err)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
 		assert.Error(t, err)
-		assert.True(t, errors.Is(err, ErrMetaNotFound))
+		assert.Contains(t, err.Error(), "unexpected status code 500")
 		assert.Nil(t, result)
 	})
 
@@ -218,21 +189,21 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		}))
 		defer server.Close()
 
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-		require.NoError(t, err)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
 		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to decode plugin version API response")
+		assert.Contains(t, err.Error(), "failed to decode response")
 		assert.Nil(t, result)
 	})
 
 	t.Run("returns error for invalid API URL", func(t *testing.T) {
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, "://invalid-url", "")
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, "://invalid-url", "")
+		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "invalid grafana.com API URL")
-		assert.Nil(t, provider)
+		assert.Nil(t, result)
 	})
 
 	t.Run("uses custom TTL when provided", func(t *testing.T) {
@@ -257,8 +228,7 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		}))
 		defer server.Close()
 
-		provider, err := NewCatalogProviderWithTTL(&logging.NoOpLogger{}, server.URL+"/api/plugins", "", customTTL)
-		require.NoError(t, err)
+		provider := NewCatalogProviderWithTTL(&logging.NoOpLogger{}, server.URL+"/api/plugins", "", customTTL)
 		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
 		require.NoError(t, err)
@@ -276,8 +246,7 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-		require.NoError(t, err)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
 		assert.Error(t, err)
@@ -312,16 +281,12 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		}))
 		defer server.Close()
 
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", expectedToken)
-		require.NoError(t, err)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", expectedToken)
 		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
 		require.NoError(t, err)
 		require.NotNil(t, result)
-		// The plugin.json has no version, so it falls back to the gcom version.
-		expectedWithVersion := expectedMeta
-		expectedWithVersion.Info.Version = "1.0.0"
-		assert.Equal(t, expectedWithVersion, result.Meta.PluginJson)
+		assert.Equal(t, expectedMeta, result.Meta.PluginJson)
 		assert.Equal(t, defaultCatalogTTL, result.TTL)
 	})
 
@@ -343,8 +308,7 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		}))
 		defer server.Close()
 
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-		require.NoError(t, err)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
 		require.NoError(t, err)
@@ -376,7 +340,7 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 						CreatePluginVersion: tc.createPluginVersion,
 						Manifest: grafanaComPluginManifest{
 							Files: map[string]string{
-								"module.js": "deadbeef",
+								"module.js": "hash123",
 							},
 						},
 					}
@@ -387,8 +351,7 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 				}))
 				defer server.Close()
 
-				provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-				require.NoError(t, err)
+				provider := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 				result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
 				require.NoError(t, err)
@@ -418,8 +381,7 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		}))
 		defer server.Close()
 
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-		require.NoError(t, err)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
 		require.NoError(t, err)
@@ -441,8 +403,7 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		}))
 		defer server.Close()
 
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-		require.NoError(t, err)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
 		require.NoError(t, err)
@@ -470,8 +431,7 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		}))
 		defer server.Close()
 
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-		require.NoError(t, err)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		parentIDPtr := parentID
 		result, err := provider.GetMeta(ctx, PluginRef{
 			ID:       childID,
@@ -487,94 +447,32 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 func TestNewCatalogProvider(t *testing.T) {
 	t.Run("creates provider with default TTL", func(t *testing.T) {
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, "https://grafana.com/api/plugins", "")
-		require.NoError(t, err)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, "https://grafana.com/api/plugins", "")
 		assert.Equal(t, defaultCatalogTTL, provider.ttl)
 		assert.NotNil(t, provider.httpClient)
-		assert.Equal(t, "https://grafana.com/api/plugins", provider.grafanaComAPIURL.String())
+		assert.Equal(t, "https://grafana.com/api/plugins", provider.grafanaComAPIURL)
 	})
 
 	t.Run("uses default URL when empty", func(t *testing.T) {
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, "", "")
-		require.NoError(t, err)
-		assert.Equal(t, "https://grafana.com/api/plugins", provider.grafanaComAPIURL.String())
-	})
-
-	t.Run("returns error for invalid URL", func(t *testing.T) {
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, "://invalid-url", "")
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "invalid grafana.com API URL")
-		assert.Nil(t, provider)
+		provider := NewCatalogProvider(&logging.NoOpLogger{}, "", "")
+		assert.Equal(t, "https://grafana.com/api/plugins", provider.grafanaComAPIURL)
 	})
 }
 
 func TestNewCatalogProviderWithTTL(t *testing.T) {
 	t.Run("creates provider with custom TTL", func(t *testing.T) {
 		customTTL := 2 * time.Hour
-		provider, err := NewCatalogProviderWithTTL(&logging.NoOpLogger{}, "https://grafana.com/api/plugins", "", customTTL)
-		require.NoError(t, err)
+		provider := NewCatalogProviderWithTTL(&logging.NoOpLogger{}, "https://grafana.com/api/plugins", "", customTTL)
 		assert.Equal(t, customTTL, provider.ttl)
 	})
 
 	t.Run("accepts zero TTL", func(t *testing.T) {
-		provider, err := NewCatalogProviderWithTTL(&logging.NoOpLogger{}, "https://grafana.com/api/plugins", "", 0)
-		require.NoError(t, err)
+		provider := NewCatalogProviderWithTTL(&logging.NoOpLogger{}, "https://grafana.com/api/plugins", "", 0)
 		assert.Equal(t, time.Duration(0), provider.ttl)
 	})
 
 	t.Run("uses default URL when empty", func(t *testing.T) {
-		provider, err := NewCatalogProviderWithTTL(&logging.NoOpLogger{}, "", "", defaultCatalogTTL)
-		require.NoError(t, err)
-		assert.Equal(t, "https://grafana.com/api/plugins", provider.grafanaComAPIURL.String())
+		provider := NewCatalogProviderWithTTL(&logging.NoOpLogger{}, "", "", defaultCatalogTTL)
+		assert.Equal(t, "https://grafana.com/api/plugins", provider.grafanaComAPIURL)
 	})
-
-	t.Run("returns error for invalid URL", func(t *testing.T) {
-		provider, err := NewCatalogProviderWithTTL(&logging.NoOpLogger{}, "://invalid-url", "", defaultCatalogTTL)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "invalid grafana.com API URL")
-		assert.Nil(t, provider)
-	})
-}
-
-func TestCatalogProvider_GetMeta_MissingCDNURL(t *testing.T) {
-	newServer := func(response grafanaComPluginVersionMeta) *httptest.Server {
-		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			require.NoError(t, json.NewEncoder(w).Encode(response))
-		}))
-	}
-	parentID := "test-plugin"
-	parent := grafanaComPluginVersionMeta{
-		PluginSlug: "test-plugin",
-		Version:    "1.0.0",
-		JSON:       grafanaComPluginVersionMetaJSON{MetaJSONData: pluginsv0alpha1.MetaJSONData{Id: "test-plugin", Type: pluginsv0alpha1.MetaJSONDataTypeApp}},
-		Children: []grafanaComChildPluginVersion{{
-			Slug: "test-child",
-			Path: "test-child",
-			JSON: grafanaComPluginVersionMetaJSON{MetaJSONData: pluginsv0alpha1.MetaJSONData{Id: "test-child", Type: pluginsv0alpha1.MetaJSONDataTypePanel}},
-		}},
-	}
-
-	tests := []struct {
-		name string
-		ref  PluginRef
-	}{
-		{name: "plugin", ref: PluginRef{ID: "test-plugin", Version: "1.0.0"}},
-		{name: "child plugin", ref: PluginRef{ID: "test-child", Version: "1.0.0", ParentID: &parentID}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			server := newServer(parent)
-			defer server.Close()
-
-			provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
-			require.NoError(t, err)
-
-			_, err = provider.GetMeta(context.Background(), tt.ref)
-			require.ErrorIs(t, err, ErrMissingCDNURL)
-			var fetchErr *FetchError
-			require.ErrorAs(t, err, &fetchErr)
-			assert.Equal(t, "missing_cdn_url", fetchErr.Reason)
-		})
-	}
 }

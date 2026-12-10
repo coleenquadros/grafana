@@ -6,11 +6,12 @@ test.describe(
     tag: ['@various'],
   },
   () => {
-    test.beforeEach(async ({ page }) => {
+    test.beforeEach(async ({ page, selectors }) => {
       await page.goto('/');
 
       // Wait for the page to load
-      await expect(page.getByText('Welcome to Grafana')).toBeVisible();
+      const panelTitle = page.getByTestId(selectors.components.Panels.Panel.title('Latest from the blog'));
+      await expect(panelTitle).toBeVisible();
     });
 
     test('sequence shortcuts should work', async ({ page, selectors }) => {
@@ -26,7 +27,8 @@ test.describe(
 
       // Navigate back to home with 'gh' shortcut
       await page.keyboard.type('gh');
-      await expect(page.getByText('Welcome to Grafana')).toBeVisible();
+      const panelTitle = page.getByTestId(selectors.components.Panels.Panel.title('Latest from the blog'));
+      await expect(panelTitle).toBeVisible();
     });
 
     test('ctrl+z should zoom out the time range', async ({ page, selectors }) => {
@@ -99,7 +101,6 @@ test.describe(
         .waitFor({ state: 'visible' });
 
       // Test the keyboard shortcut first in the main dashboard view
-      await page.waitForURL('/dashboard/new?orgId=1&from=now-6h&to=now&timezone=browser');
       const currentUrl = page.url();
       const modKey = process.platform === 'darwin' ? 'Meta' : 'Control';
 

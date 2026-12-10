@@ -1,4 +1,6 @@
-import { test, expect } from './fixtures';
+import { test, expect } from '@grafana/plugin-e2e';
+
+import { Controls, Sidebar } from './page-objects';
 
 test.use({
   featureToggles: {
@@ -16,8 +18,12 @@ test.describe(
     tag: ['@dashboards'],
   },
   () => {
-    test('can use dashboard outline', async ({ gotoDashboardPage, selectors, page, controls, sidebar }) => {
+    test('can use dashboard outline', async ({ gotoDashboardPage, selectors, page }) => {
       const dashboardPage = await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
+
+      const controls = new Controls(page, dashboardPage, selectors);
+      const sidebar = new Sidebar(page, dashboardPage, selectors);
+
       await controls.enterEditMode();
       await sidebar.toolbar.clickButton('Outline');
 
@@ -38,10 +44,14 @@ test.describe(
 
     test('outline expanded state persists after closing and reopening the pane', async ({
       gotoDashboardPage,
-      controls,
-      sidebar,
+      selectors,
+      page,
     }) => {
-      await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
+      const dashboardPage = await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
+
+      const controls = new Controls(page, dashboardPage, selectors);
+      const sidebar = new Sidebar(page, dashboardPage, selectors);
+
       await controls.enterEditMode();
       await sidebar.toolbar.clickButton('Outline');
 
@@ -62,10 +72,14 @@ test.describe(
 
     test('outline expanded state persists after discarding edit mode changes', async ({
       gotoDashboardPage,
-      controls,
-      sidebar,
+      selectors,
+      page,
     }) => {
-      await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
+      const dashboardPage = await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
+
+      const controls = new Controls(page, dashboardPage, selectors);
+      const sidebar = new Sidebar(page, dashboardPage, selectors);
+
       await controls.enterEditMode();
       await sidebar.toolbar.clickButton('Outline');
 

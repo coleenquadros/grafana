@@ -10,9 +10,6 @@
  *
  */
 
-export { useDragAndDrop } from '../components/DragAndDrop/useDragAndDrop';
-export type { DragAndDropComponents, DragAndDropModule } from '../components/DragAndDrop/useDragAndDrop';
-
 export { UPlotChart } from '../components/uPlot/Plot';
 export { type AxisProps, UPLOT_AXIS_FONT_SIZE, timeUnitSize } from '../components/uPlot/config/UPlotAxisBuilder';
 export {
@@ -29,7 +26,6 @@ export {
   type StackingGroup,
 } from '../components/uPlot/utils';
 export { hasVisibleLegendSeries, PlotLegend } from '../components/uPlot/PlotLegend';
-export { shouldShowLegend } from '../components/VizLegend/utils';
 export { getScaleGradientFn } from '../components/uPlot/config/gradientFills';
 export { buildScaleKey } from '../components/uPlot/internal';
 export { type TimeRange2, TooltipHoverMode } from '../components/uPlot/plugins/TooltipPlugin2';
@@ -81,10 +77,6 @@ export { AbstractList } from '../components/List/AbstractList';
 export type { HttpSettingsBaseProps, AzureAuthSettings } from '../components/DataSourceSettings/types';
 export { TimeZoneOffset, formatUtcOffset } from '../components/DateTimePickers/TimeZonePicker/TimeZoneOffset';
 export { TimeZoneTitle, getTimeZoneTitle } from '../components/DateTimePickers/TimeZonePicker/TimeZoneTitle';
-export {
-  getTimeZoneDisplayInfo,
-  type TimeZoneDisplayInfo,
-} from '../components/DateTimePickers/TimeZonePicker/timeZoneUtils';
 export type { CodeEditorProps } from '../components/Monaco/types';
 export { type Props as InlineFieldProps } from '../components/Forms/InlineField';
 export { DataLinkSuggestions } from '../components/DataLinks/DataLinkSuggestions';
@@ -97,8 +89,6 @@ export { ThemeDemo } from '../components/ThemeDemos/ThemeDemo';
 
 export { mapMouseEventToMode } from '../components/VizLegend/utils';
 export { Carousel } from '../components/Carousel/Carousel';
-export { SearchStatus, type SearchStatusProps } from '../components/SearchStatus/SearchStatus';
-export { GrotCompleted } from '../components/EmptyState/GrotCompleted/GrotCompleted';
 
 export { getFocusStyles, getMouseFocusStyles, getTooltipContainerStyles } from '../themes/mixins';
 
@@ -114,9 +104,5 @@ export { flattenTokens } from '../slate-plugins/slate-prism';
 export { RadialGauge } from '../components/RadialGauge/RadialGauge';
 
 export { MaybeWrapWithLink } from '../components/Table/TableNG/components/MaybeWrapWithLink';
-export { useColumnTransformations } from '../components/Table/TableNG/transformations/useColumnTransformations';
-export { getSourceFrameIndex } from '../components/Table/TableNG/transformations/columnContext';
 
 export { getInternalRadius, getExternalRadius } from '../themes/mixins';
-export { BrandingContext, useBranding, type BrandingContextValue } from '../components/Branding/BrandingContext';
-export { DRAWER_INSIDE_ATTRIBUTE } from '../components/Drawer/Drawer';

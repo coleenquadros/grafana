@@ -176,7 +176,7 @@ export abstract class FunctionalVector<T = unknown> {
   }
 }
 
-const emptyarray: never[] = [];
+const emptyarray: any[] = [];
 
 /**
  * Use functional programming with your vector

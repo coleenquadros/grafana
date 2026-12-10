@@ -11,6 +11,7 @@ import (
 
 	alertingmodels "github.com/grafana/alerting/models"
 	alertingNotify "github.com/grafana/alerting/notify"
+
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -19,25 +20,24 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier"
+	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage"
 	"github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/util"
 )
 
-// receiverStatusMetadataGetter retrieves the AM-reported receiver statuses for an org, filtered to
-// receivers the requesting user has permission to read.
-type receiverStatusMetadataGetter interface {
-	GetReceiverStatuses(ctx context.Context, orgID int64, user identity.Requester) ([]alertingmodels.ReceiverStatus, error)
+type receiversAuthz interface {
+	FilterRead(ctx context.Context, user identity.Requester, receivers ...ReceiverStatus) ([]ReceiverStatus, error)
 }
 
 type AlertmanagerSrv struct {
-	log             log.Logger
-	ac              accesscontrol.AccessControl
-	mam             *notifier.MultiOrgAlertmanager
-	crypto          notifier.Crypto
-	silenceSvc      SilenceService
-	featureManager  featuremgmt.FeatureToggles
-	receiverService receiverStatusMetadataGetter
+	log            log.Logger
+	ac             accesscontrol.AccessControl
+	mam            *notifier.MultiOrgAlertmanager
+	crypto         notifier.Crypto
+	silenceSvc     SilenceService
+	featureManager featuremgmt.FeatureToggles
+	receiverAuthz  receiversAuthz
 }
 
 type UnknownReceiverError struct {
@@ -148,10 +148,12 @@ func (srv AlertmanagerSrv) RoutePostGrafanaAlertingConfigHistoryActivate(c *cont
 
 	err = srv.mam.ActivateHistoricalConfiguration(c.Req.Context(), c.GetOrgID(), confId)
 	if err != nil {
-		if unknownReceiverError, ok := errors.AsType[notifier.UnknownReceiverError](err); ok {
+		var unknownReceiverError notifier.UnknownReceiverError
+		if errors.As(err, &unknownReceiverError) {
 			return ErrResp(http.StatusBadRequest, unknownReceiverError, "")
 		}
-		if configRejectedError, ok := errors.AsType[notifier.AlertmanagerConfigRejectedError](err); ok {
+		var configRejectedError notifier.AlertmanagerConfigRejectedError
+		if errors.As(err, &configRejectedError) {
 			return ErrResp(http.StatusBadRequest, configRejectedError, "")
 		}
 		if errors.Is(err, store.ErrNoAlertmanagerConfiguration) {
@@ -171,11 +173,23 @@ func (srv AlertmanagerSrv) RoutePostGrafanaAlertingConfigHistoryActivate(c *cont
 }
 
 func (srv AlertmanagerSrv) RouteGetReceivers(c *contextmodel.ReqContext) response.Response {
-	statuses, err := srv.receiverService.GetReceiverStatuses(c.Req.Context(), c.GetOrgID(), c.SignedInUser)
-	if err != nil {
-		return response.ErrOrFallback(http.StatusInternalServerError, "failed to retrieve receivers", err)
+	am, errResp := srv.AlertmanagerFor(c.GetOrgID())
+	if errResp != nil {
+		return errResp
 	}
 
+	rcvs, err := am.GetReceivers(c.Req.Context())
+	if err != nil {
+		return ErrResp(http.StatusInternalServerError, err, "failed to retrieve receivers")
+	}
+	statuses := make([]ReceiverStatus, 0, len(rcvs))
+	for _, rcv := range rcvs { // TODO this is temporary so we can use authz filter logic.
+		statuses = append(statuses, ReceiverStatus(rcv))
+	}
+	statuses, err = srv.receiverAuthz.FilterRead(c.Req.Context(), c.SignedInUser, statuses...)
+	if err != nil {
+		return response.ErrOrFallback(http.StatusInternalServerError, "failed to apply permissions to the receivers", err)
+	}
 	return response.JSON(http.StatusOK, statuses)
 }
 
@@ -258,4 +272,10 @@ func (srv AlertmanagerSrv) AlertmanagerFor(orgID int64) (notifier.Alertmanager, 
 
 	srv.log.Error("Unable to obtain the org's Alertmanager", "error", err)
 	return nil, response.Error(http.StatusInternalServerError, "unable to obtain org's Alertmanager", err)
+}
+
+type ReceiverStatus alertingmodels.ReceiverStatus
+
+func (rs ReceiverStatus) GetUID() string {
+	return legacy_storage.NameToUid(rs.Name)
 }

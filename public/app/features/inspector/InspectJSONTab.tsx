@@ -8,8 +8,7 @@ import { AppEvents, type PanelData, type SelectableValue, LoadingState } from '@
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
-import { Button, Field, Select, useStyles2 } from '@grafana/ui';
-import { CodeMirrorEditor } from '@grafana/ui/unstable';
+import { Button, CodeEditor, Field, Select, useStyles2 } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
 import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 import { type PanelModel } from 'app/features/dashboard/state/PanelModel';
@@ -149,13 +148,14 @@ export function InspectJSONTab({ panel, dashboard, data, onClose }: Props) {
       <div className={styles.content}>
         <AutoSizer disableWidth>
           {({ height }) => (
-            <CodeMirrorEditor
-              height={`${height}px`}
+            <CodeEditor
+              width="100%"
+              height={height}
               language="json"
-              aria-label={t('dashboard.inspect-json.editor-label', 'JSON content')}
+              showLineNumbers={true}
+              showMiniMap={text.length > 100}
               value={text || ''}
               readOnly={!isPanelJSON}
-              onChange={setText}
               onBlur={setText}
             />
           )}

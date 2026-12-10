@@ -108,7 +108,7 @@ func (server *Server) Dial() error {
 
 	timeout := time.Duration(server.Config.Timeout) * time.Second
 
-	for host := range strings.SplitSeq(server.Config.Host, " ") {
+	for _, host := range strings.Split(server.Config.Host, " ") {
 		// Remove any square brackets enclosing IPv6 addresses, a format we support for backwards compatibility
 		host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
 		address := net.JoinHostPort(host, strconv.Itoa(server.Config.Port))
@@ -446,17 +446,17 @@ func (server *Server) getSearchRequest(
 		server.Config.GroupSearchFilterUserAttribute,
 	)
 
-	var search strings.Builder
+	search := ""
 	for _, login := range logins {
 		query := strings.ReplaceAll(
 			server.Config.SearchFilter,
 			"%s", ldap.EscapeFilter(login),
 		)
 
-		search.WriteString(query)
+		search += query
 	}
 
-	filter := fmt.Sprintf("(|%s)", search.String())
+	filter := fmt.Sprintf("(|%s)", search)
 
 	searchRequest := &ldap.SearchRequest{
 		BaseDN:       base,

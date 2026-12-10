@@ -1,36 +1,56 @@
 import { OpenFeatureProvider } from '@openfeature/react-sdk';
-import { HttpResponse, delay, http } from 'msw';
-import { render, screen, waitFor } from 'test/test-utils';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
-import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
-import server from '@grafana/test-utils/server';
 import { getTestFeatureFlagClient } from '@grafana/test-utils/unstable';
-import { type Job, type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import {
+  type RepositoryView,
+  useCreateRepositoryJobsMutation,
+  useDeleteRepositoryFilesWithPathMutation,
+} from 'app/api/clients/provisioning/v0alpha1';
 import { type FolderDTO } from 'app/types/folders';
 
 import {
   type ProvisionedFolderFormDataResult,
   useProvisionedFolderFormData,
 } from '../../hooks/useProvisionedFolderFormData';
-import { createJob, createRepository } from '../../mocks/factories';
-import { setupProvisioningMswServer } from '../../mocks/server';
 
 import { DeleteProvisionedFolderForm } from './DeleteProvisionedFolderForm';
 
-setupProvisioningMswServer();
-
+// Mock dependencies
 const mockNavigate = jest.fn();
 jest.mock('react-router-dom-v5-compat', () => ({
-  ...jest.requireActual('react-router-dom-v5-compat'),
   useNavigate: () => mockNavigate,
 }));
 
-jest.mock('../../hooks/useProvisionedFolderFormData');
+jest.mock('react-redux', () => {
+  const actual = jest.requireActual('react-redux');
+  return {
+    ...actual,
+    useDispatch: jest.fn,
+  };
+});
 
-jest.mock('../../hooks/useGetResourceRepositoryView', () => ({
-  ...jest.requireActual('../../hooks/useGetResourceRepositoryView'),
-  useGetResourceRepositoryView: jest.fn(),
+jest.mock('app/api/clients/provisioning/v0alpha1', () => ({
+  useDeleteRepositoryFilesWithPathMutation: jest.fn(),
+  useCreateRepositoryJobsMutation: jest.fn(),
+  provisioningAPI: {
+    endpoints: {
+      listRepository: {
+        select: jest.fn(() => () => ({ data: { items: [] } })),
+      },
+    },
+  },
+  provisioningAPIv0alpha1: {
+    endpoints: {
+      listRepository: {
+        select: jest.fn(() => () => ({ data: { items: [] } })),
+      },
+    },
+  },
 }));
+
+jest.mock('../../hooks/useProvisionedFolderFormData');
 
 jest.mock('app/features/browse-dashboards/components/BrowseActions/AffectedFolderContents', () => ({
   AffectedFolderContents: jest.fn(({ defaultMessage }) => (
@@ -42,35 +62,38 @@ jest.mock('../Shared/ResourceEditFormSharedFields', () => ({
   ResourceEditFormSharedFields: () => <div data-testid="shared-fields" />,
 }));
 
+const MOCK_DATA = {
+  repository: {
+    name: 'test-repo',
+    namespace: 'default',
+    title: 'Test Repository',
+    type: 'git',
+  },
+  resource: {
+    type: {
+      kind: 'Folder',
+    },
+    upsert: {
+      apiVersion: 'v1',
+      kind: 'Folder',
+      metadata: { name: 'test-folder', uid: 'test-folder-uid' },
+      spec: { title: 'Test Folder' },
+    },
+  },
+};
+
+const mockUseDeleteRepositoryFilesMutation = useDeleteRepositoryFilesWithPathMutation as jest.MockedFunction<
+  typeof useDeleteRepositoryFilesWithPathMutation
+>;
+const mockUseCreateRepositoryJobsMutation = useCreateRepositoryJobsMutation as jest.MockedFunction<
+  typeof useCreateRepositoryJobsMutation
+>;
 const mockUseProvisionedFolderFormData = useProvisionedFolderFormData as jest.MockedFunction<
   typeof useProvisionedFolderFormData
 >;
 
-type DeleteJobBody = {
-  message?: string;
-  delete?: { ref?: string; resources?: Array<{ name: string; group: string; kind: string }> };
-};
-
-const successJob = (status: Record<string, unknown> = {}) =>
-  createJob({ spec: { action: 'delete' }, status: { state: 'success', ...status } });
-
-/** Captures the posted delete job and answers the job watch with `job`. */
-function mockDeleteJob(job: Job = successJob()) {
-  const posted: { repository?: string; body?: DeleteJobBody } = {};
-  server.use(
-    http.post(`${BASE}/repositories/:name/jobs`, async ({ request, params }) => {
-      posted.repository = String(params.name);
-      posted.body = (await request.json()) as DeleteJobBody;
-      return HttpResponse.json(job);
-    }),
-    http.get(`${BASE}/jobs`, () => HttpResponse.json({ items: [job], metadata: { resourceVersion: '1' } })),
-    // The finished job links back to its repository
-    http.get(`${BASE}/repositories/:name`, ({ params }) =>
-      HttpResponse.json(createRepository({ metadata: { name: String(params.name) } }))
-    )
-  );
-  return posted;
-}
+const mockDeleteRepoFile = jest.fn();
+const mockCreateJob = jest.fn();
 
 const mockParentFolder: FolderDTO = {
   id: 1,
@@ -95,7 +118,6 @@ const mockRepository: RepositoryView = {
   target: 'folder' as const,
   title: 'Test Repository',
   type: 'git' as const,
-  branch: 'main',
   workflows: [],
 };
 
@@ -116,6 +138,7 @@ const mockFormData = {
   repo: 'test-repo',
   path: 'folders/test-folder.json',
   ref: 'main',
+  workflow: 'write' as const,
   comment: '',
   title: 'Test Folder',
 };
@@ -130,25 +153,53 @@ const defaultHookData: ProvisionedFolderFormDataResult = {
   isLoading: false,
 };
 
-function setup(hookData = defaultHookData, job: Job = successJob()) {
-  const posted = mockDeleteJob(job);
-  mockUseProvisionedFolderFormData.mockReturnValue(hookData as ReturnType<typeof useProvisionedFolderFormData>);
+function setup(
+  props: Partial<Parameters<typeof DeleteProvisionedFolderForm>[0]> = {},
+  hookData = defaultHookData,
+  requestState: { isLoading: boolean; isSuccess: boolean; isError: boolean; error: Error | null } = {
+    isLoading: false,
+    isSuccess: false,
+    isError: false,
+    error: null,
+  }
+) {
+  const mockMutationResult = [mockDeleteRepoFile, requestState] as unknown as ReturnType<
+    typeof useDeleteRepositoryFilesWithPathMutation
+  >;
+  const mockJobMutationResult = [mockCreateJob, requestState] as unknown as ReturnType<
+    typeof useCreateRepositoryJobsMutation
+  >;
+  const mockHookResult = hookData as ReturnType<typeof useProvisionedFolderFormData>;
+
+  // The submit path awaits deleteRepoFile(...).unwrap() and passes the result to the real request handler
+  mockDeleteRepoFile.mockReturnValue({ unwrap: () => Promise.resolve(MOCK_DATA) });
+  mockUseDeleteRepositoryFilesMutation.mockReturnValue(mockMutationResult);
+  mockUseCreateRepositoryJobsMutation.mockReturnValue(mockJobMutationResult);
+  mockUseProvisionedFolderFormData.mockReturnValue(mockHookResult);
 
   const onDismiss = jest.fn();
+  const defaultProps = {
+    parentFolder: mockParentFolder,
+    onDismiss,
+  };
+
   const renderResult = render(
     <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-      <DeleteProvisionedFolderForm parentFolder={mockParentFolder} onDismiss={onDismiss} />
+      <DeleteProvisionedFolderForm {...defaultProps} {...props} />
     </OpenFeatureProvider>
   );
 
   const clickDeleteButton = async () => {
-    await renderResult.user.click(screen.getByRole('button', { name: /delete/i }));
+    const deleteButton = screen.getByRole('button', { name: /delete/i });
+    await userEvent.click(deleteButton);
   };
 
   return {
     ...renderResult,
     onDismiss,
-    posted,
+    mockDeleteRepoFile,
+    mockCreateJob,
+    mockNavigate,
     clickDeleteButton,
   };
 }
@@ -156,6 +207,13 @@ function setup(hookData = defaultHookData, job: Job = successJob()) {
 describe('DeleteProvisionedFolderForm', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockNavigate.mockClear();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    // Mock window.location.href
+    Object.defineProperty(window, 'location', {
+      value: { href: '' },
+      writable: true,
+    });
   });
 
   describe('rendering', () => {
@@ -171,96 +229,164 @@ describe('DeleteProvisionedFolderForm', () => {
     });
 
     it('should not render the form when the repository is missing', () => {
-      setup({ ...defaultHookData, repository: undefined, initialValues: undefined, isMissingRepo: true });
+      setup({}, { ...defaultHookData, repository: undefined, initialValues: undefined, isMissingRepo: true });
       expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
     });
   });
 
   describe('form submission', () => {
-    it('should call createJob with correct parameters when deleting on the configured branch', async () => {
-      const { posted, clickDeleteButton } = setup();
+    it('should call createJob with correct parameters on form submission for write workflow', async () => {
+      const { mockCreateJob, clickDeleteButton } = setup();
 
       await clickDeleteButton();
 
-      await waitFor(() => expect(posted.body).toBeDefined());
-      expect(posted.repository).toBe('test-repo');
-      // The configured branch omits ref; the job names the folder, so authorization runs against that resource
-      expect(posted.body).toEqual({
-        action: 'delete',
-        message: 'Delete folder: Test Folder',
-        delete: {
-          resources: [{ name: 'folder-uid', group: 'folder.grafana.app', kind: 'Folder' }],
-        },
+      await waitFor(() => {
+        expect(mockCreateJob).toHaveBeenCalledWith({
+          name: 'test-repo',
+          jobSpec: {
+            action: 'delete',
+            message: 'Delete folder: Test Folder',
+            delete: {
+              ref: undefined, // write workflow doesn't set ref
+              resources: [
+                {
+                  name: 'folder-uid',
+                  group: 'folder.grafana.app',
+                  kind: 'Folder',
+                },
+              ],
+            },
+          },
+        });
       });
     });
 
-    it('sends the custom commit message and the ref when deleting on a new branch', async () => {
-      const customFormData = {
-        ...mockFormData,
-        ref: 'feature-branch',
-        comment: 'Custom delete message',
-      };
-      const { posted, clickDeleteButton } = setup({ ...defaultHookData, initialValues: customFormData });
+    it('commits the rendered commit template on the write workflow', async () => {
+      const { mockCreateJob, clickDeleteButton } = setup(
+        {},
+        {
+          ...defaultHookData,
+          repository: {
+            ...mockRepository,
+            commit: { singleResourceMessageTemplate: 'chore({{resourceKind}}s): {{action}} {{title}}' },
+          },
+        }
+      );
 
       await clickDeleteButton();
 
-      await waitFor(() => expect(posted.body).toBeDefined());
-      expect(posted.body).toEqual(
-        expect.objectContaining({
-          message: 'Custom delete message',
-          delete: expect.objectContaining({ ref: 'feature-branch' }),
-        })
+      await waitFor(() => {
+        expect(mockCreateJob).toHaveBeenCalledWith(
+          expect.objectContaining({
+            jobSpec: expect.objectContaining({ message: 'chore(folders): delete Test Folder' }),
+          })
+        );
+      });
+    });
+
+    it('should call deleteRepoFile with custom commit message for branch workflow', async () => {
+      const customFormData = {
+        ...mockFormData,
+        workflow: 'branch' as const,
+        comment: 'Custom delete message',
+      };
+      const { mockDeleteRepoFile, clickDeleteButton } = setup(
+        {},
+        { ...defaultHookData, initialValues: customFormData }
       );
+
+      await clickDeleteButton();
+
+      await waitFor(() => {
+        expect(mockDeleteRepoFile).toHaveBeenCalledWith({
+          name: 'test-repo',
+          path: 'folders/test-folder.json',
+          ref: 'main', // branch workflow sets ref
+          message: 'Custom delete message',
+        });
+      });
     });
 
     it('renders the message from the repo commit template when comment is empty', async () => {
-      const { posted, clickDeleteButton } = setup({
-        ...defaultHookData,
-        repository: {
-          ...defaultHookData.repository!,
-          commit: { singleResourceMessageTemplate: 'chore({{resourceKind}}s): {{action}} {{title}}' },
-        },
-        initialValues: { ...mockFormData, ref: 'feature-branch', comment: '' },
-      });
+      const { mockDeleteRepoFile, clickDeleteButton } = setup(
+        {},
+        {
+          ...defaultHookData,
+          repository: {
+            ...defaultHookData.repository!,
+            commit: { singleResourceMessageTemplate: 'chore({{resourceKind}}s): {{action}} {{title}}' },
+          },
+          initialValues: { ...mockFormData, workflow: 'branch' as const, comment: '' },
+        }
+      );
 
       await clickDeleteButton();
 
-      await waitFor(() => expect(posted.body).toBeDefined());
-      expect(posted.body!.message).toBe('chore(folders): delete Test Folder');
+      await waitFor(() => {
+        expect(mockDeleteRepoFile).toHaveBeenCalledWith(
+          expect.objectContaining({ message: 'chore(folders): delete Test Folder' })
+        );
+      });
+    });
+
+    it('should set ref when workflow is branch', async () => {
+      const branchFormData = {
+        ...mockFormData,
+        workflow: 'branch' as const,
+        ref: 'feature-branch',
+      };
+      const { mockDeleteRepoFile, clickDeleteButton } = setup(
+        {},
+        { ...defaultHookData, initialValues: branchFormData }
+      );
+
+      await clickDeleteButton();
+
+      await waitFor(() => {
+        expect(mockDeleteRepoFile).toHaveBeenCalledWith(
+          expect.objectContaining({
+            ref: 'feature-branch',
+          })
+        );
+      });
     });
 
     it('should not submit if repository name is missing', async () => {
-      const { posted, clickDeleteButton } = setup({ ...defaultHookData, repository: undefined });
+      const { mockDeleteRepoFile, clickDeleteButton } = setup({}, { ...defaultHookData, repository: undefined });
 
       await clickDeleteButton();
 
-      expect(await screen.findByText('Missing required fields')).toBeInTheDocument();
-      expect(posted.body).toBeUndefined();
+      await waitFor(() => {
+        expect(mockDeleteRepoFile).not.toHaveBeenCalled();
+      });
     });
   });
 
   describe('loading state', () => {
-    it('should show loading text and disable button while the job is being created', async () => {
-      const { clickDeleteButton } = setup();
-      server.use(
-        http.post(`${BASE}/repositories/:name/jobs`, async () => {
-          await delay(200);
-          return HttpResponse.json(successJob());
-        })
-      );
+    it('should show loading text and disable button when request is loading', () => {
+      setup({}, defaultHookData, { isLoading: true, isSuccess: false, isError: false, error: null });
 
-      await clickDeleteButton();
-
-      expect(await screen.findByRole('button', { name: /deleting/i })).toBeDisabled();
+      const deleteButton = screen.getByRole('button', { name: /deleting/i });
+      expect(deleteButton).toBeDisabled();
     });
   });
 
   describe('success handling', () => {
-    it('redirects to the dashboard list with the PR link once a branch delete job finishes', async () => {
-      const { onDismiss, clickDeleteButton } = setup(
-        { ...defaultHookData, initialValues: { ...mockFormData, ref: 'feature-branch' } },
-        successJob({ url: { newPullRequestURL: 'https://github.com/test/repo/pull/new' } })
+    it('should handle branch workflow success with navigation', async () => {
+      const branchFormData = { ...mockFormData, workflow: 'branch' as const, ref: 'feature-branch' };
+      const { mockNavigate, onDismiss, clickDeleteButton } = setup(
+        {},
+        { ...defaultHookData, initialValues: branchFormData }
       );
+      mockDeleteRepoFile.mockReturnValue({
+        unwrap: () =>
+          Promise.resolve({
+            ...MOCK_DATA,
+            ref: 'feature-branch',
+            path: 'folders/test-folder.json',
+            urls: { newPullRequestURL: 'https://github.com/test/repo/pull/new' },
+          }),
+      });
 
       await clickDeleteButton();
 
@@ -275,75 +401,21 @@ describe('DeleteProvisionedFolderForm', () => {
       });
       expect(onDismiss).toHaveBeenCalled();
     });
-
-    it('redirects to the dashboard list once a configured-branch delete job finishes', async () => {
-      const { onDismiss, clickDeleteButton } = setup();
-
-      await clickDeleteButton();
-
-      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/dashboards'));
-      expect(onDismiss).toHaveBeenCalled();
-    });
-
-    it('redirects with the PR title captured at submission after the refs list the new branch', async () => {
-      // Creating the job refetches the refs. Once they include the branch the live PR title clears
-      // (the branch is no longer "new"), so the redirect must use what the form was submitted with.
-      let refs = [{ name: 'main' }];
-      server.use(http.get(`${BASE}/repositories/:name/refs`, () => HttpResponse.json({ items: refs })));
-      const { posted, clickDeleteButton } = setup(
-        {
-          ...defaultHookData,
-          repository: {
-            ...mockRepository,
-            workflows: ['branch', 'write'],
-            pullRequest: { titleTemplate: '{{action}}: {{title}}' },
-          },
-          initialValues: { ...mockFormData, ref: 'feature-branch' },
-        },
-        successJob({ url: { newPullRequestURL: 'https://github.com/test/repo/pull/new' } })
-      );
-      server.use(
-        http.post(`${BASE}/repositories/:name/jobs`, async ({ request }) => {
-          posted.body = (await request.json()) as DeleteJobBody;
-          refs = [{ name: 'main' }, { name: 'feature-branch' }];
-          return HttpResponse.json(successJob({ url: { newPullRequestURL: 'https://github.com/test/repo/pull/new' } }));
-        })
-      );
-
-      await clickDeleteButton();
-
-      await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
-      const url: string = mockNavigate.mock.calls.at(-1)[0];
-      expect(new URLSearchParams(url.split('?')[1]).get('pr_title')).toBe('delete: Test Folder');
-    });
   });
 
   describe('error handling', () => {
-    it('should show the API error in an alert when the job cannot be created', async () => {
-      const { onDismiss, clickDeleteButton } = setup({
-        ...defaultHookData,
-        initialValues: { ...mockFormData, ref: 'feature-branch' },
+    it('should show the API error in an alert when the request fails', async () => {
+      const branchFormData = { ...mockFormData, workflow: 'branch' as const };
+      const { onDismiss, clickDeleteButton } = setup({}, { ...defaultHookData, initialValues: branchFormData });
+      mockDeleteRepoFile.mockReturnValue({
+        unwrap: () => Promise.reject({ status: 500, data: { message: 'API Error' } }),
       });
-      server.use(
-        http.post(`${BASE}/repositories/:name/jobs`, () => HttpResponse.json({ message: 'API Error' }, { status: 500 }))
-      );
 
       await clickDeleteButton();
 
       // The form catches the error and surfaces it in an alert; it stays open
       expect(await screen.findByText('API Error')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
-      expect(onDismiss).not.toHaveBeenCalled();
-    });
-
-    it('shows the job error instead of a blank drawer when the job lookup fails', async () => {
-      const { onDismiss, clickDeleteButton } = setup();
-      server.use(http.get(`${BASE}/jobs`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
-
-      await clickDeleteButton();
-
-      expect(await screen.findByRole('alert')).toHaveTextContent('Error fetching active job');
-      expect(mockNavigate).not.toHaveBeenCalled();
       expect(onDismiss).not.toHaveBeenCalled();
     });
   });

@@ -2,7 +2,6 @@ import userEvent from '@testing-library/user-event';
 import { render } from 'test/test-utils';
 import { byTestId } from 'testing-library-selector';
 
-import { type DataSourceApi } from '@grafana/data';
 import { type PromOptions } from '@grafana/prometheus';
 import { config, locationService, setPluginLinksHook } from '@grafana/runtime';
 import * as ruler from 'app/features/alerting/unified/api/ruler';
@@ -29,9 +28,8 @@ import { type DashboardDataDTO } from 'app/types/dashboard';
 import { type AlertQuery, type PromRulesResponse } from 'app/types/unified-alerting-dto';
 
 import { createDashboardSceneFromDashboardModel } from '../../serialization/transformSaveModelToScene';
-import { findVizPanelByKey } from '../../utils/findVizPanel';
 import * as utils from '../../utils/utils';
-import { getVizPanelKeyForPanelId } from '../../utils/utils-panels';
+import { findVizPanelByKey, getVizPanelKeyForPanelId } from '../../utils/utils';
 
 import { PanelDataAlertingTab, PanelDataAlertingTabRendered } from './PanelDataAlertingTab';
 
@@ -191,24 +189,7 @@ describe('PanelAlertTabContent', () => {
       AccessControlAction.AlertingRuleExternalWrite,
     ]);
 
-    const dataSourceSrv = setupDataSources(...Object.values(dataSources));
-    jest.spyOn(dataSourceSrv, 'get').mockImplementation(async (ref) => {
-      const settings = dataSourceSrv.getInstanceSettings(ref);
-      const options = settings?.jsonData as PromOptions | undefined;
-      const dataSource: Partial<DataSourceApi> = {
-        uid: settings?.uid,
-        type: settings?.type,
-        interval: options?.timeInterval ?? '15s',
-        interpolateVariablesInQueries: (queries, scopedVars) =>
-          queries.map((query) => ({
-            ...query,
-            datasource: { uid: settings?.uid, type: settings?.type },
-            expr: (query as { expr?: string }).expr?.replace('$__interval', String(scopedVars.__interval?.value)),
-            interval: '',
-          })),
-      };
-      return dataSource as DataSourceApi;
-    });
+    setupDataSources(...Object.values(dataSources));
 
     mocks.rulerBuilderMock.mockReturnValue({
       rules: () => ({ path: `api/ruler/${GRAFANA_RULES_SOURCE_NAME}/api/v1/rules` }),

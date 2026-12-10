@@ -115,7 +115,6 @@ async function initFaroBackend() {
       tracingInstrumentalizationEnabled: config.grafanaJavascriptAgent.tracingInstrumentalizationEnabled,
       internalLoggerLevel: config.grafanaJavascriptAgent.internalLoggerLevel,
       botFilterEnabled: config.grafanaJavascriptAgent.botFilterEnabled,
-      trackResources: config.grafanaJavascriptAgent.trackResources,
     })
   );
 }
@@ -152,11 +151,17 @@ async function initRudderstackBackend() {
     return;
   }
 
-  // Prefer the v3 SDK when its URL is set.
-  // Fall back to the legacy SDK otherwise.
+  // Logic: if only one of the sdk urls is provided, use respective code
+  // otherwise defer to the feature toggle.
+
+  const hasOldSdkUrl = Boolean(config.rudderstackSdkUrl);
   const hasNewSdkUrl = Boolean(config.rudderstackV3SdkUrl);
-  const sdkUrl = hasNewSdkUrl ? config.rudderstackV3SdkUrl : config.rudderstackSdkUrl;
-  const modulePromise = hasNewSdkUrl
+  const onlyOneSdkUrlSet = hasOldSdkUrl !== hasNewSdkUrl;
+  const useNewRudderstack = onlyOneSdkUrlSet ? hasNewSdkUrl : config.featureToggles.rudderstackUpgrade;
+
+  const sdkUrl = useNewRudderstack ? config.rudderstackV3SdkUrl : config.rudderstackSdkUrl;
+
+  const modulePromise = useNewRudderstack
     ? import('./backends/analytics/RudderstackV3Backend')
     : import('./backends/analytics/RudderstackBackend');
 
@@ -169,7 +174,6 @@ async function initRudderstackBackend() {
       sdkUrl,
       configUrl: config.rudderstackConfigUrl,
       integrationsUrl: config.rudderstackIntegrationsUrl,
-      batchInterval: config.rudderstackBatchInterval,
       buildInfo: config.buildInfo,
     })
   );

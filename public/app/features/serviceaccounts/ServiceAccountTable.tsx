@@ -212,37 +212,30 @@ const getActionsCell = (
     return !original.isExternal ? (
       <Stack alignItems="center" justifyContent="flex-end">
         {contextSrv.hasPermission(AccessControlAction.ServiceAccountsWrite) && !original.tokens && (
-          <Button
-            onClick={() => onAddTokenClick(original)}
-            disabled={original.isDisabled}
-            variant="secondary"
-            size="sm"
-            icon="plus"
-          >
+          <Button onClick={() => onAddTokenClick(original)} disabled={original.isDisabled}>
             <Trans i18nKey="serviceaccounts.get-actions-cell.add-token">Add token</Trans>
           </Button>
         )}
         {contextSrv.hasPermissionInMetadata(AccessControlAction.ServiceAccountsWrite, original) &&
           (original.isDisabled ? (
-            <Button variant="secondary" size="sm" onClick={() => onEnable(original)} icon="check">
+            <Button variant="secondary" size="md" onClick={() => onEnable(original)}>
               <Trans i18nKey="serviceaccounts.get-actions-cell.enable">Enable</Trans>
             </Button>
           ) : (
-            <Button variant="secondary" size="sm" onClick={() => onDisable(original)} icon="ban">
+            <Button variant="secondary" size="md" onClick={() => onDisable(original)}>
               <Trans i18nKey="serviceaccounts.get-actions-cell.disable">Disable</Trans>
             </Button>
           ))}
 
         {contextSrv.hasPermissionInMetadata(AccessControlAction.ServiceAccountsDelete, original) && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon="trash-alt"
+          <IconButton
+            name="trash-alt"
             aria-label={t(
               'serviceaccounts.get-actions-cell.aria-label-delete-button',
               'Delete service account {{serviceAccountName}}',
               { serviceAccountName: original.name }
             )}
+            variant="secondary"
             onClick={() => onRemoveButtonClick(original)}
           />
         )}

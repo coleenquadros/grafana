@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react';
+import { memo } from 'react';
 
 import { Trans, t } from '@grafana/i18n';
 import { LoadingPlaceholder, ScrollContainer } from '@grafana/ui';
@@ -7,10 +7,9 @@ import { type Team } from 'app/types/teams';
 export interface Props {
   teams: Team[];
   isLoading: boolean;
-  heading: ReactNode;
 }
 
-export const UserTeams = memo<Props>(({ isLoading, teams, heading }) => {
+export const UserTeams = memo<Props>(({ isLoading, teams }) => {
   if (isLoading) {
     return <LoadingPlaceholder text={t('profile.user-teams.text-loading-teams', 'Loading teams...')} />;
   }
@@ -21,8 +20,9 @@ export const UserTeams = memo<Props>(({ isLoading, teams, heading }) => {
 
   return (
     <div>
-      {heading}
-
+      <h3 className="page-sub-heading">
+        <Trans i18nKey="profile.user-teams.teams">Teams</Trans>
+      </h3>
       <ScrollContainer overflowY="visible" overflowX="auto" width="100%">
         <table
           className="filter-table form-inline"

@@ -12,7 +12,7 @@ import (
 // NoopAlwaysAllowedAuthorizer is a no-op implementation of the DecryptAuthorizer which always returns `allowed=true`.
 type NoopAlwaysAllowedAuthorizer struct{}
 
-var _ contracts.DecryptAuthorizer = (*NoopAlwaysAllowedAuthorizer)(nil)
+var _ contracts.DecryptAuthorizer = &NoopAlwaysAllowedAuthorizer{}
 
 func (a *NoopAlwaysAllowedAuthorizer) Authorize(context.Context, xkube.Namespace, string, []string, []metav1.OwnerReference) (string, bool, string) {
 	return "", true, ""

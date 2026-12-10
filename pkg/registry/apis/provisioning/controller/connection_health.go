@@ -3,7 +3,6 @@ package controller
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -69,12 +68,6 @@ func (hc *ConnectionHealthChecker) ShouldCheckHealth(conn *provisioning.Connecti
 		return true
 	}
 
-	// A token written after the last health check (e.g. by the authorize endpoint)
-	// invalidates it; recheck instead of waiting out the unhealthy cooldown.
-	if conn.Status.Token.LastUpdated > conn.Status.Health.Checked {
-		return true
-	}
-
 	// Check general timing for health checks
 	return !hc.hasRecentHealthCheck(conn.Status.Health)
 }
@@ -98,7 +91,7 @@ func (hc *ConnectionHealthChecker) hasHealthStatusChanged(old, new provisioning.
 		return true
 	}
 
-	if !slices.Equal(old.Message, new.Message) {
+	if len(old.Message) != len(new.Message) {
 		return true
 	}
 
@@ -110,13 +103,18 @@ func (hc *ConnectionHealthChecker) hasHealthStatusChanged(old, new provisioning.
 		return true
 	}
 
+	for i, oldMsg := range old.Message {
+		if i >= len(new.Message) || oldMsg != new.Message[i] {
+			return true
+		}
+	}
+
 	return false
 }
 
-// classifyTestResultReason determines the appropriate Ready condition reason based on test results.
-// Shared by Repository and Connection health checks.
+// classifyConnectionError determines the appropriate Ready condition reason based on test results.
 // Returns one of: Available, InvalidSpec, AuthenticationFailed, or ServiceUnavailable.
-func classifyTestResultReason(testResults *provisioning.TestResults) string {
+func classifyConnectionError(testResults *provisioning.TestResults) string {
 	if testResults.Success {
 		return provisioning.ReasonAvailable
 	}
@@ -124,22 +122,14 @@ func classifyTestResultReason(testResults *provisioning.TestResults) string {
 	// Map HTTP status codes to condition reasons
 	// We only map status codes that connections actually return
 	switch testResults.Code {
-	case 401:
+	case 401, 403: // Authentication/authorization failed
 		return provisioning.ReasonAuthenticationFailed
-	case 403:
-		// A write-permission-denied 403 leaves the repository accessible
-		// (isRepositoryAccessible special-cases it) -- the credentials work, so
-		// it's not an auth failure, just a configuration gap. Fall through to the
-		// default case below instead of over-classifying it.
-		if !isRepositoryAccessible(testResults) {
-			return provisioning.ReasonAuthenticationFailed
-		}
 	case 503: // Service unavailable
 		return provisioning.ReasonServiceUnavailable
+	default:
+		// All other errors (404, 422, 500, etc.) are spec/configuration issues
+		return provisioning.ReasonInvalidSpec
 	}
-
-	// All other errors (400, 404, 422, 500, etc.) are spec/configuration issues
-	return provisioning.ReasonInvalidSpec
 }
 
 // RefreshHealthWithPatchOps performs a health check on an existing connection
@@ -165,7 +155,7 @@ func (hc *ConnectionHealthChecker) RefreshHealthWithPatchOps(ctx context.Context
 	return ConnectionHealthResultWithPatchOps{
 		TestResults:    testResults,
 		HealthStatus:   newHealthStatus,
-		ReadyCondition: buildReadyConditionWithReason(newHealthStatus, classifyTestResultReason(testResults)),
+		ReadyCondition: buildReadyConditionWithReason(newHealthStatus, classifyConnectionError(testResults)),
 		PatchOps:       patchOps,
 	}, nil
 }
@@ -176,15 +166,13 @@ func (hc *ConnectionHealthChecker) refreshHealth(ctx context.Context, conn *prov
 	logger := logging.FromContext(ctx)
 	start := time.Now()
 	outcome := utils.SuccessOutcome
-	cause := ""
 	defer func() {
-		hc.healthMetricsRecorder.RecordHealthCheck("connection", outcome, cause, time.Since(start).Seconds())
+		hc.healthMetricsRecorder.RecordHealthCheck("connection", outcome, time.Since(start).Seconds())
 	}()
 
 	res, err := hc.tester.TestConnection(ctx, conn)
 	if err != nil {
 		outcome = utils.ErrorOutcome
-		cause = classifyHealthCheckErrorCause(err)
 		logger.Error("failed to test connection", "error", err)
 		return nil, existingStatus, fmt.Errorf("failed to test connection: %w", err)
 	}

@@ -1,7 +1,7 @@
 import { property } from 'lodash';
 
 interface FieldAccessorCache {
-  [key: string]: (obj: object) => unknown;
+  [key: string]: (obj: object) => any;
 }
 
 let fieldAccessorCache: FieldAccessorCache = {};

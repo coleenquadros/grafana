@@ -1,9 +1,11 @@
 import { Fragment, useMemo, useState } from 'react';
 
-import { AlertLabel, type RouteMatchResult, type RouteWithID, isDefaultRoutingTreeName } from '@grafana/alerting';
+import { AlertLabel, type RouteMatchResult, type RouteWithID } from '@grafana/alerting';
 import { Trans } from '@grafana/i18n';
-import { Button, Divider, Drawer, Stack, Text, TextLink } from '@grafana/ui';
+import { Button, Divider, Drawer, Text, TextLink } from '@grafana/ui';
 
+import { Stack } from '../../../../../../plugins/datasource/parca/QueryEditor/Stack';
+import { ROOT_ROUTE_NAME } from '../../../utils/k8s/constants';
 import { createRelativeUrl } from '../../../utils/url';
 
 import { ConnectionLine } from './ConnectionLine';
@@ -22,13 +24,13 @@ type NotificationPolicyContentProps = {
 
 /** Renders the journeys list without any Drawer wrapper — embed in any container. */
 export function NotificationPolicyContent({ journeys, labels }: NotificationPolicyContentProps) {
-  // The default tree may be named "user-defined" or "default"; treat either as no name
+  // The default tree's metadata.name is ROOT_ROUTE_NAME ("user-defined"); treat that as no name
   // so downstream rendering shows "Default policy" rather than the internal identifier.
   const normalizedJourneys = useMemo(
     () =>
       journeys.map(({ journey, policyName }) => ({
         journey,
-        policyName: isDefaultRoutingTreeName(policyName) ? undefined : policyName,
+        policyName: policyName !== ROOT_ROUTE_NAME ? policyName : undefined,
       })),
     [journeys]
   );
@@ -106,8 +108,8 @@ type NotificationPolicyDrawerProps = {
 export function NotificationPolicyDrawer({ policyName, journey, labels }: NotificationPolicyDrawerProps) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
-  // The default tree may be named "user-defined" or "default" — don't surface either in the title.
-  const normalizedPolicyName = isDefaultRoutingTreeName(policyName) ? undefined : policyName;
+  // ROOT_ROUTE_NAME is the internal name of the default tree — don't surface it in the title.
+  const normalizedPolicyName = policyName !== ROOT_ROUTE_NAME ? policyName : undefined;
 
   return (
     <>

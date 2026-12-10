@@ -1,9 +1,11 @@
 import { isString, sortBy } from 'lodash';
 
 import { type Labels, type UrlQueryMap } from '@grafana/data';
+import { GrafanaEdition } from '@grafana/data/internal';
 import { t } from '@grafana/i18n';
-import { type FetchError, isFetchError } from '@grafana/runtime';
+import { config, isFetchError } from '@grafana/runtime';
 import { type DataSourceRef } from '@grafana/schema';
+import { contextSrv } from 'app/core/services/context_srv';
 import { getMessageFromError, getRequestConfigFromError, getStatusFromError } from 'app/core/utils/errors';
 import kbn from 'app/core/utils/kbn';
 import { escapePathSeparators } from 'app/features/alerting/unified/utils/rule-id';
@@ -33,7 +35,6 @@ import {
 
 import { ALERTMANAGER_NAME_QUERY_KEY } from './constants';
 import { getRulesSourceName } from './datasource';
-import * as environment from './environment';
 import {
   type KnownErrorCodes,
   getErrorMessageFromApiMachineryErrorResponse,
@@ -272,23 +273,22 @@ export function sortAlerts(sortOrder: SortOrder, alerts: Alert[]): Alert[] {
 }
 
 export function isOpenSourceEdition() {
-  return environment.isOpenSourceEdition();
+  const buildInfo = config.buildInfo;
+  return buildInfo.edition === GrafanaEdition.OpenSource;
 }
 
 export function isAdmin() {
-  return environment.isAdmin();
+  return contextSrv.hasRole('Admin') || contextSrv.isGrafanaAdmin;
 }
 
 export function isLocalDevEnv() {
-  return environment.isLocalDevEnv();
+  const buildInfo = config.buildInfo;
+  return buildInfo.env === 'development';
 }
 
 export function isErrorLike(error: unknown): error is Error {
   return Boolean(error && typeof error === 'object' && 'message' in error);
 }
-
-export const isClientFetchError = (error: unknown): error is FetchError =>
-  isFetchError(error) && error.status >= 400 && error.status < 500;
 
 // Small composable guards to safely inspect nested shapes without broad assertions
 function isObject(value: unknown): value is object {

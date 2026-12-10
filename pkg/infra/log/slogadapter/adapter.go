@@ -7,7 +7,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 )
 
-var _ slog.Handler = (*slogHandler)(nil)
+var _ slog.Handler = &slogHandler{}
 
 type slogHandler struct {
 	log.Logger

@@ -1,11 +1,9 @@
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { selectors as e2eSelectors } from '@grafana/e2e-selectors';
 import { type GrafanaBootConfig } from '@grafana/runtime';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import config from 'app/core/config';
-import { AccessControlAction } from 'app/types/accessControl';
 
 import { TestProvider } from '../../../test/helpers/TestProvider';
 import { contextSrv } from '../../core/services/context_srv';
@@ -39,7 +37,7 @@ const renderPage = () => {
 };
 
 const enableEmailSharing = () => {
-  setTestFlags({ publicDashboardsEmailSharing: true });
+  config.featureToggles.publicDashboardsEmailSharing = true;
   config.licenseInfo = { ...config.licenseInfo, enabledFeatures: { publicDashboardsEmailSharing: true } };
 };
 
@@ -50,7 +48,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  act(() => setTestFlags({}));
+  config.featureToggles = originalConfigData.featureToggles;
   config.licenseInfo = originalConfigData.licenseInfo;
 });
 
@@ -165,13 +163,5 @@ describe('Tables rendering', () => {
     expect(screen.queryByTestId(tabsSelector.publicDashboardsUsers)).not.toBeInTheDocument();
 
     expect(screen.getByTestId(selectors.UsersListPage.container)).toBeInTheDocument();
-  });
-  it('should render the global admin user list when user only has UsersRead (not OrgUsersRead)', () => {
-    jest.spyOn(contextSrv, 'hasPermission').mockImplementation((action) => action === AccessControlAction.UsersRead);
-
-    renderPage();
-
-    expect(screen.getByTestId(selectors.UserListAdminPage.container)).toBeInTheDocument();
-    expect(screen.queryByTestId(selectors.UsersListPage.container)).not.toBeInTheDocument();
   });
 });

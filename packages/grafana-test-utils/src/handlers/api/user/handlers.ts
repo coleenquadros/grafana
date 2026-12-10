@@ -1,12 +1,41 @@
 import { HttpResponse, http } from 'msw';
 
-import { type PreferencesSpec } from '@grafana/api-clients/rtkq/preferences/v1';
+import { wellFormedTree } from '../../../fixtures/folders';
+import { mockStarredDashboardsMap } from '../../../fixtures/starred';
+const [_, { dashbdD }] = wellFormedTree();
 
-import { mockUserPreferences, setMockUserPreferences } from '../../../fixtures/preferences';
+const getStarsHandler = () =>
+  http.get('/api/user/stars', async () => {
+    return HttpResponse.json(Array.from(mockStarredDashboardsMap.keys()));
+  });
+
+const deleteDashboardStarHandler = () =>
+  http.delete<{ uid: string }>('/api/user/stars/dashboard/uid/:uid', async ({ params }) => {
+    const { uid } = params;
+    mockStarredDashboardsMap.delete(uid);
+    return HttpResponse.json({ message: 'Dashboard unstarred' });
+  });
+
+const addDashboardStarHandler = () =>
+  http.post<{ uid: string }>('/api/user/stars/dashboard/uid/:uid', async ({ params }) => {
+    const { uid } = params;
+    mockStarredDashboardsMap.set(uid, true);
+    return HttpResponse.json({ message: 'Dashboard starred!' });
+  });
 
 const getPreferencesHandler = () =>
   http.get('/api/user/preferences', async () => {
-    return HttpResponse.json(mockUserPreferences);
+    return HttpResponse.json({
+      homeDashboardUID: dashbdD.item.uid,
+      theme: 'light',
+      timezone: 'browser',
+      weekStart: 'monday',
+      queryHistory: {
+        homeTab: '',
+      },
+      language: '',
+      navbar: { bookmarkUrls: [] },
+    });
   });
 
 const updatePreferencesHandler = () =>
@@ -14,24 +43,17 @@ const updatePreferencesHandler = () =>
     return HttpResponse.json({ message: 'Preferences updated' });
   });
 
-const patchPreferencesHandler = () =>
-  http.patch('/api/user/preferences', async ({ request }) => {
-    // Merge the patch into the stored preferences so a subsequent GET reflects it. The patch
-    // command sends the whole `navbar` object, so a shallow merge replaces it correctly.
-    const patch = (await request.json()) as Partial<PreferencesSpec>;
-    setMockUserPreferences(patch);
-    return HttpResponse.json({ message: 'Preferences updated' });
-  });
-
-export const getSignedInUserTeamListHandler = (teams: Array<{ uid: string; name: string }> = []) =>
+const getSignedInUserTeamListHandler = () =>
   http.get('/api/user/teams', async () => {
-    return HttpResponse.json(teams);
+    return HttpResponse.json([]);
   });
 
 const handlers = [
   getPreferencesHandler(),
   updatePreferencesHandler(),
-  patchPreferencesHandler(),
+  getStarsHandler(),
+  deleteDashboardStarHandler(),
+  addDashboardStarHandler(),
   getSignedInUserTeamListHandler(),
 ];
 

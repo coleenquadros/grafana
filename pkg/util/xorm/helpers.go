@@ -67,8 +67,8 @@ func isStructZero(v reflect.Value) bool {
 		return true
 	}
 
-	for _, field := range v.Fields() {
-		field := field
+	for i := 0; i < v.NumField(); i++ {
+		field := v.Field(i)
 		switch field.Kind() {
 		case reflect.Pointer:
 			field = field.Elem()
@@ -175,7 +175,7 @@ func sliceEq(left, right []string) bool {
 	}
 	sort.Sort(sort.StringSlice(left))
 	sort.Sort(sort.StringSlice(right))
-	for i := range left {
+	for i := 0; i < len(left); i++ {
 		if left[i] != right[i] {
 			return false
 		}

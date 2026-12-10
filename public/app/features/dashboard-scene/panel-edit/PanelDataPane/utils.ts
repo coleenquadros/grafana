@@ -1,14 +1,28 @@
-import { useEffect, useMemo, useState } from 'react';
-
-import { isExpressionReference, getDataSourceInstanceSettings } from '@grafana/runtime';
+import { getDataSourceSrv } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
 import { SHARED_DASHBOARD_QUERY } from 'app/plugins/datasource/dashboard/constants';
 
-async function isBackendDatasource(uid: string): Promise<boolean> {
+export function scrollToQueryRow(refId: string) {
+  // Query rows use uniqueId(refId + '_') for their internal id
+  // The aria-controls attribute will be like "A_1" for refId "A"
+  // So we need to search for aria-controls starting with "refId_"
+  const queryRowHeader = document.querySelector(`[aria-controls^="${refId}_"]`);
+
+  if (queryRowHeader) {
+    // Find the parent query row wrapper
+    const queryRow = queryRowHeader.closest('[data-testid="query-editor-row"]');
+
+    if (queryRow instanceof HTMLElement) {
+      queryRow.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+}
+
+function isBackendDatasource(uid: string): boolean {
   if (uid === SHARED_DASHBOARD_QUERY) {
     return false;
   }
-  const settings = await getDataSourceInstanceSettings(uid);
+  const settings = getDataSourceSrv().getInstanceSettings(uid);
   return settings?.meta.backend === true;
 }
 
@@ -16,69 +30,27 @@ async function isBackendDatasource(uid: string): Promise<boolean> {
  * Checks if there's at least one backend datasource available in the panel
  * Backend datasources have meta.backend === true
  */
-export async function hasBackendDatasource({
+export function hasBackendDatasource({
   datasourceUid,
   queries,
 }: {
   datasourceUid: string | undefined;
   queries?: DataQuery[];
-}): Promise<boolean> {
-  if (datasourceUid === SHARED_DASHBOARD_QUERY) {
+}): boolean {
+  if (!datasourceUid || datasourceUid === SHARED_DASHBOARD_QUERY) {
     return false;
   }
 
-  // A panel level datasource only answers this on its own when every query runs through it. V2
-  // panels don't carry one unless the queries are mixed, and callers that infer it from the first
-  // query can land on an expression ref, so both of those fall through to the queries below.
-  if (datasourceUid && !isExpressionReference(datasourceUid)) {
-    const mainDsSettings = await getDataSourceInstanceSettings(datasourceUid);
-    if (mainDsSettings && !mainDsSettings.meta.mixed) {
-      return mainDsSettings.meta.backend === true;
-    }
-  }
-
-  // Expression queries resolve to settings without meta.backend, so they never count as backend.
-  if (!queries?.length) {
+  const mainDsSettings = getDataSourceSrv().getInstanceSettings(datasourceUid);
+  if (!mainDsSettings) {
     return false;
   }
 
-  const results = await Promise.all(
-    queries.map((query) => (query.datasource?.uid ? isBackendDatasource(query.datasource.uid) : Promise.resolve(false)))
-  );
-  return results.some(Boolean);
-}
+  // For mixed datasource, check if any query uses a backend datasource
+  if (mainDsSettings.meta.mixed && queries) {
+    return queries.some((query) => query.datasource?.uid && isBackendDatasource(query.datasource.uid));
+  }
 
-/**
- * `undefined` means the lookup has not resolved for the current datasource/queries yet.
- * Callers must not treat that as frontend-only — the previous result is also discarded
- * as soon as the inputs change, so a stale `true` cannot linger mid-switch.
- */
-export function useHasBackendDatasource({
-  datasourceUid,
-  queries,
-}: {
-  datasourceUid: string | undefined;
-  queries?: DataQuery[];
-}): boolean | undefined {
-  const queryKey = useMemo(() => JSON.stringify(queries?.map((query) => query.datasource?.uid) ?? []), [queries]);
-  const lookupKey = `${datasourceUid ?? ''}:${queryKey}`;
-  const [resolved, setResolved] = useState<{ key: string; value: boolean }>();
-
-  useEffect(() => {
-    let cancelled = false;
-
-    hasBackendDatasource({ datasourceUid, queries }).then((value) => {
-      if (!cancelled) {
-        setResolved({ key: lookupKey, value });
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-    // queryKey covers query datasource identity; queries is read inside the callback
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasourceUid, queryKey, lookupKey]);
-
-  return resolved?.key === lookupKey ? resolved.value : undefined;
+  // For non-mixed, check the main datasource
+  return mainDsSettings.meta.backend === true;
 }

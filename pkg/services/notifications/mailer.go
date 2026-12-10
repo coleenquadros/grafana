@@ -13,8 +13,6 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
-
-	"github.com/grafana/grafana/pkg/util"
 )
 
 var (
@@ -56,17 +54,9 @@ func (ns *NotificationService) Send(ctx context.Context, msg *Message) (int, err
 	return ns.mailer.Send(ctx, messages...)
 }
 
-func (ns *NotificationService) buildEmailMessage(ctx context.Context, cmd *SendEmailCommand) (*Message, error) {
-	smtp, err := readLiveSmtpSettings(ctx, ns.cfgProvider, ns.Cfg.InstanceName)
-	if err != nil {
-		return nil, err
-	}
-	if !smtp.Enabled {
+func (ns *NotificationService) buildEmailMessage(cmd *SendEmailCommand) (*Message, error) {
+	if !ns.Cfg.Smtp.Enabled {
 		return nil, ErrSmtpNotEnabled
-	}
-	// The startup check in ProvideService does not cover remote changes.
-	if !util.IsEmail(smtp.FromAddress) {
-		return nil, errInvalidFromAddress
 	}
 
 	data := cmd.Data
@@ -77,7 +67,7 @@ func (ns *NotificationService) buildEmailMessage(ctx context.Context, cmd *SendE
 	setDefaultTemplateData(ns.Cfg, data, nil)
 
 	body := make(map[string]string)
-	for _, contentType := range smtp.ContentTypes {
+	for _, contentType := range ns.Cfg.Smtp.ContentTypes {
 		fileExtension, err := getFileExtensionByContentType(contentType)
 		if err != nil {
 			return nil, err
@@ -120,13 +110,12 @@ func (ns *NotificationService) buildEmailMessage(ctx context.Context, cmd *SendE
 		}
 	}
 
-	addr := mail.Address{Name: smtp.FromName, Address: smtp.FromAddress}
+	addr := mail.Address{Name: ns.Cfg.Smtp.FromName, Address: ns.Cfg.Smtp.FromAddress}
 	return &Message{
 		To:               cmd.To,
 		SingleEmail:      cmd.SingleEmail,
 		From:             addr.String(),
 		Subject:          subject,
-		ContentTypes:     smtp.ContentTypes,
 		Body:             body,
 		EmbeddedFiles:    cmd.EmbeddedFiles,
 		EmbeddedContents: cmd.EmbeddedContents,

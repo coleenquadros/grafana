@@ -4,8 +4,6 @@ import OSM from 'ol/source/OSM';
 
 import { type EventBus, type MapLayerOptions, type GrafanaTheme2 } from '@grafana/data';
 
-import { getTileSource } from '../test-utils';
-
 import { standard } from './osm';
 
 describe('OSM layer noRepeat functionality', () => {
@@ -30,7 +28,7 @@ describe('OSM layer noRepeat functionality', () => {
     const layer = result.init();
 
     expect(layer).toBeInstanceOf(TileLayer);
-    const source = getTileSource(layer, OSM);
+    const source = (layer as TileLayer<OSM>).getSource() as OSM;
     expect(source).toBeInstanceOf(OSM);
     expect(source.getWrapX()).toBe(false);
   });
@@ -46,7 +44,7 @@ describe('OSM layer noRepeat functionality', () => {
     const layer = result.init();
 
     expect(layer).toBeInstanceOf(TileLayer);
-    const source = getTileSource(layer, OSM);
+    const source = (layer as TileLayer<OSM>).getSource() as OSM;
     expect(source).toBeInstanceOf(OSM);
     expect(source.getWrapX()).toBe(true);
   });
@@ -62,7 +60,7 @@ describe('OSM layer noRepeat functionality', () => {
     const layer = result.init();
 
     expect(layer).toBeInstanceOf(TileLayer);
-    const source = getTileSource(layer, OSM);
+    const source = (layer as TileLayer<OSM>).getSource() as OSM;
     expect(source).toBeInstanceOf(OSM);
     expect(source.getWrapX()).toBe(true);
   });

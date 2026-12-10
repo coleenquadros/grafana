@@ -8,7 +8,6 @@ import {
   type VizTooltipOptions,
 } from '@grafana/schema';
 import { type UPlotConfigBuilder, VizLayout, VizLegend, type VizLegendItem } from '@grafana/ui';
-import { shouldShowLegend } from '@grafana/ui/internal';
 
 import { GraphNG, type GraphNGProps } from '../GraphNG/GraphNG';
 import { getXAxisConfig } from '../TimeSeries/utils';
@@ -82,7 +81,7 @@ export const TimelineChart = (props: TimelineProps) => {
 
   const renderLegend = useCallback(
     (config: UPlotConfigBuilder) => {
-      if (!config || !legendItems || !legend || !shouldShowLegend(legend)) {
+      if (!config || !legendItems || !legend || legend.showLegend === false) {
         return null;
       }
 

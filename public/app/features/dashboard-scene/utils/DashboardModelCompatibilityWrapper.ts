@@ -15,8 +15,7 @@ import { type DashboardScene } from '../scene/DashboardScene';
 import { dataLayersToAnnotations } from '../serialization/dataLayersToAnnotations';
 
 import { PanelModelCompatibilityWrapper } from './PanelModelCompatibilityWrapper';
-import { findVizPanelByKey } from './findVizPanel';
-import { getVizPanelKeyForPanelId } from './utils-panels';
+import { findVizPanelByKey, getVizPanelKeyForPanelId } from './utils';
 
 /**
  * Will move this to make it the main way we remain somewhat compatible with getDashboardSrv().getCurrent
@@ -96,10 +95,10 @@ export class DashboardModelCompatibilityWrapper {
   }
 
   public get panels() {
-    const panels = findAllObjects(this._scene, (o): o is VizPanel => {
+    const panels = findAllObjects(this._scene, (o) => {
       return Boolean(o instanceof VizPanel);
     });
-    return panels.map((p) => new PanelModelCompatibilityWrapper(p));
+    return panels.map((p) => new PanelModelCompatibilityWrapper(p as VizPanel));
   }
 
   /**
@@ -118,6 +117,14 @@ export class DashboardModelCompatibilityWrapper {
   public getTimezone() {
     const time = sceneGraph.getTimeRange(this._scene);
     return time.getTimeZone();
+  }
+
+  public sharedTooltipModeEnabled() {
+    return this._getSyncMode() > 0;
+  }
+
+  public sharedCrosshairModeOnly() {
+    return this._getSyncMode() === 1;
   }
 
   private _getSyncMode() {
@@ -169,6 +176,8 @@ export class DashboardModelCompatibilityWrapper {
     return Boolean(this._scene.state.meta.annotationsPermissions?.dashboard.canEdit);
   }
 
+  public panelInitialized() {}
+
   public destroy() {
     this.events.removeAllListeners();
     this._subs.unsubscribe();
@@ -179,9 +188,7 @@ export class DashboardModelCompatibilityWrapper {
   }
 }
 
-function findAllObjects<T extends SceneObject>(root: SceneObject, check: (o: SceneObject) => o is T): T[];
-function findAllObjects(root: SceneObject, check: (o: SceneObject) => boolean): SceneObject[];
-function findAllObjects(root: SceneObject, check: (o: SceneObject) => boolean): SceneObject[] {
+function findAllObjects(root: SceneObject, check: (o: SceneObject) => boolean) {
   let result: SceneObject[] = [];
   root.forEachChild((child) => {
     if (check(child)) {

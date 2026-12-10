@@ -21,7 +21,7 @@ type fakePluginContextProvider struct {
 	errorResult error
 }
 
-var _ pluginContextProvider = (*fakePluginContextProvider)(nil)
+var _ pluginContextProvider = &fakePluginContextProvider{}
 
 func (f *fakePluginContextProvider) Get(_ context.Context, pluginID string, user identity.Requester, orgID int64) (backend.PluginContext, error) {
 	f.recordings = append(f.recordings, struct {
@@ -40,7 +40,7 @@ func (f *fakePluginContextProvider) Get(_ context.Context, pluginID string, user
 		}
 	}
 	return backend.PluginContext{
-		OrgID:                      orgID, //nolint:staticcheck // Preserve the legacy plugin context used by expression tests.
+		OrgID:                      orgID,
 		PluginID:                   pluginID,
 		User:                       u,
 		AppInstanceSettings:        f.result[pluginID],
@@ -79,7 +79,7 @@ type recordingCallResourceHandler struct {
 	response   *backend.CallResourceResponse
 }
 
-var _ backend.CallResourceHandler = (*recordingCallResourceHandler)(nil)
+var _ backend.CallResourceHandler = &recordingCallResourceHandler{}
 
 func (f *recordingCallResourceHandler) CallResource(_ context.Context, req *backend.CallResourceRequest, sender backend.CallResourceResponseSender) error {
 	f.recordings = append(f.recordings, req)

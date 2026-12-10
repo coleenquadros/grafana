@@ -2,8 +2,6 @@ import { t } from '@grafana/i18n';
 import { Badge, type IconName } from '@grafana/ui';
 import { type ConnectionStatus } from 'app/api/clients/provisioning/v0alpha1';
 
-import { isConnectionPending } from '../utils/connectionStatus';
-
 interface Props {
   status?: ConnectionStatus;
 }
@@ -15,9 +13,8 @@ interface BadgeConfig {
 }
 
 function getBadgeConfig(status?: ConnectionStatus): BadgeConfig {
-  // Pending when no Ready condition exists yet, or when the connection is not
-  // Ready but authorization completed after the last health check.
-  if (isConnectionPending(status)) {
+  // If no conditions exist or conditions array is empty, show pending state
+  if (!status?.conditions || status.conditions.length === 0) {
     return {
       color: 'darkgrey',
       text: t('provisioning.connections.status-pending', 'Pending'),
@@ -25,7 +22,7 @@ function getBadgeConfig(status?: ConnectionStatus): BadgeConfig {
     };
   }
 
-  const readyCondition = status?.conditions?.find((c) => c.type === 'Ready');
+  const readyCondition = status.conditions.find((c) => c.type === 'Ready');
 
   // If no Ready condition exists, show pending state
   if (!readyCondition) {

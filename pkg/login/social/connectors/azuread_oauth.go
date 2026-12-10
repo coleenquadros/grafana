@@ -9,17 +9,15 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"slices"
 	"strings"
 	"time"
-	"uuid"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
+	"github.com/google/uuid"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/remotecache"
 	"github.com/grafana/grafana/pkg/login/social"
@@ -28,6 +26,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 	ssoModels "github.com/grafana/grafana/pkg/services/ssosettings/models"
 	"github.com/grafana/grafana/pkg/services/ssosettings/validation"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util"
 	"golang.org/x/oauth2"
 )
@@ -94,11 +93,8 @@ type keySetJWKS struct {
 	jose.JSONWebKeySet
 }
 
-func NewAzureADProvider(ctx context.Context, info *social.OAuthInfo, cfgProvider configprovider.ConfigProvider, orgRoleMapper *OrgRoleMapper, ssoSettings ssosettings.Service, features featuremgmt.FeatureToggles, cache remotecache.CacheStorage) (*SocialAzureAD, error) {
-	s, err := newSocialBaseWithCache(social.AzureADProviderName, ctx, orgRoleMapper, info, features, cfgProvider, cache)
-	if err != nil {
-		return nil, err
-	}
+func NewAzureADProvider(info *social.OAuthInfo, cfg *setting.Cfg, orgRoleMapper *OrgRoleMapper, ssoSettings ssosettings.Service, features featuremgmt.FeatureToggles, cache remotecache.CacheStorage) *SocialAzureAD {
+	s := newSocialBaseWithCache(social.AzureADProviderName, orgRoleMapper, info, features, cfg, cache)
 
 	allowedOrganizations, err := util.SplitStringWithError(info.Extra[allowedOrganizationsKey])
 	if err != nil {
@@ -116,15 +112,12 @@ func NewAzureADProvider(ctx context.Context, info *social.OAuthInfo, cfgProvider
 		appendUniqueScope(provider.Config, social.OfflineAccessScope)
 	}
 
-	if ssoSettings != nil {
-		ssoSettings.RegisterReloadable(social.AzureADProviderName, provider)
-	}
+	ssoSettings.RegisterReloadable(social.AzureADProviderName, provider)
 
-	return provider, nil
+	return provider
 }
 
 func (s *SocialAzureAD) UserInfo(ctx context.Context, client *http.Client, token *oauth2.Token) (*social.BasicUserInfo, error) {
-	logger := s.log.FromContext(ctx)
 	s.reloadMutex.RLock()
 	defer s.reloadMutex.RUnlock()
 
@@ -153,7 +146,7 @@ func (s *SocialAzureAD) UserInfo(ctx context.Context, client *http.Client, token
 		return nil, fmt.Errorf("failed to extract groups: %w", err)
 	}
 
-	logger.Debug("AzureAD OAuth: extracted groups", "email", email, "groups", fmt.Sprintf("%v", groups))
+	s.log.Debug("AzureAD OAuth: extracted groups", "email", email, "groups", fmt.Sprintf("%v", groups))
 
 	userInfo := &social.BasicUserInfo{
 		Id:     claims.ID,
@@ -166,26 +159,22 @@ func (s *SocialAzureAD) UserInfo(ctx context.Context, client *http.Client, token
 	if !s.info.SkipOrgRoleSync {
 		directlyMappedRole, grafanaAdmin := s.extractRoleAndAdminOptional(claims)
 
-		logger.Debug("AzureAD OAuth: extracted role", "email", email, "role", directlyMappedRole)
+		s.log.Debug("AzureAD OAuth: extracted role", "email", email, "role", directlyMappedRole)
 
 		if s.info.AllowAssignGrafanaAdmin {
 			userInfo.IsGrafanaAdmin = &grafanaAdmin
 		}
 
-		var err error
-		userInfo.OrgRoles, err = s.orgRoleMapper.MapOrgRolesContext(ctx, s.orgMappingCfg, userInfo.Groups, directlyMappedRole)
-		if err != nil {
-			return nil, fmt.Errorf("map organization roles: %w", err)
-		}
+		userInfo.OrgRoles = s.orgRoleMapper.MapOrgRoles(s.orgMappingCfg, userInfo.Groups, directlyMappedRole)
 		if s.info.RoleAttributeStrict && len(userInfo.OrgRoles) == 0 {
 			return nil, errRoleAttributeStrictViolation.Errorf("could not evaluate any valid roles using IdP provided data")
 		}
 
-		logger.Debug("AzureAD OAuth: mapped org roles", "email", email, "roles", fmt.Sprintf("%v", userInfo.OrgRoles))
+		s.log.Debug("AzureAD OAuth: mapped org roles", "email", email, "roles", fmt.Sprintf("%v", userInfo.OrgRoles))
 	}
 
 	if s.info.AllowAssignGrafanaAdmin && s.info.SkipOrgRoleSync {
-		logger.Debug("AllowAssignGrafanaAdmin and skipOrgRoleSync are both set, Grafana Admin role will not be synced, consider setting one or the other")
+		s.log.Debug("AllowAssignGrafanaAdmin and skipOrgRoleSync are both set, Grafana Admin role will not be synced, consider setting one or the other")
 	}
 
 	if !s.isGroupMember(groups) {
@@ -221,7 +210,7 @@ func (s *SocialAzureAD) Exchange(ctx context.Context, code string, authOptions .
 	case social.ClientSecretPost:
 		// Default behavior for ClientSecretPost, no additional setup needed
 	default:
-		s.log.FromContext(ctx).Debug("ClientAuthentication is not set. Using default client authentication method: none")
+		s.log.Debug("ClientAuthentication is not set. Using default client authentication method: none")
 	}
 
 	// Default token exchange
@@ -277,14 +266,13 @@ type azureADManagedIdentityTokenSource struct {
 }
 
 func (s *azureADTokenSource) Token() (*oauth2.Token, error) {
-	logger := s.log.FromContext(s.ctx)
-	logger.Debug("Fetching Token with AzureAD Token Source and Workload Identity")
+	s.log.Debug("Fetching Token with AzureAD Token Source and Workload Identity")
 	if s.token.Valid() {
 		return s.token, nil
 	}
 
 	if s.token.RefreshToken == "" {
-		logger.Warn("AzureADToken fetchToken failed: no refresh token available")
+		s.log.Warn("AzureADToken fetchToken failed: no refresh token available")
 		return nil, fmt.Errorf("no refresh token available to refresh the access token")
 	}
 
@@ -305,19 +293,18 @@ func (s *azureADTokenSource) Token() (*oauth2.Token, error) {
 	if err != nil {
 		return nil, err
 	}
-	logger.Debug("AzureADToken fetchToken completed", "expiry", token.Expiry)
+	s.log.Debug("AzureADToken fetchToken completed", "expiry", token.Expiry)
 	return token, nil
 }
 
 func (s *azureADManagedIdentityTokenSource) Token() (*oauth2.Token, error) {
-	logger := s.log.FromContext(s.ctx)
-	logger.Debug("Fetching Token with AzureAD Token Source and Managed Identity")
+	s.log.Debug("Fetching Token with AzureAD Token Source and Managed Identity")
 	if s.token.Valid() {
 		return s.token, nil
 	}
 
 	if s.token.RefreshToken == "" {
-		logger.Warn("AzureADManagedIdentityToken fetchToken failed: no refresh token available")
+		s.log.Warn("AzureADManagedIdentityToken fetchToken failed: no refresh token available")
 		return nil, fmt.Errorf("no refresh token available to refresh the access token")
 	}
 
@@ -347,7 +334,7 @@ func (s *azureADManagedIdentityTokenSource) Token() (*oauth2.Token, error) {
 	if err != nil {
 		return nil, err
 	}
-	logger.Debug("AzureADManagedIdentityToken fetchToken completed", "expiry", token.Expiry)
+	s.log.Debug("AzureADManagedIdentityToken fetchToken completed", "expiry", token.Expiry)
 	return token, nil
 }
 
@@ -369,7 +356,7 @@ func fetchAzureADToken(ctx context.Context, log log.Logger, tokenURL string, par
 	}
 	defer func() {
 		if err := resp.Body.Close(); err != nil {
-			log.FromContext(ctx).Error("Failed to close response body", "error", err)
+			log.Error("Failed to close response body", "error", err)
 		}
 	}()
 
@@ -379,7 +366,7 @@ func fetchAzureADToken(ctx context.Context, log log.Logger, tokenURL string, par
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		log.FromContext(ctx).Error("oauth2: cannot fetch token", "status", resp.Status, "body", body)
+		log.Error("oauth2: cannot fetch token", "status", resp.Status, "body", body)
 		return nil, fmt.Errorf("oauth2: cannot fetch token: %v", resp.Status)
 	}
 
@@ -438,9 +425,7 @@ func (s *SocialAzureAD) Reload(ctx context.Context, settings ssoModels.SSOSettin
 	s.reloadMutex.Lock()
 	defer s.reloadMutex.Unlock()
 
-	if err := s.updateInfo(ctx, social.AzureADProviderName, newInfo); err != nil {
-		return err
-	}
+	s.updateInfo(ctx, social.AzureADProviderName, newInfo)
 
 	if newInfo.UseRefreshToken {
 		appendUniqueScope(s.Config, social.OfflineAccessScope)
@@ -485,10 +470,6 @@ func (s *SocialAzureAD) Validate(ctx context.Context, newSettings ssoModels.SSOS
 
 func validateAllowedGroups(info *social.OAuthInfo, requester identity.Requester) error {
 	for _, groupId := range info.AllowedGroups {
-		// Preserve case-insensitive URN prefixes accepted in existing configurations.
-		if len(groupId) >= len("urn:uuid:") && strings.EqualFold(groupId[:len("urn:uuid:")], "urn:uuid:") {
-			groupId = "urn:uuid:" + groupId[len("urn:uuid:"):]
-		}
 		_, err := uuid.Parse(groupId)
 		if err != nil {
 			return ssosettings.ErrInvalidOAuthConfig("One or more of the Allowed groups are not in the correct format. Allowed groups should be a list of Object Ids.")
@@ -498,7 +479,6 @@ func validateAllowedGroups(info *social.OAuthInfo, requester identity.Requester)
 }
 
 func (s *SocialAzureAD) validateClaims(ctx context.Context, client *http.Client, idTokenString string) (*azureClaims, error) {
-	logger := s.log.FromContext(ctx)
 	rawJSON, err := s.validateIDTokenSignatureWithURLs(ctx, client, idTokenString, s.getAzureJWKSURLs())
 	if err != nil {
 		return nil, fmt.Errorf("error validating id token signature: %w", err)
@@ -513,13 +493,13 @@ func (s *SocialAzureAD) validateClaims(ctx context.Context, client *http.Client,
 		return nil, &SocialError{"AzureAD OAuth: version 1.0 is not supported. Please ensure the auth_url and token_url are set to the v2.0 endpoints."}
 	}
 
-	logger.Debug("Validating audience", "audience", claims.Audience, "client_id", s.ClientID)
+	s.log.Debug("Validating audience", "audience", claims.Audience, "client_id", s.ClientID)
 	if claims.Audience != s.ClientID {
 		return nil, &SocialError{"AzureAD OAuth: audience mismatch"}
 	}
 
-	logger.Debug("Validating tenant", "tenant", claims.TenantID, "allowed_tenants", s.allowedOrganizations)
-	if !s.isAllowedTenant(logger, claims.TenantID) {
+	s.log.Debug("Validating tenant", "tenant", claims.TenantID, "allowed_tenants", s.allowedOrganizations)
+	if !s.isAllowedTenant(claims.TenantID) {
 		return nil, &SocialError{"AzureAD OAuth: tenant mismatch"}
 	}
 	return &claims, nil
@@ -549,8 +529,10 @@ func validateFederatedCredentialAudience(info *social.OAuthInfo, requester ident
 	if info.ClientAuthentication != social.ManagedIdentity {
 		return nil
 	}
-	if slices.Contains(supportedFederatedCredentialAudiences, info.FederatedCredentialAudience) {
-		return nil
+	for _, supportedFederatedCredentialAudience := range supportedFederatedCredentialAudiences {
+		if info.FederatedCredentialAudience == supportedFederatedCredentialAudience {
+			return nil
+		}
 	}
 	return ssosettings.ErrInvalidOAuthConfig("FIC audience is not a supported audience.")
 }
@@ -641,9 +623,8 @@ type getAzureGroupResponse struct {
 //
 // See https://docs.microsoft.com/en-us/azure/active-directory/develop/id-tokens#groups-overage-claim
 func (s *SocialAzureAD) extractGroups(ctx context.Context, client *http.Client, claims *azureClaims, token *oauth2.Token) ([]string, error) {
-	logger := s.log.FromContext(ctx)
 	if !s.forceUseGraphAPI {
-		logger.Debug("Checking the claim for groups")
+		s.log.Debug("Checking the claim for groups")
 		if len(claims.Groups) > 0 {
 			return claims.Groups, nil
 		}
@@ -654,7 +635,7 @@ func (s *SocialAzureAD) extractGroups(ctx context.Context, client *http.Client, 
 	}
 
 	// Fallback to the Graph API
-	endpoint, errBuildGraphURI := s.groupsGraphAPIURL(logger, claims, token)
+	endpoint, errBuildGraphURI := s.groupsGraphAPIURL(claims, token)
 	if errBuildGraphURI != nil {
 		return nil, errBuildGraphURI
 	}
@@ -677,15 +658,17 @@ func (s *SocialAzureAD) extractGroups(ctx context.Context, client *http.Client, 
 
 	defer func() {
 		if err := res.Body.Close(); err != nil {
-			logger.Warn("AzureAD OAuth: failed to close response body", "err", err)
+			s.log.Warn("AzureAD OAuth: failed to close response body", "err", err)
 		}
 	}()
 
 	if res.StatusCode != http.StatusOK {
-		// A 403 is not always a missing GroupMember.Read.All permission (e.g. Conditional Access),
-		// and the Graph error body carries the error code and request ID needed to tell the causes apart.
-		body, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		logger.Warn("AzureAD OAuth: could not fetch user groups", "code", res.StatusCode, "body", string(body))
+		if res.StatusCode == http.StatusForbidden {
+			s.log.Warn("AzureAD OAuth: Token need GroupMember.Read.All permission to fetch all groups")
+		} else {
+			body, _ := io.ReadAll(res.Body)
+			s.log.Warn("AzureAD OAuth: could not fetch user groups", "code", res.StatusCode, "body", string(body))
+		}
 		return []string{}, nil
 	}
 
@@ -699,12 +682,12 @@ func (s *SocialAzureAD) extractGroups(ctx context.Context, client *http.Client, 
 
 // groupsGraphAPIURL retrieves the Microsoft Graph API URL to fetch user groups from the _claim_sources if present
 // otherwise it generates an handcrafted URL.
-func (s *SocialAzureAD) groupsGraphAPIURL(logger log.Logger, claims *azureClaims, token *oauth2.Token) (string, error) {
+func (s *SocialAzureAD) groupsGraphAPIURL(claims *azureClaims, token *oauth2.Token) (string, error) {
 	var endpoint string
 	// First check if an endpoint was specified in the claims
 	if claims.ClaimNames.Groups != "" {
 		endpoint = claims.ClaimSources[claims.ClaimNames.Groups].Endpoint
-		logger.Debug(fmt.Sprintf("endpoint to fetch groups specified in the claims: %s", endpoint))
+		s.log.Debug(fmt.Sprintf("endpoint to fetch groups specified in the claims: %s", endpoint))
 	}
 
 	// If no endpoint was specified or if the endpoints provided in _claim_source is pointing to the deprecated
@@ -727,7 +710,7 @@ func (s *SocialAzureAD) groupsGraphAPIURL(logger log.Logger, claims *azureClaims
 		}
 
 		endpoint = fmt.Sprintf("https://graph.microsoft.com/v1.0/%s/users/%s/getMemberObjects", tenantID, claims.ID)
-		logger.Debug(fmt.Sprintf("handcrafted endpoint to fetch groups: %s", endpoint))
+		s.log.Debug(fmt.Sprintf("handcrafted endpoint to fetch groups: %s", endpoint))
 	}
 	return endpoint, nil
 }
@@ -745,11 +728,16 @@ func (s *SocialAzureAD) SupportBundleContent(bf *bytes.Buffer) error {
 	return s.getBaseSupportBundleContent(bf)
 }
 
-func (s *SocialAzureAD) isAllowedTenant(logger log.Logger, tenantID string) bool {
+func (s *SocialAzureAD) isAllowedTenant(tenantID string) bool {
 	if len(s.allowedOrganizations) == 0 {
-		logger.Warn("No allowed organizations specified, all tenants are allowed. Configure allowed_organizations to restrict access")
+		s.log.Warn("No allowed organizations specified, all tenants are allowed. Configure allowed_organizations to restrict access")
 		return true
 	}
 
-	return slices.Contains(s.allowedOrganizations, tenantID)
+	for _, t := range s.allowedOrganizations {
+		if t == tenantID {
+			return true
+		}
+	}
+	return false
 }

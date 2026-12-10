@@ -19,7 +19,7 @@ const (
 	renderCookieName = "renderKey"
 )
 
-var _ authn.ContextAwareClient = (*Render)(nil)
+var _ authn.ContextAwareClient = new(Render)
 
 func ProvideRender(renderService rendering.Service) *Render {
 	return &Render{renderService}
@@ -70,7 +70,7 @@ func (c *Render) Authenticate(ctx context.Context, r *authn.Request) (*authn.Ide
 	}, nil
 }
 
-func (c *Render) IsEnabled(context.Context) bool {
+func (c *Render) IsEnabled() bool {
 	return true
 }
 

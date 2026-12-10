@@ -1,9 +1,9 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { type DataSourceInstanceSettings, standardTransformersRegistry } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { getDataSourceInstanceSettings } from '@grafana/runtime';
+import { getDataSourceSrv } from '@grafana/runtime';
 import config from 'app/core/config';
 import { getStandardTransformers } from 'app/features/transformers/standardTransformers';
 
@@ -13,12 +13,9 @@ const MOCK_DATA_SOURCE_UID = 'test-ds';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
+  getDataSourceSrv: jest.fn(),
   reportInteraction: jest.fn(),
-  getDataSourceInstanceSettings: jest.fn(),
 }));
-const mockGetDataSourceInstanceSettings = getDataSourceInstanceSettings as jest.MockedFunction<
-  typeof getDataSourceInstanceSettings
->;
 
 describe('EmptyTransformationsMessage', () => {
   standardTransformersRegistry.setInit(getStandardTransformers);
@@ -59,7 +56,7 @@ describe('EmptyTransformationsMessage', () => {
     beforeEach(() => {
       config.featureToggles.transformationsEmptyPlaceholder = true;
 
-      mockGetDataSourceInstanceSettings.mockResolvedValue({
+      const mockGetInstanceSettings = jest.fn().mockReturnValue({
         uid: MOCK_DATA_SOURCE_UID,
         type: 'test',
         name: 'Test DS',
@@ -67,9 +64,13 @@ describe('EmptyTransformationsMessage', () => {
           backend: true,
         },
       } as DataSourceInstanceSettings);
+
+      (getDataSourceSrv as jest.Mock).mockReturnValue({
+        getInstanceSettings: mockGetInstanceSettings,
+      });
     });
 
-    it('should render SQL expression card and transformation cards when sqlExpressions toggle is enabled', async () => {
+    it('should render SQL expression card and transformation cards when sqlExpressions toggle is enabled', () => {
       config.featureToggles.sqlExpressions = true;
 
       render(
@@ -84,14 +85,14 @@ describe('EmptyTransformationsMessage', () => {
       );
 
       // Should show SQL transformation card
-      expect(await screen.findByText('Transform with SQL')).toBeInTheDocument();
+      expect(screen.getByText('Transform with SQL')).toBeInTheDocument();
       expect(screen.getByText('Organize fields by name')).toBeInTheDocument();
       expect(screen.getByText('Group by')).toBeInTheDocument();
       expect(screen.getByText('Extract fields')).toBeInTheDocument();
       expect(screen.getByText('Filter data by values')).toBeInTheDocument();
     });
 
-    it('should not show SQL expression card when sqlExpressions toggle is disabled', async () => {
+    it('should not show SQL expression card when sqlExpressions toggle is disabled', () => {
       config.featureToggles.sqlExpressions = false;
 
       render(
@@ -102,10 +103,6 @@ describe('EmptyTransformationsMessage', () => {
           data={[]}
         />
       );
-
-      await act(async () => {
-        await Promise.resolve();
-      });
 
       expect(screen.queryByText('Transform with SQL')).not.toBeInTheDocument();
       // But should still show transformation cards
@@ -127,31 +124,23 @@ describe('EmptyTransformationsMessage', () => {
         />
       );
 
-      const sqlCard = await screen.findByTestId('transform-with-sql-card');
+      const sqlCard = screen.getByTestId('transform-with-sql-card');
       const button = sqlCard.querySelector('button');
       await user.click(button!);
 
       expect(onGoToQueries).toHaveBeenCalledTimes(1);
     });
 
-    it('should not show SQL transformation card when onGoToQueries is not provided', async () => {
+    it('should not show SQL transformation card when onGoToQueries is not provided', () => {
       render(
         <EmptyTransformationsMessage onShowPicker={onShowPicker} onAddTransformation={onAddTransformation} data={[]} />
       );
 
-      await act(async () => {
-        await Promise.resolve();
-      });
-
       expect(screen.queryByText('Transform with SQL')).not.toBeInTheDocument();
     });
 
-    it('should not show transformation cards grid when neither onGoToQueries nor onAddTransformation are provided', async () => {
+    it('should not show transformation cards grid when neither onGoToQueries nor onAddTransformation are provided', () => {
       render(<EmptyTransformationsMessage onShowPicker={onShowPicker} data={[]} />);
-
-      await act(async () => {
-        await Promise.resolve();
-      });
 
       expect(screen.queryByText('Transform with SQL')).not.toBeInTheDocument();
 
@@ -159,8 +148,8 @@ describe('EmptyTransformationsMessage', () => {
       expect(screen.getByTestId(selectors.components.Transforms.addTransformationButton)).toBeInTheDocument();
     });
 
-    it('should hide SQL expression card for frontend datasources', async () => {
-      mockGetDataSourceInstanceSettings.mockResolvedValue({
+    it('should hide SQL expression card for frontend datasources', () => {
+      const mockGetInstanceSettings = jest.fn().mockReturnValue({
         uid: MOCK_DATA_SOURCE_UID,
         type: 'test',
         name: 'Test DS',
@@ -168,6 +157,10 @@ describe('EmptyTransformationsMessage', () => {
           backend: false, // Frontend datasource
         },
       } as DataSourceInstanceSettings);
+
+      (getDataSourceSrv as jest.Mock).mockReturnValue({
+        getInstanceSettings: mockGetInstanceSettings,
+      });
 
       render(
         <EmptyTransformationsMessage
@@ -180,8 +173,6 @@ describe('EmptyTransformationsMessage', () => {
         />
       );
 
-      await waitFor(() => expect(mockGetDataSourceInstanceSettings).toHaveBeenCalled());
-
       // SQL card should not be shown for frontend datasource
       expect(screen.queryByTestId('transform-with-sql-card')).not.toBeInTheDocument();
 
@@ -189,8 +180,8 @@ describe('EmptyTransformationsMessage', () => {
       expect(screen.getByText('Organize fields by name')).toBeInTheDocument();
     });
 
-    it('should show SQL expression card for backend datasources', async () => {
-      mockGetDataSourceInstanceSettings.mockResolvedValue({
+    it('should show SQL expression card for backend datasources', () => {
+      const mockGetInstanceSettings = jest.fn().mockReturnValue({
         uid: 'prometheus-uid',
         type: 'prometheus',
         name: 'Prometheus',
@@ -198,6 +189,10 @@ describe('EmptyTransformationsMessage', () => {
           backend: true, // Backend datasource
         },
       } as DataSourceInstanceSettings);
+
+      (getDataSourceSrv as jest.Mock).mockReturnValue({
+        getInstanceSettings: mockGetInstanceSettings,
+      });
 
       render(
         <EmptyTransformationsMessage
@@ -211,7 +206,7 @@ describe('EmptyTransformationsMessage', () => {
       );
 
       // SQL card should be shown for backend datasource
-      expect(await screen.findByTestId('transform-with-sql-card')).toBeInTheDocument();
+      expect(screen.getByTestId('transform-with-sql-card')).toBeInTheDocument();
     });
   });
 });

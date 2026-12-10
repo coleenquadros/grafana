@@ -110,7 +110,7 @@ export const LogTableControls = ({
 
       <LogListControlsOption
         expanded={controlsExpanded}
-        name={sortOrder === LogsSortOrder.Descending ? 'sort-amount-down' : 'sort-amount-up'}
+        name={sortOrder === LogsSortOrder.Descending ? 'sort-amount-up' : 'sort-amount-down'}
         className={styles.controlButton}
         onClick={onSortOrderClick}
         label={

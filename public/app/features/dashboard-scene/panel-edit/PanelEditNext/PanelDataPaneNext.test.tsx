@@ -19,14 +19,15 @@ import { PanelTimeRange, type PanelTimeRangeState } from '../../scene/panel-time
 import { PanelDataPaneNext } from './PanelDataPaneNext';
 
 const mockGetInstanceSettings = jest.fn();
-const mockGetDataSourceInstance = jest.fn();
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
+  getDataSourceSrv: () => ({
+    getInstanceSettings: mockGetInstanceSettings,
+  }),
   reportInteraction: jest.fn(),
-  getDataSourceInstance: (ref?: unknown, scopedVars?: unknown) => mockGetDataSourceInstance(ref, scopedVars),
-  getDataSourceInstanceSettings: (ref?: unknown, scopedVars?: unknown) => mockGetInstanceSettings(ref, scopedVars),
 }));
+
 // Mutable state object for the mock queryRunner
 const mockQueryRunnerState: {
   datasource: { uid: string; type: string } | undefined;
@@ -51,19 +52,14 @@ const mockQueryRunner = {
   },
   setState: jest.fn(),
   runQueries: jest.fn(),
-  // onActivate subscribes to datasource changes; return an unsubscribable so activation works.
-  subscribeToState: jest.fn().mockReturnValue({ unsubscribe: jest.fn() }),
 } as unknown as SceneQueryRunner;
 
 // Mockable getDashboardSceneFor for localStorage tests
 const mockGetDashboardSceneFor = jest.fn();
 
-jest.mock('../../utils/getQueryRunnerFor', () => ({
-  getQueryRunnerFor: () => mockQueryRunner,
-}));
-
 jest.mock('../../utils/utils', () => ({
   ...jest.requireActual('../../utils/utils'),
+  getQueryRunnerFor: () => mockQueryRunner,
   getDashboardSceneFor: (sceneObject: unknown) => mockGetDashboardSceneFor(sceneObject),
 }));
 
@@ -240,21 +236,6 @@ describe('PanelDataPaneNext', () => {
 
         const lastCall = (mockPanel.setState as jest.Mock).mock.calls.at(-1)[0];
         expect(lastCall.$timeRange).toBeUndefined();
-      });
-
-      it('should preserve compareWith when updating other query options', () => {
-        mockPanel.setState({ $timeRange: new PanelTimeRange({ compareWith: '1d' }) });
-
-        dataPane.onQueryOptionsChange({
-          dataSource: { type: 'test', uid: 'test' },
-          queries: [],
-          maxDataPoints: 100,
-          timeRange: { from: undefined, shift: undefined },
-        });
-
-        const lastCall = (mockPanel.setState as jest.Mock).mock.calls.at(-1)[0];
-        expect(lastCall.$timeRange).toBeInstanceOf(PanelTimeRange);
-        expect((lastCall.$timeRange.state as PanelTimeRangeState).compareWith).toBe('1d');
       });
 
       it('should set hideTimeOverride on PanelTimeRange', () => {
@@ -480,38 +461,6 @@ describe('PanelDataPaneNext', () => {
         expect(mockTransformer.setState).not.toHaveBeenCalled();
       });
     });
-
-    describe('transformations with a static refId', () => {
-      const named: DataTransformerConfig = { id: 'reduce', refId: 'T-A', options: {} };
-      const unnamed: DataTransformerConfig = { id: 'groupBy', options: {} };
-
-      let namedTransformer: SceneDataTransformer;
-
-      beforeEach(() => {
-        namedTransformer = new SceneDataTransformer({
-          transformations: [named, unnamed],
-          $data: mockQueryRunner,
-        });
-
-        jest.spyOn(namedTransformer, 'setState');
-        jest.spyOn(namedTransformer, 'reprocessTransformations').mockImplementation(() => {});
-        mockPanel.state.$data = namedTransformer;
-      });
-
-      it('should keep the named transformation when another one is added', () => {
-        dataPane.addTransformation('limit');
-
-        expect(namedTransformer.setState).toHaveBeenCalledWith({
-          transformations: [named, unnamed, { id: 'limit', options: {} }],
-        });
-      });
-
-      it('should delete by an index that counts the named transformation', () => {
-        dataPane.deleteTransformation(1);
-
-        expect(namedTransformer.setState).toHaveBeenCalledWith({ transformations: [named] });
-      });
-    });
   });
 
   describe('addQuery', () => {
@@ -554,60 +503,36 @@ describe('PanelDataPaneNext', () => {
       });
     });
 
-    it('should assign the default datasource when the panel datasource is Mixed', async () => {
+    it('should assign the default datasource when the panel datasource is Mixed', () => {
       mockQueryRunnerState.queries = [{ refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } }];
-
-      // Resolve the configured default through the real activation path (resolveDefaultDatasourceRef)
-      // rather than stubbing defaultDatasourceRef into state, so a regression there fails this test.
-      mockGetDataSourceInstance.mockResolvedValue({});
-      mockGetInstanceSettings.mockImplementation((ref: unknown) =>
-        ref === config.defaultDatasource ? defaultDsSettings : promDsSettings
-      );
-
-      dataPane.activate();
-      // Let onActivate's async work (resolveDefaultDatasourceRef + loadDatasource) settle
-      // before overriding dsSettings, so loadDatasource can't clobber the override.
-      await new Promise((resolve) => setTimeout(resolve, 0));
 
       dataPane.setState({ dsSettings: mixedDsSettings });
 
-      const refId = dataPane.addQuery();
+      const originalDefault = config.defaultDatasource;
+      config.defaultDatasource = 'gdev-testdata';
 
-      expect(refId).toBe('B');
-      expect(mockQueryRunner.setState).toHaveBeenCalledWith({
-        queries: expect.arrayContaining([
-          expect.objectContaining({
-            refId: 'B',
-            datasource: getDataSourceRef(defaultDsSettings),
-          }),
-        ]),
+      mockGetInstanceSettings.mockImplementation((ref: string) => {
+        if (ref === 'gdev-testdata') {
+          return defaultDsSettings;
+        }
+        return undefined;
       });
-    });
 
-    it('should leave the new query datasource undefined in Mixed mode when the default cannot be resolved', async () => {
-      mockQueryRunnerState.queries = [{ refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } }];
+      try {
+        const refId = dataPane.addQuery();
 
-      // The configured default resolves to nothing, so resolveDefaultDatasourceRef leaves
-      // defaultDatasourceRef unset. addQuery in Mixed mode must then leave the query's
-      // datasource undefined (inherit the panel ds) rather than stamping a stale ref.
-      mockGetDataSourceInstance.mockResolvedValue({});
-      mockGetInstanceSettings.mockReturnValue(undefined);
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
-
-      dataPane.activate();
-      // Let onActivate's async work settle so defaultDatasourceRef reflects the (missing) default.
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      dataPane.setState({ dsSettings: mixedDsSettings });
-
-      const refId = dataPane.addQuery();
-
-      expect(refId).toBe('B');
-      const setStateCall = (mockQueryRunner.setState as jest.Mock).mock.calls.find(([args]) => args.queries);
-      const newQuery = setStateCall![0].queries.find((q: DataQuery) => q.refId === refId);
-      expect(newQuery?.datasource).toBeUndefined();
-
-      consoleErrorSpy.mockRestore();
+        expect(refId).toBe('B');
+        expect(mockQueryRunner.setState).toHaveBeenCalledWith({
+          queries: expect.arrayContaining([
+            expect.objectContaining({
+              refId: 'B',
+              datasource: getDataSourceRef(defaultDsSettings),
+            }),
+          ]),
+        });
+      } finally {
+        config.defaultDatasource = originalDefault;
+      }
     });
 
     it('should preserve a caller-supplied datasource (e.g. expressions)', () => {
@@ -763,9 +688,7 @@ describe('PanelDataPaneNext', () => {
 
     const callResolveDatasourceRef = () =>
       (
-        testDataPane as unknown as {
-          resolveDatasourceRef: () => Promise<ReturnType<typeof getDataSourceRef> | undefined>;
-        }
+        testDataPane as unknown as { resolveDatasourceRef: () => ReturnType<typeof getDataSourceRef> | undefined }
       ).resolveDatasourceRef();
 
     beforeEach(() => {
@@ -784,21 +707,21 @@ describe('PanelDataPaneNext', () => {
       });
     });
 
-    it('should return the localStorage datasource ref when it is available and resolvable', async () => {
+    it('should return the localStorage datasource ref when it is available and resolvable', () => {
       mockGetLastUsed.mockReturnValue({ datasourceUid: promSettings.uid });
       mockGetInstanceSettings.mockImplementation((ref: { uid?: string } | string) => {
         const uid = typeof ref === 'string' ? ref : ref?.uid;
         return uid === promSettings.uid ? promSettings : undefined;
       });
 
-      const result = await callResolveDatasourceRef();
+      const result = callResolveDatasourceRef();
 
       expect(mockGetLastUsed).toHaveBeenCalledWith('test-dashboard-uid');
       expect(result).toEqual(getDataSourceRef(promSettings));
       expect(mockQueryRunner.setState).not.toHaveBeenCalled();
     });
 
-    it('should return the default datasource ref when the localStorage UID is stale (not found in registry)', async () => {
+    it('should return the default datasource ref when the localStorage UID is stale (not found in registry)', () => {
       mockGetLastUsed.mockReturnValue({ datasourceUid: 'deleted-or-renamed-uid' });
       mockGetInstanceSettings.mockImplementation((ref: string) => {
         // Stale UID resolves to nothing; default resolves correctly.
@@ -808,13 +731,13 @@ describe('PanelDataPaneNext', () => {
         return undefined;
       });
 
-      const result = await callResolveDatasourceRef();
+      const result = callResolveDatasourceRef();
 
       expect(result).toEqual(getDataSourceRef(defaultSettings));
       expect(mockQueryRunner.setState).not.toHaveBeenCalled();
     });
 
-    it('should return the default datasource ref when there is no localStorage entry for this dashboard', async () => {
+    it('should return the default datasource ref when there is no localStorage entry for this dashboard', () => {
       mockGetLastUsed.mockReturnValue(undefined);
       mockGetInstanceSettings.mockImplementation((ref: string) => {
         if (ref === config.defaultDatasource) {
@@ -823,27 +746,27 @@ describe('PanelDataPaneNext', () => {
         return undefined;
       });
 
-      const result = await callResolveDatasourceRef();
+      const result = callResolveDatasourceRef();
 
       expect(result).toEqual(getDataSourceRef(defaultSettings));
       expect(mockQueryRunner.setState).not.toHaveBeenCalled();
     });
 
-    it('should return undefined when queryRunner already has a datasource set', async () => {
+    it('should return undefined when queryRunner already has a datasource set', () => {
       mockQueryRunnerState.datasource = { uid: 'already-set-uid', type: 'prometheus' };
 
-      const result = await callResolveDatasourceRef();
+      const result = callResolveDatasourceRef();
 
       expect(result).toBeUndefined();
       expect(mockGetLastUsed).not.toHaveBeenCalled();
       expect(mockQueryRunner.setState).not.toHaveBeenCalled();
     });
 
-    it('should return undefined when the first query already has an explicit datasource', async () => {
+    it('should return undefined when the first query already has an explicit datasource', () => {
       mockQueryRunnerState.datasource = undefined;
       mockQueryRunnerState.queries = [{ refId: 'A', datasource: { uid: 'prom-uid', type: 'prometheus' } }];
 
-      const result = await callResolveDatasourceRef();
+      const result = callResolveDatasourceRef();
 
       // loadDatasource will infer the datasource from queries[0] — no need to resolve here.
       expect(result).toBeUndefined();
@@ -851,12 +774,12 @@ describe('PanelDataPaneNext', () => {
       expect(mockQueryRunner.setState).not.toHaveBeenCalled();
     });
 
-    it('should use the dashboard uid as the localStorage key (empty string for unsaved dashboards)', async () => {
+    it('should use the dashboard uid as the localStorage key (empty string for unsaved dashboards)', () => {
       mockGetDashboardSceneFor.mockReturnValue({ state: { uid: '' } });
       mockGetLastUsed.mockReturnValue(undefined);
       mockGetInstanceSettings.mockReturnValue(defaultSettings);
 
-      const result = await callResolveDatasourceRef();
+      const result = callResolveDatasourceRef();
 
       expect(mockGetLastUsed).toHaveBeenCalledWith('');
       // Falls back to default — editor should still open, not break
@@ -891,13 +814,15 @@ describe('PanelDataPaneNext', () => {
 
         const defaultDatasource = { uid: defaultSettings.uid, type: defaultSettings.type };
 
-        mockGetDataSourceInstance.mockResolvedValue(defaultDatasource);
-        mockGetInstanceSettings.mockImplementation((ref: string | { uid?: string }) => {
-          const uid = typeof ref === 'string' ? ref : ref?.uid;
-          return uid === defaultSettings.uid || ref === config.defaultDatasource ? defaultSettings : undefined;
+        jest.spyOn(require('@grafana/runtime'), 'getDataSourceSrv').mockReturnValue({
+          get: jest.fn().mockResolvedValue(defaultDatasource),
+          getInstanceSettings: jest.fn().mockImplementation((ref: string | { uid?: string }) => {
+            const uid = typeof ref === 'string' ? ref : ref?.uid;
+            return uid === defaultSettings.uid || ref === config.defaultDatasource ? defaultSettings : undefined;
+          }),
         });
 
-        const resolvedRef = await callResolveDatasourceRef();
+        const resolvedRef = callResolveDatasourceRef();
         await callLoadDatasource(resolvedRef);
 
         expect(testDataPane.state.datasource).toBe(defaultDatasource);
@@ -912,10 +837,12 @@ describe('PanelDataPaneNext', () => {
 
         mockGetLastUsed.mockReturnValue({ datasourceUid: promSettings.uid });
 
-        mockGetDataSourceInstance.mockResolvedValue(promDatasource);
-        mockGetInstanceSettings.mockReturnValue(promSettings);
+        jest.spyOn(require('@grafana/runtime'), 'getDataSourceSrv').mockReturnValue({
+          get: jest.fn().mockResolvedValue(promDatasource),
+          getInstanceSettings: jest.fn().mockReturnValue(promSettings),
+        });
 
-        const resolvedRef = await callResolveDatasourceRef();
+        const resolvedRef = callResolveDatasourceRef();
         await callLoadDatasource(resolvedRef);
 
         expect(testDataPane.state.datasource).toBe(promDatasource);
@@ -975,14 +902,19 @@ describe('PanelDataPaneNext', () => {
     const promDatasource = { uid: 'prom-uid', type: 'prometheus' };
     const defaultDatasource = { uid: 'default-uid', type: 'testdata' };
 
+    let mockGet: jest.Mock;
     let testDataPane: PanelDataPaneNext;
 
     const callLoadDatasource = () =>
       (testDataPane as unknown as { loadDatasource: () => Promise<void> }).loadDatasource();
 
     beforeEach(() => {
-      mockGetDataSourceInstance.mockReset();
-      mockGetInstanceSettings.mockReset();
+      mockGet = jest.fn();
+
+      jest.spyOn(require('@grafana/runtime'), 'getDataSourceSrv').mockReturnValue({
+        get: mockGet,
+        getInstanceSettings: mockGetInstanceSettings,
+      });
 
       jest
         .spyOn(require('app/features/datasources/components/picker/utils'), 'storeLastUsedDataSourceInLocalStorage')
@@ -995,7 +927,7 @@ describe('PanelDataPaneNext', () => {
 
     it('should load the datasource and set state when everything resolves correctly', async () => {
       mockQueryRunnerState.datasource = { uid: 'prom-uid', type: 'prometheus' };
-      mockGetDataSourceInstance.mockResolvedValue(promDatasource);
+      mockGet.mockResolvedValue(promDatasource);
       mockGetInstanceSettings.mockReturnValue(promSettings);
 
       await callLoadDatasource();
@@ -1012,7 +944,7 @@ describe('PanelDataPaneNext', () => {
       const resolvesWithScope = (ref: { uid?: string } | undefined, scopedVars: unknown) =>
         ref?.uid === variableRef.uid && Boolean((scopedVars as { __sceneObject?: unknown } | undefined)?.__sceneObject);
 
-      mockGetDataSourceInstance.mockImplementation((ref: { uid?: string } | undefined, scopedVars: unknown) =>
+      mockGet.mockImplementation((ref: { uid?: string } | undefined, scopedVars: unknown) =>
         resolvesWithScope(ref, scopedVars)
           ? Promise.resolve(promDatasource)
           : Promise.reject(new Error('Datasource not found'))
@@ -1034,7 +966,7 @@ describe('PanelDataPaneNext', () => {
         'storeLastUsedDataSourceInLocalStorage'
       );
       mockQueryRunnerState.datasource = { uid: 'prom-uid', type: 'prometheus' };
-      mockGetDataSourceInstance.mockResolvedValue(promDatasource);
+      mockGet.mockResolvedValue(promDatasource);
       mockGetInstanceSettings.mockReturnValue(promSettings);
 
       await callLoadDatasource();
@@ -1045,7 +977,7 @@ describe('PanelDataPaneNext', () => {
     it('should fall back to the default datasource when the primary load throws', async () => {
       mockQueryRunnerState.datasource = { uid: 'deleted-uid', type: 'prometheus' };
 
-      mockGetDataSourceInstance.mockImplementation((ref: { uid?: string }) => {
+      mockGet.mockImplementation((ref: { uid?: string }) => {
         if (ref?.uid === 'deleted-uid') {
           return Promise.reject(new Error('Datasource not found'));
         }
@@ -1066,7 +998,7 @@ describe('PanelDataPaneNext', () => {
     it('should not call queryRunner.setState in the fallback path (avoids triggering a second loadDatasource via the subscription)', async () => {
       mockQueryRunnerState.datasource = { uid: 'deleted-uid', type: 'prometheus' };
 
-      mockGetDataSourceInstance.mockImplementation((ref: { uid?: string }) => {
+      mockGet.mockImplementation((ref: { uid?: string }) => {
         if (ref?.uid === 'deleted-uid') {
           return Promise.reject(new Error('Datasource not found'));
         }
@@ -1083,7 +1015,7 @@ describe('PanelDataPaneNext', () => {
 
     it('should attempt the default fallback when get() succeeds but getInstanceSettings() returns undefined', async () => {
       mockQueryRunnerState.datasource = { uid: 'prom-uid', type: 'prometheus' };
-      mockGetDataSourceInstance.mockResolvedValue(promDatasource);
+      mockGet.mockResolvedValue(promDatasource);
       // Settings missing from registry — e.g. plugin not registered
       mockGetInstanceSettings.mockImplementation((ref: { uid?: string } | string) => {
         const uid = typeof ref === 'string' ? ref : ref?.uid;
@@ -1094,8 +1026,8 @@ describe('PanelDataPaneNext', () => {
       });
 
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
-      // mockGetDataSourceInstance resolves for both primary and default
-      mockGetDataSourceInstance.mockImplementation((ref: { uid?: string } | string | undefined) => {
+      // mockGet resolves for both primary and default
+      mockGet.mockImplementation((ref: { uid?: string } | string | undefined) => {
         const uid = typeof ref === 'string' ? ref : (ref as { uid?: string })?.uid;
         return uid === 'prom-uid' ? Promise.resolve(promDatasource) : Promise.resolve(defaultDatasource);
       });
@@ -1112,7 +1044,7 @@ describe('PanelDataPaneNext', () => {
     it('should set dsError and clear datasource when both primary and default fail', async () => {
       mockQueryRunnerState.datasource = { uid: 'deleted-uid', type: 'prometheus' };
       const primaryError = new Error('Primary DS not found');
-      mockGetDataSourceInstance.mockRejectedValue(primaryError);
+      mockGet.mockRejectedValue(primaryError);
 
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
       await callLoadDatasource();
@@ -1126,7 +1058,7 @@ describe('PanelDataPaneNext', () => {
     it('should handle a Mixed panel datasource and reflect meta.mixed in state', async () => {
       mockQueryRunnerState.datasource = { uid: '-- Mixed --', type: 'mixed' };
       const mixedDatasource = { uid: '-- Mixed --', type: 'mixed' };
-      mockGetDataSourceInstance.mockResolvedValue(mixedDatasource);
+      mockGet.mockResolvedValue(mixedDatasource);
       mockGetInstanceSettings.mockReturnValue(mixedSettings);
 
       await callLoadDatasource();
@@ -1142,7 +1074,7 @@ describe('PanelDataPaneNext', () => {
 
       await callLoadDatasource();
 
-      expect(mockGetDataSourceInstance).not.toHaveBeenCalled();
+      expect(mockGet).not.toHaveBeenCalled();
       expect(testDataPane.state.datasource).toBeUndefined();
       expect(testDataPane.state.dsSettings).toBeUndefined();
       expect(testDataPane.state.dsError).toBeUndefined();
@@ -1151,12 +1083,12 @@ describe('PanelDataPaneNext', () => {
     it('should use queries[0].datasource when queryRunner.state.datasource is null', async () => {
       mockQueryRunnerState.datasource = undefined;
       mockQueryRunnerState.queries = [{ refId: 'A', datasource: { uid: 'prom-uid', type: 'prometheus' } }];
-      mockGetDataSourceInstance.mockResolvedValue(promDatasource);
+      mockGet.mockResolvedValue(promDatasource);
       mockGetInstanceSettings.mockReturnValue(promSettings);
 
       await callLoadDatasource();
 
-      expect(mockGetDataSourceInstance).toHaveBeenCalledWith(
+      expect(mockGet).toHaveBeenCalledWith(
         { uid: 'prom-uid', type: 'prometheus' },
         expect.objectContaining({ __sceneObject: expect.anything() })
       );
@@ -1224,13 +1156,17 @@ describe('PanelDataPaneNext', () => {
       name: 'Prometheus 2',
     };
 
+    let mockGet: jest.Mock;
     let testDataPane: PanelDataPaneNext;
 
     beforeEach(() => {
-      mockGetDataSourceInstance.mockReset();
-      mockGetInstanceSettings.mockReset();
       // Default: return an empty DS api object. Tests that need getDefaultQuery override this.
-      mockGetDataSourceInstance.mockResolvedValue({});
+      mockGet = jest.fn().mockResolvedValue({});
+
+      jest.spyOn(require('@grafana/runtime'), 'getDataSourceSrv').mockReturnValue({
+        get: mockGet,
+        getInstanceSettings: mockGetInstanceSettings,
+      });
 
       testDataPane = new PanelDataPaneNext({
         panelRef: { resolve: () => mockPanel } as SceneObjectRef<VizPanel>,
@@ -1339,7 +1275,7 @@ describe('PanelDataPaneNext', () => {
       const lokiApi = {
         getDefaultQuery: jest.fn().mockReturnValue({ logQL: '', maxLines: 1000 }),
       };
-      mockGetDataSourceInstance.mockResolvedValue(lokiApi);
+      mockGet.mockResolvedValue(lokiApi);
 
       mockGetInstanceSettings.mockImplementation((ref: { uid?: string } | string) => {
         const uid = typeof ref === 'string' ? ref : ref?.uid;
@@ -1376,7 +1312,7 @@ describe('PanelDataPaneNext', () => {
       await testDataPane.changeDataSource({ uid: 'prom-uid-2', type: 'prometheus' }, 'A');
 
       // getDefaultQuery should NOT have been called (same type, no default query reset)
-      expect(mockGetDataSourceInstance).not.toHaveBeenCalled();
+      expect(mockGet).not.toHaveBeenCalled();
 
       const setStateCall = (mockQueryRunner.setState as jest.Mock).mock.calls.find(([args]) => args.queries);
       const queryA = setStateCall![0].queries.find((q: DataQuery) => q.refId === 'A');
@@ -1441,23 +1377,6 @@ describe('PanelDataPaneNext', () => {
       expect(mockQueryRunner.runQueries).not.toHaveBeenCalled();
     });
 
-    it('should clear dsError after a subsequent successful datasource change', async () => {
-      mockQueryRunnerState.datasource = { uid: 'prom-uid', type: 'prometheus' };
-      mockQueryRunnerState.queries = [{ refId: 'A', datasource: { uid: 'prom-uid', type: 'prometheus' } }];
-
-      mockGetInstanceSettings.mockReturnValueOnce(undefined);
-
-      await testDataPane.changeDataSource({ uid: 'nonexistent-uid', type: 'unknown' }, 'A');
-
-      expect(testDataPane.state.dsError).toBeInstanceOf(Error);
-
-      mockGetInstanceSettings.mockReturnValue(promInstance2Settings);
-
-      await testDataPane.changeDataSource({ uid: 'prom-uid-2', type: 'prometheus' }, 'A');
-
-      expect(testDataPane.state.dsError).toBeUndefined();
-    });
-
     it('should set dsError and not update queries when get() fails during a type-change DS switch', async () => {
       mockQueryRunnerState.datasource = { uid: 'prom-uid', type: 'prometheus' };
       mockQueryRunnerState.queries = [{ refId: 'A', datasource: { uid: 'prom-uid', type: 'prometheus' } }];
@@ -1465,7 +1384,7 @@ describe('PanelDataPaneNext', () => {
       // First call: look up the new target (loki). Second call: look up the previous query DS (prom).
       // The type mismatch triggers shouldUseDefaultQuery=true, which calls get() — which then rejects.
       mockGetInstanceSettings.mockReturnValueOnce(lokiSettings).mockReturnValueOnce(promSettings);
-      mockGetDataSourceInstance.mockRejectedValue(new Error('Plugin not found'));
+      mockGet.mockRejectedValue(new Error('Plugin not found'));
 
       await testDataPane.changeDataSource({ uid: 'loki-uid', type: 'loki' }, 'A');
 
@@ -1581,12 +1500,16 @@ describe('PanelDataPaneNext', () => {
       name: 'Prometheus 2',
     };
 
+    let mockGet: jest.Mock;
     let testDataPane: PanelDataPaneNext;
 
     beforeEach(() => {
-      mockGetDataSourceInstance.mockReset();
-      mockGetInstanceSettings.mockReset();
-      mockGetDataSourceInstance.mockResolvedValue({});
+      mockGet = jest.fn().mockResolvedValue({});
+
+      jest.spyOn(require('@grafana/runtime'), 'getDataSourceSrv').mockReturnValue({
+        get: mockGet,
+        getInstanceSettings: mockGetInstanceSettings,
+      });
 
       testDataPane = new PanelDataPaneNext({
         panelRef: { resolve: () => mockPanel } as SceneObjectRef<VizPanel>,
@@ -1647,7 +1570,7 @@ describe('PanelDataPaneNext', () => {
       ];
 
       const lokiApi = { getDefaultQuery: jest.fn().mockReturnValue({ logQL: '', maxLines: 1000 }) };
-      mockGetDataSourceInstance.mockResolvedValue(lokiApi);
+      mockGet.mockResolvedValue(lokiApi);
 
       mockGetInstanceSettings.mockImplementation((ref: { uid?: string } | string) => {
         const uid = typeof ref === 'string' ? ref : ref?.uid;
@@ -1720,23 +1643,6 @@ describe('PanelDataPaneNext', () => {
       expect(mockQueryRunner.setState).not.toHaveBeenCalled();
     });
 
-    it('clears dsError after a subsequent successful bulk datasource change', async () => {
-      mockQueryRunnerState.datasource = { uid: 'prom-uid', type: 'prometheus' };
-      mockQueryRunnerState.queries = [{ refId: 'A', datasource: { uid: 'prom-uid', type: 'prometheus' } }];
-
-      mockGetInstanceSettings.mockReturnValueOnce(undefined);
-
-      await testDataPane.bulkChangeDataSource(['A'], { uid: 'nonexistent', type: 'unknown' });
-
-      expect(testDataPane.state.dsError).toBeInstanceOf(Error);
-
-      mockGetInstanceSettings.mockReturnValue(promInstance2Settings);
-
-      await testDataPane.bulkChangeDataSource(['A'], { uid: 'prom-uid-2', type: 'prometheus' });
-
-      expect(testDataPane.state.dsError).toBeUndefined();
-    });
-
     it('runs queries after a successful datasource change', async () => {
       mockQueryRunnerState.datasource = { uid: 'prom-uid', type: 'prometheus' };
       mockQueryRunnerState.queries = [{ refId: 'A', datasource: { uid: 'prom-uid', type: 'prometheus' } }];
@@ -1788,22 +1694,6 @@ describe('PanelDataPaneNext', () => {
         ],
       });
       expect(mockQueryRunner.runQueries).toHaveBeenCalled();
-    });
-
-    it('bulkToggleTransformationsDisabled leaves a transformation with a static refId in place', () => {
-      const named: DataTransformerConfig = { id: 'reduce', refId: 'T-A', options: {} };
-      const namedTransformer = new SceneDataTransformer({
-        transformations: [named, { id: 'groupBy', options: {} }],
-        $data: mockQueryRunner,
-      });
-      jest.spyOn(namedTransformer, 'setState');
-      mockPanel.state.$data = namedTransformer;
-
-      dataPane.bulkToggleTransformationsDisabled([1], true);
-
-      expect(namedTransformer.setState).toHaveBeenCalledWith({
-        transformations: [named, { id: 'groupBy', options: {}, disabled: true }],
-      });
     });
   });
 });

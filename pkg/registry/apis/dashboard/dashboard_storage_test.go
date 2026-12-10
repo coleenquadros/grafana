@@ -11,38 +11,38 @@ import (
 	apirequest "k8s.io/apiserver/pkg/endpoints/request"
 
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
-	iamapi "github.com/grafana/grafana/pkg/registry/apis/iam"
 	acmock "github.com/grafana/grafana/pkg/services/accesscontrol/mock"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 )
 
 func TestDashboardStorageWrapperDelete(t *testing.T) {
 	// "default" maps to orgID 1, which is required by NamespaceInfoFrom.
 	ctx := apirequest.WithNamespace(context.Background(), "default")
 
-	newWrapper := func(iamFeatures iamapi.Features, perms *acmock.MockPermissionsService) dashboardStorageWrapper {
+	newWrapper := func(features featuremgmt.FeatureToggles, perms *acmock.MockPermissionsService) dashboardStorageWrapper {
 		storage := grafanarest.NewMockStorage(t)
 		storage.On("Delete", mock.Anything, "dash-uid", mock.Anything, mock.Anything).
 			Return(&unstructured.Unstructured{}, false, nil)
 		return dashboardStorageWrapper{
 			Storage:                 storage,
 			dashboardPermissionsSvc: perms,
-			iamFeatures:             iamFeatures,
+			features:                features,
 		}
 	}
 
-	t.Run("unavailable API deletes legacy permissions", func(t *testing.T) {
+	t.Run("flag off deletes legacy permissions", func(t *testing.T) {
 		perms := &acmock.MockPermissionsService{}
 		perms.On("DeleteResourcePermissions", mock.Anything, int64(1), "dash-uid").Return(nil)
-		w := newWrapper(iamapi.Features{}, perms)
+		w := newWrapper(featuremgmt.WithFeatures(), perms)
 
 		_, _, err := w.Delete(ctx, "dash-uid", nil, &metav1.DeleteOptions{})
 		require.NoError(t, err)
 		perms.AssertCalled(t, "DeleteResourcePermissions", mock.Anything, int64(1), "dash-uid")
 	})
 
-	t.Run("available API skips legacy permission deletion (handled by the afterDelete hook)", func(t *testing.T) {
+	t.Run("flag on skips legacy permission deletion (handled by the afterDelete hook)", func(t *testing.T) {
 		perms := &acmock.MockPermissionsService{}
-		w := newWrapper(iamapi.Features{ResourcePermissionsAPI: true}, perms)
+		w := newWrapper(featuremgmt.WithFeatures(featuremgmt.FlagKubernetesAuthzResourcePermissionApis), perms)
 
 		_, _, err := w.Delete(ctx, "dash-uid", nil, &metav1.DeleteOptions{})
 		require.NoError(t, err)

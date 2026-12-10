@@ -2,27 +2,21 @@ import { Suspense, useEffect, useLayoutEffect } from 'react';
 import { Navigate, useLocation, useParams } from 'react-router-dom-v5-compat';
 
 import { config, locationSearchToObject, navigationLogger, reportPageview } from '@grafana/runtime';
-import { ErrorBoundary, PageLoader } from '@grafana/ui';
+import { ErrorBoundary } from '@grafana/ui';
 import { updateMeticulousRecording } from 'app/core/services/meticulous';
 import { isFrontendService } from 'app/core/utils/isFrontendService';
 
-import { PageFallbackLoader } from '../components/PageLoader/PageFallbackLoader';
 import { useGrafana } from '../context/GrafanaContext';
 import { contextSrv } from '../services/context_srv';
 
 import { GrafanaRouteError } from './GrafanaRouteError';
-import { STPodHealthPoller } from './STPodHealthPoller';
-import { STPodReadinessCheck } from './STPodReadinessCheck';
-import { useIsMtFallbackConfigured, useIsUrlAllowed } from './mtFallback';
+import { GrafanaRouteLoading } from './GrafanaRouteLoading';
 import { type GrafanaRouteComponentProps, type RouteDescriptor } from './types';
 
 export interface Props extends Pick<GrafanaRouteComponentProps, 'route' | 'location'> {}
 
 export function GrafanaRoute(props: Props) {
   const { chrome, keybindings } = useGrafana();
-  const isMtFallbackConfigured = useIsMtFallbackConfigured();
-  const isUrlAllowed = useIsUrlAllowed(props.location);
-  const stPodCheckEnabled = isMtFallbackConfigured && !isUrlAllowed;
 
   chrome.setMatchedRoute(props.route);
 
@@ -61,15 +55,9 @@ export function GrafanaRoute(props: Props) {
         }
 
         return (
-          <>
-            <STPodHealthPoller skip={!isMtFallbackConfigured} />
-            <Suspense fallback={<PageFallbackLoader />}>
-              <STPodReadinessCheck skip={!stPodCheckEnabled} />
-              <Suspense fallback={<PageLoader />}>
-                <props.route.component {...props} queryParams={locationSearchToObject(props.location.search)} />
-              </Suspense>
-            </Suspense>
-          </>
+          <Suspense fallback={<GrafanaRouteLoading />}>
+            <props.route.component {...props} queryParams={locationSearchToObject(props.location.search)} />
+          </Suspense>
         );
       }}
     </ErrorBoundary>

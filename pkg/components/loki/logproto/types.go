@@ -3,7 +3,6 @@ package logproto
 import (
 	"fmt"
 	"io"
-	"slices"
 	"time"
 )
 
@@ -48,9 +47,9 @@ func (m *Stream) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		dAtA[i] = 0x18
 	}
 	if len(m.Entries) > 0 {
-		for _, v := range slices.Backward(m.Entries) {
+		for iNdEx := len(m.Entries) - 1; iNdEx >= 0; iNdEx-- {
 			{
-				size, err := v.MarshalToSizedBuffer(dAtA[:i])
+				size, err := m.Entries[iNdEx].MarshalToSizedBuffer(dAtA[:i])
 				if err != nil {
 					return 0, err
 				}

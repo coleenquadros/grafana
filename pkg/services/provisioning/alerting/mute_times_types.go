@@ -5,8 +5,6 @@ import (
 	"strings"
 
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
-	"github.com/grafana/grafana/pkg/services/ngalert/models"
-	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 	"github.com/grafana/grafana/pkg/services/provisioning/values"
 )
 
@@ -15,23 +13,20 @@ type MuteTimeV1 struct {
 	MuteTime definitions.MuteTimeInterval `json:",inline" yaml:",inline"`
 }
 
-func (mt *MuteTimeV1) mapToModel() MuteTime {
-	orgID := max(mt.OrgID.Value(), 1)
+func (v1 *MuteTimeV1) mapToModel() MuteTime {
+	orgID := v1.OrgID.Value()
+	if orgID < 1 {
+		orgID = 1
+	}
 	return MuteTime{
-		OrgID: orgID,
-		MuteTime: v1.TimeInterval{
-			ResourceMetadata: v1.ResourceMetadata{
-				Provenance: models.ProvenanceFile,
-			},
-			Title:         mt.MuteTime.Name,
-			TimeIntervals: mt.MuteTime.TimeIntervals,
-		},
+		OrgID:    orgID,
+		MuteTime: v1.MuteTime,
 	}
 }
 
 type MuteTime struct {
 	OrgID    int64
-	MuteTime v1.TimeInterval
+	MuteTime definitions.MuteTimeInterval
 }
 
 type DeleteMuteTimeV1 struct {
@@ -44,7 +39,10 @@ func (v1 *DeleteMuteTimeV1) mapToModel() (DeleteMuteTime, error) {
 	if name == "" {
 		return DeleteMuteTime{}, errors.New("delete mute time missing name")
 	}
-	orgID := max(v1.OrgID.Value(), 1)
+	orgID := v1.OrgID.Value()
+	if orgID < 1 {
+		orgID = 1
+	}
 	return DeleteMuteTime{
 		OrgID: orgID,
 		Name:  name,

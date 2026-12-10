@@ -39,8 +39,6 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		ManagedBy{}.OpenAPIModelName():                                                             schema_pkg_apis_dashboard_v0alpha1_ManagedBy(ref),
 		SearchResults{}.OpenAPIModelName():                                                         schema_pkg_apis_dashboard_v0alpha1_SearchResults(ref),
 		Snapshot{}.OpenAPIModelName():                                                              schema_pkg_apis_dashboard_v0alpha1_Snapshot(ref),
-		SnapshotBlobReference{}.OpenAPIModelName():                                                 schema_pkg_apis_dashboard_v0alpha1_SnapshotBlobReference(ref),
-		SnapshotBlobs{}.OpenAPIModelName():                                                         schema_pkg_apis_dashboard_v0alpha1_SnapshotBlobs(ref),
 		"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1.SnapshotClient":     schema_pkg_apis_dashboard_v0alpha1_SnapshotClient(ref),
 		"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1.SnapshotJSONCodec":  schema_pkg_apis_dashboard_v0alpha1_SnapshotJSONCodec(ref),
 		SnapshotList{}.OpenAPIModelName():                                                          schema_pkg_apis_dashboard_v0alpha1_SnapshotList(ref),
@@ -459,8 +457,9 @@ func schema_pkg_apis_dashboard_v0alpha1_DashboardHit(ref common.ReferenceCallbac
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -487,8 +486,9 @@ func schema_pkg_apis_dashboard_v0alpha1_DashboardHit(ref common.ReferenceCallbac
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -505,6 +505,12 @@ func schema_pkg_apis_dashboard_v0alpha1_DashboardHit(ref common.ReferenceCallbac
 							Description: "When using \"real\" search, this is the score",
 							Type:        []string{"number"},
 							Format:      "double",
+						},
+					},
+					"explain": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Explain the score (if possible)",
+							Ref:         ref(commonv0alpha1.Unstructured{}.OpenAPIModelName()),
 						},
 					},
 				},
@@ -559,7 +565,8 @@ func schema_pkg_apis_dashboard_v0alpha1_DashboardList(ref common.ReferenceCallba
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(Dashboard{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(Dashboard{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -608,12 +615,6 @@ func schema_pkg_apis_dashboard_v0alpha1_DashboardSnapshotWithDeleteKey(ref commo
 							Ref:         ref(SnapshotSpec{}.OpenAPIModelName()),
 						},
 					},
-					"blobs": {
-						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref(SnapshotBlobs{}.OpenAPIModelName()),
-						},
-					},
 					"deleteKey": {
 						SchemaProps: spec.SchemaProps{
 							Description: "The delete key is only returned when the item is created.  It is not returned from a get request",
@@ -622,11 +623,11 @@ func schema_pkg_apis_dashboard_v0alpha1_DashboardSnapshotWithDeleteKey(ref commo
 						},
 					},
 				},
-				Required: []string{"metadata", "spec", "blobs"},
+				Required: []string{"metadata", "spec"},
 			},
 		},
 		Dependencies: []string{
-			SnapshotBlobs{}.OpenAPIModelName(), SnapshotSpec{}.OpenAPIModelName(), "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"},
+			SnapshotSpec{}.OpenAPIModelName(), "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"},
 	}
 }
 
@@ -737,7 +738,8 @@ func schema_pkg_apis_dashboard_v0alpha1_FacetResult(ref common.ReferenceCallback
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(TermFacet{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(TermFacet{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -873,7 +875,8 @@ func schema_pkg_apis_dashboard_v0alpha1_LibraryPanelList(ref common.ReferenceCal
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(LibraryPanel{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(LibraryPanel{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -1015,8 +1018,9 @@ func schema_pkg_apis_dashboard_v0alpha1_LibraryPanelStatus(ref common.ReferenceC
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -1104,7 +1108,8 @@ func schema_pkg_apis_dashboard_v0alpha1_SearchResults(ref common.ReferenceCallba
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardHit{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardHit{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -1138,7 +1143,8 @@ func schema_pkg_apis_dashboard_v0alpha1_SearchResults(ref common.ReferenceCallba
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(FacetResult{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(FacetResult{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -1186,75 +1192,12 @@ func schema_pkg_apis_dashboard_v0alpha1_Snapshot(ref common.ReferenceCallback) c
 							Ref:         ref(SnapshotSpec{}.OpenAPIModelName()),
 						},
 					},
-					"blobs": {
-						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref(SnapshotBlobs{}.OpenAPIModelName()),
-						},
-					},
 				},
-				Required: []string{"metadata", "spec", "blobs"},
+				Required: []string{"metadata", "spec"},
 			},
 		},
 		Dependencies: []string{
-			SnapshotBlobs{}.OpenAPIModelName(), SnapshotSpec{}.OpenAPIModelName(), "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"},
-	}
-}
-
-func schema_pkg_apis_dashboard_v0alpha1_SnapshotBlobReference(ref common.ReferenceCallback) common.OpenAPIDefinition {
-	return common.OpenAPIDefinition{
-		Schema: spec.Schema{
-			SchemaProps: spec.SchemaProps{
-				Type: []string{"object"},
-				Properties: map[string]spec.Schema{
-					"uid": {
-						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
-						},
-					},
-					"size": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"integer"},
-							Format: "int64",
-						},
-					},
-					"hash": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-					"contentType": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-				},
-				Required: []string{"uid"},
-			},
-		},
-	}
-}
-
-func schema_pkg_apis_dashboard_v0alpha1_SnapshotBlobs(ref common.ReferenceCallback) common.OpenAPIDefinition {
-	return common.OpenAPIDefinition{
-		Schema: spec.Schema{
-			SchemaProps: spec.SchemaProps{
-				Type: []string{"object"},
-				Properties: map[string]spec.Schema{
-					"dashboard": {
-						SchemaProps: spec.SchemaProps{
-							Ref: ref(SnapshotBlobReference{}.OpenAPIModelName()),
-						},
-					},
-				},
-			},
-		},
-		Dependencies: []string{
-			SnapshotBlobReference{}.OpenAPIModelName()},
+			SnapshotSpec{}.OpenAPIModelName(), "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"},
 	}
 }
 
@@ -1321,7 +1264,8 @@ func schema_pkg_apis_dashboard_v0alpha1_SnapshotList(ref common.ReferenceCallbac
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(Snapshot{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(Snapshot{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -1411,13 +1355,6 @@ func schema_pkg_apis_dashboard_v0alpha1_SnapshotSpec(ref common.ReferenceCallbac
 					"externalUrl": {
 						SchemaProps: spec.SchemaProps{
 							Description: "The external URL where the snapshot can be seen",
-							Type:        []string{"string"},
-							Format:      "",
-						},
-					},
-					"externalDeleteUrl": {
-						SchemaProps: spec.SchemaProps{
-							Description: "The server-provided URL for deleting the external snapshot",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -1547,7 +1484,8 @@ func schema_pkg_apis_dashboard_v0alpha1_SortableFields(ref common.ReferenceCallb
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(SortableField{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(SortableField{}.OpenAPIModelName()),
 									},
 								},
 							},

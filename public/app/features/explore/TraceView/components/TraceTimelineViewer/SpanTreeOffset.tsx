@@ -13,24 +13,22 @@
 // limitations under the License.
 
 import { css } from '@emotion/css';
-import cx from 'clsx';
+import cx from 'classnames';
 import { get as _get } from 'lodash';
 import * as React from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Icon, stylesFactory, withTheme2 } from '@grafana/ui';
 
+import { autoColor } from '../Theme';
 import { type TraceSpan } from '../types/trace';
 import spanAncestorIds from '../utils/span-ancestor-ids';
 
 export const getStyles = stylesFactory((theme: GrafanaTheme2) => ({
   SpanTreeOffset: css({
     label: 'SpanTreeOffset',
-    color: theme.colors.text.primary,
+    color: autoColor(theme, '#000'),
     position: 'relative',
-    display: 'inline-flex',
-    alignSelf: 'stretch',
-    alignItems: 'stretch',
   }),
   SpanTreeOffsetParent: css({
     label: 'SpanTreeOffsetParent',
@@ -40,7 +38,7 @@ export const getStyles = stylesFactory((theme: GrafanaTheme2) => ({
   }),
   indentGuide: css({
     label: 'indentGuide',
-    /* 1px guide on the left, then 1rem for the chevron/dash */
+    /* The size of the indentGuide is based off of the iconWrapper */
     paddingRight: '1rem',
     height: '100%',
     display: 'inline-flex',
@@ -50,13 +48,13 @@ export const getStyles = stylesFactory((theme: GrafanaTheme2) => ({
     '&::before': {
       content: '""',
       paddingLeft: '1px',
-      backgroundColor: theme.colors.border.weak,
+      backgroundColor: autoColor(theme, 'lightgrey'),
     },
   }),
   indentGuideActive: css({
     label: 'indentGuideActive',
     '&::before': {
-      backgroundColor: theme.colors.border.strong,
+      backgroundColor: autoColor(theme, '#777'),
     },
   }),
   indentGuideThin: css({
@@ -66,13 +64,10 @@ export const getStyles = stylesFactory((theme: GrafanaTheme2) => ({
     label: 'iconWrapper',
     position: 'absolute',
     right: 0,
-    top: 0,
-    bottom: 0,
+    height: '100%',
+    paddingTop: '1px',
     width: '1rem',
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    lineHeight: 0,
+    textAlign: 'center',
   }),
 }));
 

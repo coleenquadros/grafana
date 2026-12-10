@@ -11,13 +11,8 @@ export const getFocusStyle = (theme: GrafanaTheme2) =>
   });
 
 export const sharedInputStyle = (theme: GrafanaTheme2, invalid = false) => {
-  const visualRefreshEnabled = theme.flags.visualDesignRefresh;
-  let borderColor = invalid ? theme.colors.error.border : theme.components.input.borderColor;
-  let borderColorHover = invalid ? theme.colors.error.shade : theme.components.input.borderHover;
-  if (visualRefreshEnabled) {
-    borderColor = invalid ? theme.colors.error.border : theme.components.input.borderColor;
-    borderColorHover = invalid ? theme.colors.error.borderEmphasis : theme.components.input.borderHover;
-  }
+  const borderColor = invalid ? theme.colors.error.border : theme.components.input.borderColor;
+  const borderColorHover = invalid ? theme.colors.error.shade : theme.components.input.borderHover;
   const background = theme.components.input.background;
   const textColor = theme.components.input.text;
 
@@ -30,7 +25,6 @@ export const sharedInputStyle = (theme: GrafanaTheme2, invalid = false) => {
     css({
       background,
       lineHeight: theme.typography.body.lineHeight,
-      minHeight: theme.spacing(theme.components.height.md),
       fontSize: theme.typography.size.md,
       color: textColor,
       border: `1px solid ${borderColor}`,
@@ -91,14 +85,14 @@ export function getPropertiesForButtonSize(size: ComponentSize, theme: GrafanaTh
 
     case 'lg':
       return {
-        padding: 2,
+        padding: 3,
         fontSize: theme.typography.size.lg,
         height: theme.components.height.lg,
       };
     case 'md':
     default:
       return {
-        padding: 1.5,
+        padding: 2,
         fontSize: theme.typography.size.md,
         height: theme.components.height.md,
       };

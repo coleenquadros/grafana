@@ -6,8 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
@@ -29,7 +31,8 @@ func TestIntegrationProvisioning_SyncQuotaHandling(t *testing.T) {
 				"../testdata/all-panels.json":   "dashboard1.json",
 				"../testdata/text-options.json": "dashboard2.json",
 			},
-			SkipSync: true,
+			SkipSync:               true,
+			SkipResourceAssertions: true,
 		}
 		helper.CreateLocalRepo(t, testRepo)
 		helper.SyncAndWait(t, repo, nil)
@@ -72,7 +75,8 @@ func TestIntegrationProvisioning_SyncQuotaHandling(t *testing.T) {
 			Copies: map[string]string{
 				"../testdata/all-panels.json": "dashboard1.json",
 			},
-			SkipSync: true,
+			SkipSync:               true,
+			SkipResourceAssertions: true,
 		}
 		helper.CreateLocalRepo(t, testRepo)
 		helper.SyncAndWait(t, repo, nil)
@@ -117,7 +121,8 @@ func TestIntegrationProvisioning_SyncQuotaHandling(t *testing.T) {
 				"../testdata/all-panels.json":   "dashboard1.json",
 				"../testdata/text-options.json": "dashboard2.json",
 			},
-			SkipSync: true,
+			SkipSync:               true,
+			SkipResourceAssertions: true,
 		}
 		helper.CreateLocalRepo(t, testRepo)
 		helper.SyncAndWait(t, repo, nil)
@@ -180,7 +185,8 @@ func TestIntegrationProvisioning_SyncQuotaHandling(t *testing.T) {
 			Copies: map[string]string{
 				"../testdata/all-panels.json": "dashboard1.json",
 			},
-			SkipSync: true,
+			SkipSync:               true,
+			SkipResourceAssertions: true,
 		}
 		helper.CreateLocalRepo(t, testRepo)
 		helper.SyncAndWait(t, repo, nil)
@@ -235,7 +241,14 @@ func TestIntegrationProvisioning_SyncQuotaHandling(t *testing.T) {
 			"exactly 1 of the 2 new dashboards should be skipped due to quota")
 
 		// Step 5: Verify partial sync — 1 new dashboard was created (total 2), 1 was skipped
-		helper.RequireRepoDashboardCount(t, repo, 2)
+		require.EventuallyWithT(t, func(collect *assert.CollectT) {
+			dashboards, err := helper.DashboardsV1.Resource.List(t.Context(), metav1.ListOptions{})
+			if !assert.NoError(collect, err) {
+				return
+			}
+			assert.Len(collect, dashboards.Items, 2,
+				"should have 2 dashboards: the original + 1 new (the other was skipped)")
+		}, common.WaitTimeoutDefault, common.WaitIntervalDefault)
 
 		// Step 6: Verify the repo is now at quota (1 folder + 2 dashboards = 3/3)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonQuotaReached)
@@ -258,7 +271,8 @@ func TestIntegrationProvisioning_SyncQuotaHandling(t *testing.T) {
 				"../testdata/all-panels.json":   "subfolder/dashboard1.json",
 				"../testdata/text-options.json": "subfolder/nested/dashboard2.json",
 			},
-			SkipSync: true,
+			SkipSync:               true,
+			SkipResourceAssertions: true,
 		}
 		helper.CreateLocalRepo(t, testRepo)
 		helper.SyncAndWait(t, repo, nil)
@@ -277,7 +291,7 @@ func TestIntegrationProvisioning_SyncQuotaHandling(t *testing.T) {
 		err = os.WriteFile(filepath.Join(repoPath, "new_a", "dashboard_new1.json"), newDash1Content, 0o600)
 		require.NoError(t, err, "should be able to write new_a/dashboard_new1.json")
 
-		newDash2Content := strings.Replace(string(helper.LoadFile("../testdata/timeline-demo.json")), `"name": "mIJjFy8Kz"`, `"name": "quota-nested-extra"`, 1)
+		newDash2Content := strings.Replace(string(helper.LoadFile("../testdata/timeline-demo.json")), `"uid": "mIJjFy8Kz"`, `"uid": "quota-nested-extra"`, 1)
 		err = os.MkdirAll(filepath.Join(repoPath, "new_b"), 0o750)
 		require.NoError(t, err)
 		err = os.WriteFile(filepath.Join(repoPath, "new_b", "dashboard_new2.json"), []byte(newDash2Content), 0o600)
@@ -323,7 +337,21 @@ func TestIntegrationProvisioning_SyncQuotaHandling(t *testing.T) {
 		// Step 5: Verify no new dashboards were created. One new folder consumes the last quota slot,
 		// so its sibling dashboard is skipped due to quota. The other folder fails creation,
 		// so its child dashboard is skipped because the parent folder could not be created.
-		helper.RequireRepoDashboardCount(t, repo, 2)
+		require.EventuallyWithT(t, func(collect *assert.CollectT) {
+			dashboards, err := helper.DashboardsV1.Resource.List(t.Context(), metav1.ListOptions{})
+			if !assert.NoError(collect, err) {
+				return
+			}
+			var repoDashboardCount int
+			for _, d := range dashboards.Items {
+				managerID, _, _ := unstructured.NestedString(d.Object, "metadata", "annotations", "grafana.app/managerId")
+				if managerID == repo {
+					repoDashboardCount++
+				}
+			}
+			assert.Equal(collect, 2, repoDashboardCount,
+				"should still have only 2 dashboards: both new dashboards were skipped due to quota")
+		}, common.WaitTimeoutDefault, common.WaitIntervalDefault)
 
 		// Should have 4 folders: root + subfolder + subfolder/nested + 1 new (the other was skipped)
 		helper.RequireRepoFolderCount(t, repo, 4)
@@ -346,7 +374,8 @@ func TestIntegrationProvisioning_SyncQuotaHandling(t *testing.T) {
 				"../testdata/text-options.json":  "dashboard2.json",
 				"../testdata/timeline-demo.json": "dashboard3.json",
 			},
-			SkipSync: true,
+			SkipSync:               true,
+			SkipResourceAssertions: true,
 		}
 		helper.CreateLocalRepo(t, testRepo)
 		helper.SyncAndWait(t, repo, nil)
@@ -393,7 +422,8 @@ func TestIntegrationProvisioning_SyncQuotaHandling(t *testing.T) {
 				"../testdata/text-options.json":  "dashboard2.json",
 				"../testdata/timeline-demo.json": "dashboard3.json",
 			},
-			SkipSync: true,
+			SkipSync:               true,
+			SkipResourceAssertions: true,
 		}
 		helper.CreateLocalRepo(t, testRepo)
 		helper.SyncAndWait(t, repo, nil)

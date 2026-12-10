@@ -45,13 +45,8 @@ func NewInstrumentedBucket(bucket CDKBucket, reg prometheus.Registerer) *Instrum
 	b := &InstrumentedBucket{
 		bucket: bucket,
 		latency: promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
-			Name:    "grafana_cdk_blobstorage_latency_seconds",
-			Help:    "Time spent on blob storage operations, by operation and status.",
+			Name:    "cdk_blobstorage_latency_seconds",
 			Buckets: prometheus.ExponentialBuckets(0.008, 4, 7),
-
-			NativeHistogramBucketFactor:     1.1,
-			NativeHistogramMaxBucketNumber:  160,
-			NativeHistogramMinResetDuration: time.Hour,
 		}, []string{cdkBucketOperationLabel, cdkBucketStatusLabel}),
 	}
 	return b

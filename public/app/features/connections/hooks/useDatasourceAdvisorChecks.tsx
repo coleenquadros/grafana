@@ -7,7 +7,7 @@ import {
   useGetCheckTypeQuery,
 } from '@grafana/api-clients/rtkq/advisor/v0alpha1';
 import { PluginExtensionPoints } from '@grafana/data';
-import { usePluginFunctions } from '@grafana/runtime';
+import { config, usePluginFunctions } from '@grafana/runtime';
 
 export type FailureSeverity = 'high' | 'low';
 
@@ -36,20 +36,19 @@ type CreateChecksFn = () => {
   };
 };
 
+export function isAdvisorEnabled(): boolean {
+  return Boolean(config.featureToggles.grafanaAdvisor && config.featureToggles.advisorDatasourceIntegration);
+}
+
 interface AdvisorCheckContextValue {
   check?: Check;
   isLoading: boolean;
-  isAvailable: boolean;
   retryCheck?: (checkName: string, itemID: string) => void;
   createChecks?: () => void;
   isCreatingChecks?: boolean;
 }
 
-// Data produced by the bridge from the plugin's hook functions; availability is
-// derived by the provider, not the bridge, so it's excluded here.
-type AdvisorCheckData = Omit<AdvisorCheckContextValue, 'isAvailable'>;
-
-const AdvisorCheckContext = createContext<AdvisorCheckContextValue>({ isLoading: false, isAvailable: false });
+const AdvisorCheckContext = createContext<AdvisorCheckContextValue>({ isLoading: false });
 
 /**
  * Provides advisor check data to descendant hooks via context.
@@ -57,7 +56,8 @@ const AdvisorCheckContext = createContext<AdvisorCheckContextValue>({ isLoading:
  * only after they are loaded, avoiding React hook ordering violations.
  */
 export function AdvisorCheckProvider({ children }: { children: ReactNode }) {
-  const [advisorData, setAdvisorData] = useState<AdvisorCheckData | null>(null);
+  const enabled = isAdvisorEnabled();
+  const [advisorData, setAdvisorData] = useState<AdvisorCheckContextValue | null>(null);
 
   const { functions: completedChecksFns, isLoading: isLoadingCompletedChecks } = usePluginFunctions<CompletedChecksFn>({
     extensionPointId: PluginExtensionPoints.AdvisorCompletedChecks,
@@ -72,18 +72,23 @@ export function AdvisorCheckProvider({ children }: { children: ReactNode }) {
   const completedChecksFn = completedChecksFns.find((f) => f.pluginId === ADVISOR_PLUGIN_ID)?.fn;
   const retryCheckFn = retryCheckFns.find((f) => f.pluginId === ADVISOR_PLUGIN_ID)?.fn;
   const createChecksFn = createChecksFns.find((f) => f.pluginId === ADVISOR_PLUGIN_ID)?.fn;
-  const isLoadingPlugins = isLoadingCompletedChecks || isLoadingRetryChecks || isLoadingCreateChecks;
-  const isPluginReady = !isLoadingPlugins && !!completedChecksFn && !!retryCheckFn;
+  const isPluginReady =
+    enabled &&
+    !isLoadingCompletedChecks &&
+    !isLoadingRetryChecks &&
+    !isLoadingCreateChecks &&
+    !!completedChecksFn &&
+    !!retryCheckFn;
 
   const contextValue = useMemo<AdvisorCheckContextValue>(() => {
-    if (!isPluginReady) {
-      return { isLoading: isLoadingPlugins, isAvailable: false };
+    if (!enabled) {
+      return { isLoading: false };
     }
-    if (!advisorData) {
-      return { isLoading: true, isAvailable: true };
+    if (!isPluginReady || !advisorData) {
+      return { isLoading: true };
     }
-    return { ...advisorData, isAvailable: true };
-  }, [isPluginReady, isLoadingPlugins, advisorData]);
+    return advisorData;
+  }, [enabled, isPluginReady, advisorData]);
 
   return (
     <AdvisorCheckContext.Provider value={contextValue}>
@@ -114,13 +119,13 @@ function AdvisorCheckBridge({
   completedChecksFn: CompletedChecksFn;
   retryCheckFn: RetryCheckFn;
   createChecksFn?: CreateChecksFn;
-  onChange: (value: AdvisorCheckData) => void;
+  onChange: (value: AdvisorCheckContextValue) => void;
 }) {
   const completedChecks = completedChecksFn({ checkType: 'datasource' });
   const retryCheckResult = retryCheckFn();
   const createChecksResult = createChecksFn?.();
 
-  const check = getLatestCheck(completedChecks?.data?.items);
+  const check = completedChecks?.data?.items?.[0]; // Given a type, the list of items will contain only the last one for that type
   const isLoading = completedChecks == null || completedChecks.isLoading || !completedChecks.isCompleted;
   const retryCheck = retryCheckResult?.retryCheck;
   const createChecks = createChecksResult?.createChecks;
@@ -151,10 +156,6 @@ export type DatasourceFailuresResult = {
   /** Map of datasource UID to the highest severity among its failures. Only datasources with at least one failure are included. */
   datasourceFailureByUID: Map<string, DatasourceFailureDetails>;
   isLoading: boolean;
-  /** Whether the advisor plugin is available to evaluate datasources. */
-  isAvailable: boolean;
-  /** Whether advisor has produced a completed datasource check. When false, no datasource has been evaluated yet. */
-  hasCheck: boolean;
 };
 
 /**
@@ -162,10 +163,11 @@ export type DatasourceFailuresResult = {
  * advisor check, to the highest severity among their failures.
  */
 export function useDatasourceFailureByUID(): DatasourceFailuresResult {
-  const { check, isLoading, isAvailable } = useContext(AdvisorCheckContext);
+  const enabled = isAdvisorEnabled();
+  const { check, isLoading } = useLatestDatasourceCheck();
   const { data: checkType, isLoading: isCheckTypeLoading } = useGetCheckTypeQuery(
     { name: 'datasource' },
-    { skip: !isAvailable }
+    { skip: !enabled }
   );
 
   const datasourceFailureByUID = useMemo(() => {
@@ -189,27 +191,7 @@ export function useDatasourceFailureByUID(): DatasourceFailuresResult {
     return byUID;
   }, [check, checkType]);
 
-  // A check object can exist before it has produced a report (created but not
-  // yet completed); only treat it as evaluated once the report is present.
-  const hasCheck = Boolean(check?.status?.report);
-
-  return { datasourceFailureByUID, isLoading: isLoading || isCheckTypeLoading, isAvailable, hasCheck };
-}
-
-/**
- * Returns the most recently created check. The advisor API returns every check for
- * the type ordered by name (not by date), so the latest report must be selected by
- * creationTimestamp rather than by list position.
- */
-function getLatestCheck(checks: Check[] | undefined): Check | undefined {
-  if (!checks?.length) {
-    return undefined;
-  }
-  return checks.reduce((latest, current) => {
-    const latestTime = new Date(latest.metadata.creationTimestamp ?? 0).getTime();
-    const currentTime = new Date(current.metadata.creationTimestamp ?? 0).getTime();
-    return currentTime > latestTime ? current : latest;
-  });
+  return { datasourceFailureByUID, isLoading: isLoading || isCheckTypeLoading };
 }
 
 function getStepMap(checkType: CheckType | undefined): Map<string, CheckType['spec']['steps'][number]> {
@@ -230,7 +212,7 @@ export function useRetryDatasourceAdvisorCheck(): (datasourceUID: string) => Pro
   return useCallback(
     async (datasourceUID: string) => {
       const checkName = check?.metadata.name;
-      if (!checkName || !retryCheck) {
+      if (!isAdvisorEnabled() || !checkName || !retryCheck) {
         return;
       }
 
@@ -250,7 +232,7 @@ export function useCreateDatasourceAdvisorChecks(): {
   isAvailable: boolean;
 } {
   const { createChecks, isCreatingChecks } = useContext(AdvisorCheckContext);
-  const isAvailable = Boolean(createChecks);
+  const isAvailable = isAdvisorEnabled() && Boolean(createChecks);
 
   const runCreateChecks = useCallback(() => {
     if (!isAvailable || !createChecks) {

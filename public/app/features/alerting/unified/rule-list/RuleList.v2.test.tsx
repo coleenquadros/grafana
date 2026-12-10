@@ -1,20 +1,17 @@
-import { HttpResponse } from 'msw';
+import { HttpResponse, http } from 'msw';
 import { render, testWithFeatureToggles, waitFor } from 'test/test-utils';
 import { byRole, byTestId } from 'testing-library-selector';
 
 import { OrgRole } from '@grafana/data';
-import { selectors } from '@grafana/e2e-selectors';
-import { setPluginComponentsHook, setPluginLinksHook, setReturnToPreviousHook } from '@grafana/runtime';
+import { setPluginComponentsHook, setPluginLinksHook } from '@grafana/runtime';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { setupMswServer } from '../mockApi';
 import { grantUserPermissions, grantUserRole, mockDataSource } from '../mocks';
 import { setGrafanaRuleGroupExportResolver } from '../mocks/server/configure';
 import { alertingFactory } from '../mocks/server/db';
-import { setupAutoSyncConfig } from '../mocks/server/handlers/k8s/config.k8s';
 import { type RulesFilter } from '../search/rulesSearchParser';
 import { setupDataSources } from '../testSetup/datasources';
-import { setupPrometheusAlertingPlugin } from '../testSetup/prometheusAlertingPlugin';
 
 import RuleListPage, { RuleListActions } from './RuleList.v2';
 import { loadDefaultSavedSearch } from './filter/useSavedSearches';
@@ -60,11 +57,10 @@ const ui = {
     grouped: byRole('radio', { name: /grouped/i }),
     list: byRole('radio', { name: /list/i }),
   },
-  searchInput: byTestId(selectors.pages.Alerting.searchInput),
+  searchInput: byTestId('search-query-input'),
 };
 
 setPluginLinksHook(() => ({ links: [], isLoading: false }));
-setReturnToPreviousHook(() => () => {});
 setPluginComponentsHook(() => ({ components: [], isLoading: false }));
 
 grantUserPermissions([AccessControlAction.AlertingRuleExternalRead]);
@@ -81,69 +77,69 @@ describe('RuleListPage v2', () => {
 
     // Wait for the lazy-loaded RulesFilterV2 (Suspense) to settle before asserting
     await waitFor(() => expect(ui.searchInput.get()).toBeInTheDocument());
-    expect(await ui.groupedView.find()).toBeInTheDocument();
+    expect(ui.groupedView.get()).toBeInTheDocument();
     expect(ui.filterView.query()).not.toBeInTheDocument();
   });
 
-  it('should show grouped view when invalid view parameter is provided', async () => {
+  it('should show grouped view when invalid view parameter is provided', () => {
     render(<RuleListPage />, {
       historyOptions: {
         initialEntries: ['/?view=invalid'],
       },
     });
 
-    expect(await ui.groupedView.find()).toBeInTheDocument();
+    expect(ui.groupedView.get()).toBeInTheDocument();
     expect(ui.filterView.query()).not.toBeInTheDocument();
   });
 
-  it('should show list view when "view=list" URL parameter is present', async () => {
+  it('should show list view when "view=list" URL parameter is present', () => {
     render(<RuleListPage />, { historyOptions: { initialEntries: ['/?view=list'] } });
 
-    expect(await ui.filterView.find()).toBeInTheDocument();
+    expect(ui.filterView.get()).toBeInTheDocument();
     expect(ui.groupedView.query()).not.toBeInTheDocument();
   });
 
-  it('should show grouped view when only group filter is applied', async () => {
+  it('should show grouped view when only group filter is applied', () => {
     render(<RuleListPage />, { historyOptions: { initialEntries: ['/?search=group:cpu-usage'] } });
 
-    expect(await ui.groupedView.find()).toBeInTheDocument();
+    expect(ui.groupedView.get()).toBeInTheDocument();
     expect(ui.filterView.query()).not.toBeInTheDocument();
   });
 
-  it('should show grouped view when only namespace filter is applied', async () => {
+  it('should show grouped view when only namespace filter is applied', () => {
     render(<RuleListPage />, { historyOptions: { initialEntries: ['/?search=namespace:global'] } });
 
-    expect(await ui.groupedView.find()).toBeInTheDocument();
+    expect(ui.groupedView.get()).toBeInTheDocument();
     expect(ui.filterView.query()).not.toBeInTheDocument();
   });
 
-  it('should show grouped view when both group and namespace filters are applied', async () => {
+  it('should show grouped view when both group and namespace filters are applied', () => {
     render(<RuleListPage />, { historyOptions: { initialEntries: ['/?search=group:cpu-usage namespace:global'] } });
 
-    expect(await ui.groupedView.find()).toBeInTheDocument();
+    expect(ui.groupedView.get()).toBeInTheDocument();
     expect(ui.filterView.query()).not.toBeInTheDocument();
   });
 
-  it('should show list view when group and namespace filters are combined with other filter types', async () => {
+  it('should show list view when group and namespace filters are combined with other filter types', () => {
     render(<RuleListPage />, {
       historyOptions: { initialEntries: ['/?search=group:cpu-usage namespace:global state:firing'] },
     });
 
-    expect(await ui.filterView.find()).toBeInTheDocument();
+    expect(ui.filterView.get()).toBeInTheDocument();
     expect(ui.groupedView.query()).not.toBeInTheDocument();
   });
 
-  it('should show grouped view when view parameter is empty', async () => {
+  it('should show grouped view when view parameter is empty', () => {
     render(<RuleListPage />, { historyOptions: { initialEntries: ['/?view='] } });
 
-    expect(await ui.groupedView.find()).toBeInTheDocument();
+    expect(ui.groupedView.get()).toBeInTheDocument();
     expect(ui.filterView.query()).not.toBeInTheDocument();
   });
 
-  it('should show grouped view when search parameter is empty', async () => {
+  it('should show grouped view when search parameter is empty', () => {
     render(<RuleListPage />, { historyOptions: { initialEntries: ['/?search='] } });
 
-    expect(await ui.groupedView.find()).toBeInTheDocument();
+    expect(ui.groupedView.get()).toBeInTheDocument();
     expect(ui.filterView.query()).not.toBeInTheDocument();
   });
 
@@ -156,33 +152,33 @@ describe('RuleListPage v2', () => {
     { filterType: 'labels', searchQuery: 'label:team=backend' },
     { filterType: 'ruleHealth', searchQuery: 'health:error' },
     { filterType: 'contactPoint', searchQuery: 'contactPoint:slack' },
-  ])('should show list view when %s filter is applied', async ({ filterType, searchQuery }) => {
+  ])('should show list view when %s filter is applied', ({ filterType, searchQuery }) => {
     render(<RuleListPage />, { historyOptions: { initialEntries: [`/?search=${encodeURIComponent(searchQuery)}`] } });
 
-    expect(await ui.filterView.find()).toBeInTheDocument();
+    expect(ui.filterView.get()).toBeInTheDocument();
     expect(ui.groupedView.query()).not.toBeInTheDocument();
   });
 
-  it('should show list view when "view=list" URL parameter is present with group filter', async () => {
+  it('should show list view when "view=list" URL parameter is present with group filter', () => {
     render(<RuleListPage />, { historyOptions: { initialEntries: ['/?view=list&search=group:cpu-usage'] } });
 
-    expect(await ui.filterView.find()).toBeInTheDocument();
+    expect(ui.filterView.get()).toBeInTheDocument();
     expect(ui.groupedView.query()).not.toBeInTheDocument();
   });
 
-  it('should show list view when "view=list" URL parameter is present with namespace filter', async () => {
+  it('should show list view when "view=list" URL parameter is present with namespace filter', () => {
     render(<RuleListPage />, { historyOptions: { initialEntries: ['/?view=list&search=namespace:global'] } });
 
-    expect(await ui.filterView.find()).toBeInTheDocument();
+    expect(ui.filterView.get()).toBeInTheDocument();
     expect(ui.groupedView.query()).not.toBeInTheDocument();
   });
 
-  it('should show list view when "view=list" URL parameter is present with both group and namespace filters', async () => {
+  it('should show list view when "view=list" URL parameter is present with both group and namespace filters', () => {
     render(<RuleListPage />, {
       historyOptions: { initialEntries: ['/?view=list&search=group:cpu-usage namespace:global'] },
     });
 
-    expect(await ui.filterView.find()).toBeInTheDocument();
+    expect(ui.filterView.get()).toBeInTheDocument();
     expect(ui.groupedView.query()).not.toBeInTheDocument();
   });
 });
@@ -213,22 +209,22 @@ describe('RuleListActions', () => {
     { permissions: [AccessControlAction.AlertingRuleCreate] },
     { permissions: [AccessControlAction.AlertingRuleExternalWrite] },
     { permissions: [AccessControlAction.AlertingRuleCreate, AccessControlAction.AlertingRuleExternalWrite] },
-  ])('should show "New alert rule" button when the user has $permissions permissions', async ({ permissions }) => {
+  ])('should show "New alert rule" button when the user has $permissions permissions', ({ permissions }) => {
     grantUserPermissions(permissions);
 
     render(<RuleListActions />);
 
-    expect(await ui.newRuleButton.find()).toBeInTheDocument();
+    expect(ui.newRuleButton.get()).toBeInTheDocument();
     expect(ui.moreButton.get()).toBeInTheDocument();
   });
 
-  it('should not show "New alert rule" button when user has no permissions to create rules', async () => {
+  it('should not show "New alert rule" button when user has no permissions to create rules', () => {
     grantUserPermissions([]);
 
     render(<RuleListActions />);
 
-    expect(await ui.moreButton.find()).toBeInTheDocument();
     expect(ui.newRuleButton.query()).not.toBeInTheDocument();
+    expect(ui.moreButton.get()).toBeInTheDocument();
   });
 
   it('should only show New alert rule for export when the user has view Grafana rules permission', async () => {
@@ -285,7 +281,9 @@ describe('RuleListActions', () => {
   });
 
   describe('Import Alert Rules', () => {
-    it('should show "Import alert rules" option when user has required permissions', async () => {
+    testWithFeatureToggles({ enable: ['alertingMigrationUI'] });
+
+    it('should show "Import alert rules" option when user has required permissions and feature toggle is enabled', async () => {
       grantUserPermissions([
         AccessControlAction.AlertingRuleRead,
         AccessControlAction.AlertingRuleCreate,
@@ -332,9 +330,9 @@ describe('RuleListActions', () => {
   describe('Import to Grafana Alerting Wizard', () => {
     testWithFeatureToggles({ enable: ['alertingMigrationWizardUI'] });
 
-    it('shows "Import to Grafana Alerting" for a non-admin with import permissions', async () => {
-      grantUserRole(OrgRole.Editor);
-      grantUserPermissions([AccessControlAction.AlertingRuleCreate, AccessControlAction.AlertingProvisioningSetStatus]);
+    it('should show "Import to Grafana Alerting" option when user is admin with required permissions', async () => {
+      grantUserRole(OrgRole.Admin);
+      grantUserPermissions([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingNotificationsWrite]);
 
       const { user } = render(<RuleListActions />);
       await user.click(ui.moreButton.get());
@@ -343,22 +341,8 @@ describe('RuleListActions', () => {
       expect(ui.menuOptions.importToGma.query(menu)).toBeInTheDocument();
     });
 
-    it('shows the wizard instead of "Import alert rules", never both', async () => {
-      grantUserPermissions([
-        AccessControlAction.AlertingRuleRead,
-        AccessControlAction.AlertingRuleCreate,
-        AccessControlAction.AlertingProvisioningSetStatus,
-      ]);
-
-      const { user } = render(<RuleListActions />);
-      await user.click(ui.moreButton.get());
-      const menu = await ui.moreMenu.find();
-
-      expect(ui.menuOptions.importToGma.get(menu)).toBeInTheDocument();
-      expect(ui.menuOptions.importAlertRules.query(menu)).not.toBeInTheDocument();
-    });
-
-    it('does not show "Import to Grafana Alerting" without import permissions', async () => {
+    it('should not show "Import to Grafana Alerting" option when user is not admin', async () => {
+      grantUserRole(OrgRole.Viewer);
       grantUserPermissions([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingNotificationsWrite]);
 
       const { user } = render(<RuleListActions />);
@@ -457,63 +441,58 @@ describe('RuleListActions', () => {
     });
   });
 
-  describe('Auto-sync Mimir Alertmanager — disables Alertmanager import menu items', () => {
+  describe('Auto-sync Mimir Alertmanager — disables import menu items', () => {
     testWithFeatureToggles({
-      enable: ['alerting.syncExternalAlertmanager', 'alertingMigrationWizardUI'],
+      enable: ['alerting.syncExternalAlertmanager', 'alertingMigrationUI', 'alertingMigrationWizardUI'],
     });
 
-    // Drive auto-sync state via the Config resource: for an API-configured org useIsAutoSyncActive
-    // reads spec.externalAlertmanagerSync.datasourceUid, so specUid is the active-sync signal.
-    function mockAutoSync(uid?: string) {
-      setupAutoSyncConfig(server, uid ? { specUid: uid } : {});
+    function mockAdminConfig(uid?: string) {
+      server.use(
+        http.get('/api/v1/ngalert/admin_config', () =>
+          HttpResponse.json({ alertmanagersChoice: 'internal', ...(uid ? { external_alertmanager_uid: uid } : {}) })
+        )
+      );
     }
 
-    // An operator-configured sync leaves spec dormant — grafana.ini is authoritative and the UID
-    // surfaces only in status with origin='ini' — but sync is just as active.
-    function mockIniManagedAutoSync(uid: string) {
-      setupAutoSyncConfig(server, { statusUid: uid, origin: 'ini' });
-    }
-
-    async function findDisabledWizardItem(menu: HTMLElement) {
+    async function findDisabledItem(menu: HTMLElement, role: 'importAlertRules' | 'importToGma') {
       // The menu item renders the disabled reason in its `description` slot, so the accessible
       // name expands beyond the original label — match via a name regex that ignores the suffix.
-      return await byRole('menuitem', { name: /import to grafana alerting/i }).find(menu);
+      return await byRole('menuitem', {
+        name: role === 'importAlertRules' ? /import alert rules/i : /import to grafana alerting/i,
+      }).find(menu);
     }
 
-    it('disables "Import to Grafana Alerting" with a reason when sync is configured for the org', async () => {
-      grantUserRole(OrgRole.Editor);
+    it('disables "Import alert rules" with a reason when sync is configured for the org', async () => {
+      grantUserRole(OrgRole.Admin);
       grantUserPermissions([
+        AccessControlAction.AlertingRuleRead,
         AccessControlAction.AlertingRuleCreate,
         AccessControlAction.AlertingProvisioningSetStatus,
-        AccessControlAction.ActionAlertingNotificationsConfigRead,
       ]);
-      mockAutoSync('mimir-uid');
+      mockAdminConfig('mimir-uid');
 
       const { user } = render(<RuleListActions />);
       await user.click(ui.moreButton.get());
       const menu = await ui.moreMenu.find();
 
-      const item = await findDisabledWizardItem(menu);
+      const item = await findDisabledItem(menu, 'importAlertRules');
       expect(item).toHaveAttribute('aria-disabled', 'true');
       expect(item).not.toHaveAttribute('href');
       expect(item).toHaveTextContent(/auto-sync/i);
     });
 
-    it('disables "Import to Grafana Alerting" when sync is configured through grafana.ini', async () => {
-      grantUserRole(OrgRole.Editor);
-      grantUserPermissions([
-        AccessControlAction.AlertingRuleCreate,
-        AccessControlAction.AlertingProvisioningSetStatus,
-        AccessControlAction.ActionAlertingNotificationsConfigRead,
-      ]);
-      mockIniManagedAutoSync('mimir-uid');
+    it('disables "Import to Grafana Alerting" with a reason when sync is configured for the org', async () => {
+      grantUserRole(OrgRole.Admin);
+      grantUserPermissions([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingNotificationsWrite]);
+      mockAdminConfig('mimir-uid');
 
       const { user } = render(<RuleListActions />);
       await user.click(ui.moreButton.get());
       const menu = await ui.moreMenu.find();
 
-      const item = await findDisabledWizardItem(menu);
+      const item = await findDisabledItem(menu, 'importToGma');
       expect(item).toHaveAttribute('aria-disabled', 'true');
+      expect(item).not.toHaveAttribute('href');
       expect(item).toHaveTextContent(/auto-sync/i);
     });
 
@@ -524,17 +503,75 @@ describe('RuleListActions', () => {
         AccessControlAction.AlertingRuleCreate,
         AccessControlAction.AlertingProvisioningSetStatus,
         AccessControlAction.AlertingNotificationsWrite,
-        AccessControlAction.ActionAlertingNotificationsConfigRead,
       ]);
-      mockAutoSync();
+      mockAdminConfig();
 
       const { user } = render(<RuleListActions />);
       await user.click(ui.moreButton.get());
       const menu = await ui.moreMenu.find();
 
+      const importItem = ui.menuOptions.importAlertRules.get(menu);
       const wizardItem = ui.menuOptions.importToGma.get(menu);
+      expect(importItem).toHaveAttribute('href', '/alerting/import-datasource-managed-rules');
+      expect(importItem).not.toHaveAttribute('aria-disabled', 'true');
       expect(wizardItem).toHaveAttribute('href', '/alerting/import-to-gma');
       expect(wizardItem).not.toHaveAttribute('aria-disabled', 'true');
+    });
+  });
+
+  describe('alertingDisableDMAinUI feature toggle', () => {
+    testWithFeatureToggles({ enable: ['alertingListViewV2', 'alertingDisableDMAinUI'] });
+
+    beforeEach(() => {
+      // Set up data source with manageAlerts enabled to ensure the option would be shown
+      // if not for the feature toggle
+      setupDataSources(
+        mockDataSource({
+          name: 'Prometheus-enabled',
+          uid: 'prometheus-enabled',
+          type: 'prometheus',
+          jsonData: { manageAlerts: true },
+        })
+      );
+    });
+
+    it('should not show "New Data source recording rule" option when alertingDisableDMAinUI is enabled', async () => {
+      grantUserPermissions([AccessControlAction.AlertingRuleExternalWrite]);
+
+      const { user } = render(<RuleListActions />);
+
+      await user.click(ui.moreButton.get());
+      const menu = await ui.moreMenu.find();
+
+      expect(ui.menuOptions.newDataSourceRecordingRule.query(menu)).not.toBeInTheDocument();
+    });
+
+    it('should not show "New alert rule" button when user only has DMA permissions and alertingDisableDMAinUI is enabled', async () => {
+      grantUserPermissions([AccessControlAction.AlertingRuleExternalWrite]);
+
+      render(<RuleListActions />);
+
+      expect(ui.newRuleButton.query()).not.toBeInTheDocument();
+    });
+
+    it('should show "New alert rule" button when user has Grafana rule permissions even with alertingDisableDMAinUI enabled', async () => {
+      grantUserPermissions([AccessControlAction.AlertingRuleCreate]);
+
+      render(<RuleListActions />);
+
+      expect(ui.newRuleButton.get()).toBeInTheDocument();
+    });
+
+    it('should show "New Grafana recording rule" but not "New Data source recording rule" when alertingDisableDMAinUI is enabled', async () => {
+      grantUserPermissions([AccessControlAction.AlertingRuleCreate, AccessControlAction.AlertingRuleExternalWrite]);
+
+      const { user } = render(<RuleListActions />);
+
+      await user.click(ui.moreButton.get());
+      const menu = await ui.moreMenu.find();
+
+      expect(ui.menuOptions.newGrafanaRecordingRule.query(menu)).toBeInTheDocument();
+      expect(ui.menuOptions.newDataSourceRecordingRule.query(menu)).not.toBeInTheDocument();
     });
   });
 });
@@ -545,14 +582,14 @@ describe('RuleListPage v2 - View switching', () => {
     const { user } = render(<RuleListPage />, {
       historyOptions: { initialEntries: ['/?view=list&search=group:cpu-usage namespace:global'] },
     });
-    expect(await ui.filterView.find()).toBeInTheDocument();
+    expect(ui.filterView.get()).toBeInTheDocument();
 
     // Click the "Grouped" view button
     const groupedButton = await ui.modeSelector.grouped.find();
     await user.click(groupedButton);
 
     // Should preserve both filters and switch to grouped view
-    expect(await ui.groupedView.find()).toBeInTheDocument();
+    expect(ui.groupedView.get()).toBeInTheDocument();
     expect(ui.filterView.query()).not.toBeInTheDocument();
 
     // Verify filters are preserved
@@ -567,14 +604,14 @@ describe('RuleListPage v2 - View switching', () => {
         initialEntries: ['/?view=list&search=group:cpu-usage namespace:global state:firing rule:"test"'],
       },
     });
-    expect(await ui.filterView.find()).toBeInTheDocument();
+    expect(ui.filterView.get()).toBeInTheDocument();
 
     // Click the "Grouped" view button
     const groupedButton = await ui.modeSelector.grouped.find();
     await user.click(groupedButton);
 
     // Should clear all filters because other filters are present
-    expect(await ui.groupedView.find()).toBeInTheDocument();
+    expect(ui.groupedView.get()).toBeInTheDocument();
     expect(ui.filterView.query()).not.toBeInTheDocument();
 
     // Verify all filters are cleared
@@ -663,63 +700,5 @@ describe('RuleListPage v2 - Default search auto-apply', () => {
     });
 
     expect(ui.searchInput.get()).toHaveValue('');
-  });
-});
-
-describe('RuleListActions with the Prometheus Alerting plugin', () => {
-  setupPrometheusAlertingPlugin();
-
-  const ui = {
-    newRuleButton: byRole('link', { name: /^new alert rule$/i }),
-    moreButton: byRole('button', { name: /more/i }),
-    moreMenu: byRole('menu'),
-    menuOptions: {
-      newGrafanaRecordingRule: byRole('menuitem', { name: /new grafana recording rule/i }),
-      newDataSourceRecordingRule: byRole('menuitem', { name: /new data source recording rule/i }),
-    },
-  };
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    grantUserRole(OrgRole.Viewer);
-    setupDataSources(
-      mockDataSource({
-        name: 'Prometheus-enabled',
-        uid: 'prometheus-enabled',
-        type: 'prometheus',
-        jsonData: { manageAlerts: true },
-      })
-    );
-  });
-
-  it('stops offering to create a data source recording rule', async () => {
-    grantUserPermissions([AccessControlAction.AlertingRuleCreate, AccessControlAction.AlertingRuleExternalWrite]);
-
-    const { user } = render(<RuleListActions />);
-
-    await user.click(await ui.moreButton.find());
-    const menu = await ui.moreMenu.find();
-
-    expect(ui.menuOptions.newGrafanaRecordingRule.query(menu)).toBeInTheDocument();
-    expect(ui.menuOptions.newDataSourceRecordingRule.query(menu)).not.toBeInTheDocument();
-  });
-
-  it('hides "New alert rule" from someone who could only ever create a data source managed one', async () => {
-    grantUserPermissions([AccessControlAction.AlertingRuleExternalWrite]);
-
-    render(<RuleListActions />);
-
-    expect(await ui.moreButton.find()).toBeInTheDocument();
-    // The plugin check settles a render after the actions first appear, so the button is briefly
-    // there before it goes.
-    await waitFor(() => expect(ui.newRuleButton.query()).not.toBeInTheDocument());
-  });
-
-  it('still offers "New alert rule" to someone who can create Grafana managed rules', async () => {
-    grantUserPermissions([AccessControlAction.AlertingRuleCreate]);
-
-    render(<RuleListActions />);
-
-    expect(await ui.newRuleButton.find()).toBeInTheDocument();
   });
 });

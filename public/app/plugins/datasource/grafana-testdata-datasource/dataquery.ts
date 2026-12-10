@@ -37,18 +37,14 @@ export enum TestDataQueryType {
   USA = 'usa',
   VariablesQuery = 'variables-query',
   ErrorWithSource = 'error_with_source',
-  ErrorsAndNotices = 'errors_and_notices',
-  Exemplars = 'exemplars',
 }
-
-export type StreamingQueryType = 'signal' | 'logs' | 'fetch' | 'traces' | 'watch';
 
 export interface StreamingQuery {
   bands?: number;
   noise: number;
   speed: number;
   spread: number;
-  type: StreamingQueryType;
+  type: 'signal' | 'logs' | 'fetch' | 'traces' | 'watch';
   url?: string;
 }
 
@@ -91,18 +87,6 @@ export interface CSVWave {
   valuesCSV?: string;
 }
 
-export interface ExemplarLabel {
-  name?: string;
-  /**
-   * Number of characters in each generated value (defaults to 16)
-   */
-  length?: number;
-  /**
-   * Optional data link URL; supports ${__value.raw}
-   */
-  link?: string;
-}
-
 /**
  * TODO: Should this live here given it's not used in the dataquery?
  */
@@ -114,10 +98,6 @@ export interface Scenario {
   stringInput: string;
 }
 
-export type TestDataErrorType = 'server_panic' | 'frontend_exception' | 'frontend_observable';
-
-export type TestDataErrorSource = 'plugin' | 'downstream';
-
 export interface TestDataDataQuery extends common.DataQuery {
   alias?: string;
   channel?: string;
@@ -128,13 +108,11 @@ export interface TestDataDataQuery extends common.DataQuery {
    * Drop percentage (the chance we will lose a point 0-100)
    */
   dropPercent?: number;
-  errorType?: TestDataErrorType;
+  errorType?: 'server_panic' | 'frontend_exception' | 'frontend_observable';
   flamegraphDiff?: boolean;
   labels?: string;
   levelColumn?: boolean;
   lines?: number;
-  min?: number;
-  max?: number;
   nodes?: NodesQuery;
   points?: Array<Array<string | number>>;
   pulseWave?: PulseWaveQuery;
@@ -146,12 +124,8 @@ export interface TestDataDataQuery extends common.DataQuery {
   stream?: StreamingQuery;
   stringInput?: string;
   usa?: USAQuery;
-  errorSource?: TestDataErrorSource;
+  errorSource?: 'plugin' | 'downstream';
   errorProbability?: number;
   errorMessage?: string;
   errorStatusCode?: number;
-  queryDelay?: string;
-  queryDelayVariability?: number;
-  exemplarCount?: number;
-  exemplarLabels?: ExemplarLabel[];
 }

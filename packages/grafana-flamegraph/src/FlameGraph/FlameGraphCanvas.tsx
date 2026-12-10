@@ -9,6 +9,7 @@ import {
   type ColorScheme,
   type ColorSchemeDiff,
   type PaneView,
+  type SelectedView,
   type ViewMode,
   type TextAlign,
 } from '../types';
@@ -47,8 +48,9 @@ type Props = {
   collapsing?: boolean;
   getExtraContextMenuButtons?: GetExtraContextMenuButtonsFunction;
 
-  viewMode: ViewMode;
-  paneView: PaneView;
+  selectedView?: SelectedView;
+  viewMode?: ViewMode;
+  paneView?: PaneView;
   search: string;
 };
 
@@ -75,6 +77,7 @@ const FlameGraphCanvas = ({
   setCollapsedMap,
   collapsing,
   getExtraContextMenuButtons,
+  selectedView,
   viewMode,
   paneView,
   search,
@@ -233,6 +236,7 @@ const FlameGraphCanvas = ({
           allGroupsCollapsed={Array.from(collapsedMap.values()).every((i) => i.collapsed)}
           allGroupsExpanded={Array.from(collapsedMap.values()).every((i) => !i.collapsed)}
           getExtraContextMenuButtons={getExtraContextMenuButtons}
+          selectedView={selectedView}
           viewMode={viewMode}
           paneView={paneView}
           search={search}

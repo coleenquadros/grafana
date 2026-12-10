@@ -7,7 +7,6 @@ import (
 	"github.com/grafana/grafana-app-sdk/logging"
 	advisor "github.com/grafana/grafana/apps/advisor/pkg/apis/advisor/v0alpha1"
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checks"
-	"github.com/grafana/grafana/apps/advisor/pkg/translations"
 	"github.com/grafana/grafana/pkg/plugins/repo"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginchecker"
 )
@@ -23,15 +22,15 @@ type updateStep struct {
 }
 
 func (s *updateStep) Title() string {
-	return translations.StepTitle(CheckID, UpdateStepID)
+	return "Update check"
 }
 
 func (s *updateStep) Description() string {
-	return translations.StepDescription(CheckID, UpdateStepID)
+	return "Checks if an installed plugins has a newer version available."
 }
 
 func (s *updateStep) Resolution() string {
-	return translations.StepResolution(CheckID, UpdateStepID)
+	return "There are newer versions available for the plugins listed below. We recommend going to the plugin admin page and upgrading to the latest version."
 }
 
 func (s *updateStep) ID() string {
@@ -65,7 +64,10 @@ func (s *updateStep) Run(ctx context.Context, log logging.Logger, _ *advisor.Che
 			p.Name,
 			p.ID,
 			[]advisor.CheckErrorLink{
-				checks.NewErrorLink("upgrade", fmt.Sprintf("/plugins/%s?page=version-history", p.ID)),
+				{
+					Message: "Upgrade",
+					Url:     fmt.Sprintf("/plugins/%s?page=version-history", p.ID),
+				},
 			},
 		)}, nil
 	}

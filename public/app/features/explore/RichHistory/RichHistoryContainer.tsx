@@ -109,9 +109,7 @@ export function RichHistoryContainer(props: Props) {
       richHistorySearchFilters={richHistorySearchFilters}
       updateHistorySettings={updateHistorySettings}
       updateHistorySearchFilters={updateHistorySearchFilters}
-      loadRichHistory={async () => {
-        await loadRichHistory();
-      }}
+      loadRichHistory={loadRichHistory}
       loadMoreRichHistory={loadMoreRichHistory}
       clearRichHistoryResults={clearRichHistoryResults}
     />

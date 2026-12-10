@@ -23,6 +23,9 @@ type DataSourceConnectionQuery struct {
 
 	// The datasource identifier inside the group/version (or UID within legacy grafana apis)
 	Name string `json:"name,omitempty"`
+
+	// The plugin ID
+	Plugin string `json:"plugin,omitempty"`
 }
 
 func (DataSourceConnectionQuery) OpenAPIModelName() string {
@@ -43,7 +46,7 @@ type DataSourceConnection struct {
 
 	Plugin string `json:"plugin,omitempty"`
 
-	Labels map[string]string `json:"labels,omitempty"`
+	// TODO: labels? things the UI would need to show in a list
 }
 
 func (DataSourceConnection) OpenAPIModelName() string {

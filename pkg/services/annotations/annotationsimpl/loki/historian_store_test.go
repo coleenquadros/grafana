@@ -30,7 +30,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/state"
 	"github.com/grafana/grafana/pkg/services/ngalert/state/historian"
 	historymodel "github.com/grafana/grafana/pkg/services/ngalert/state/historian/model"
-	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
+	"github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
@@ -44,7 +44,7 @@ func TestMain(m *testing.M) {
 func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 	tutil.SkipIntegrationTestInShortMode(t)
 
-	sql := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	sql := db.InitTestDB(t)
 
 	mockDashSvc := testutil.NewMockDashboardService(t)
 
@@ -137,13 +137,12 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 
 		t.Run("should return ErrLokiStoreNotFound if rule is not found by ID", func(t *testing.T) {
 			rules := slices.Concat(slices.Collect(maps.Values(dashboardRules))...)
-			// In Postgres ID is integer, so limit range. Zero is excluded because AlertID 0 means "no alert filter".
-			id := rand.Int63n(999) + 1
+			id := rand.Int63n(1000) // in Postgres ID is integer, so limit range
 			// make sure id is not known
 			for slices.IndexFunc(rules, func(rule *ngmodels.AlertRule) bool {
 				return rule.ID == id
 			}) >= 0 {
-				id = rand.Int63n(999) + 1
+				id = rand.Int63n(1000)
 			}
 
 			query := annotations.ItemQuery{
@@ -379,7 +378,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 			})
 			require.Len(t, items, numTransitions)
 
-			for i := range numTransitions {
+			for i := 0; i < numTransitions; i++ {
 				item := items[i]
 				transition := transitions[i]
 
@@ -641,7 +640,7 @@ func TestBuildTransition(t *testing.T) {
 
 func createTestLokiStore(t *testing.T, sql *sqlstore.SQLStore, client lokiQueryClient) *LokiHistorianStore {
 	t.Helper()
-	ruleStore := rulestore.SetupStoreForTesting(t, sql)
+	ruleStore := store.SetupStoreForTesting(t, sql)
 
 	return &LokiHistorianStore{
 		client:    client,
@@ -670,7 +669,7 @@ func createAlertRule(t *testing.T, sql *sqlstore.SQLStore, title string, generat
 	rule.DashboardUID = nil
 	rule.PanelID = nil
 
-	ruleStore := rulestore.SetupStoreForTesting(t, sql)
+	ruleStore := store.SetupStoreForTesting(t, sql)
 	ids, err := ruleStore.InsertAlertRules(context.Background(), nil, []ngmodels.InsertRule{{AlertRule: rule}})
 	require.NoError(t, err)
 	result, err := ruleStore.GetAlertRuleByUID(context.Background(), &ngmodels.GetAlertRuleByUIDQuery{OrgID: rule.OrgID, UID: ids[0].UID})
@@ -702,7 +701,7 @@ func createAlertRuleFromDashboard(t *testing.T, sql *sqlstore.SQLStore, title st
 	if rule.PanelID == nil || (rule.PanelID != nil && *rule.PanelID != *panelID) {
 		rule.PanelID = panelID
 	}
-	ruleStore := rulestore.SetupStoreForTesting(t, sql)
+	ruleStore := store.SetupStoreForTesting(t, sql)
 	ids, err := ruleStore.InsertAlertRules(context.Background(), nil, []ngmodels.InsertRule{{AlertRule: rule}})
 	require.NoError(t, err)
 	result, err := ruleStore.GetAlertRuleByUID(context.Background(), &ngmodels.GetAlertRuleByUIDQuery{OrgID: rule.OrgID, UID: ids[0].UID})
@@ -748,7 +747,7 @@ func genStateTransitions(t *testing.T, num int, start time.Time) []state.StateTr
 		},
 	}
 
-	for i := range num {
+	for i := 0; i < num; i++ {
 		stateVal := rand.Intn(4)
 		if stateVal == int(lastState.State) {
 			stateVal = (stateVal + 1) % 4

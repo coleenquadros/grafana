@@ -124,7 +124,7 @@ export class TemplateSrv implements BaseTemplateSrv {
     this.updateIndex();
   }
 
-  variableInitialized(variable: { name: string }) {
+  variableInitialized(variable: any) {
     this.index[variable.name] = variable;
   }
 
@@ -132,9 +132,6 @@ export class TemplateSrv implements BaseTemplateSrv {
    * @deprecated
    * Use filters property on the request (DataQueryRequest) or if this is called from
    * interpolateVariablesInQueries or applyTemplateVariables it is passed as a new argument
-   *
-   * Must stay sync: plugins and @grafana/scenes still call this as AdHocVariableFilter[].
-   * Making it async crashes query editors (Promise is not an array).
    **/
   getAdhocFilters(datasourceName: string, skipDeprecationWarning?: boolean): AdHocVariableFilter[] {
     let filters: AdHocVariableFilter[] = [];
@@ -255,7 +252,7 @@ export class TemplateSrv implements BaseTemplateSrv {
     return scopedVar.value;
   }
 
-  private getVariableText(scopedVar: ScopedVar, value: unknown) {
+  private getVariableText(scopedVar: ScopedVar, value: any) {
     if (scopedVar.value === value || typeof value !== 'string') {
       return scopedVar.text;
     }

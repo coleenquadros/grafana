@@ -58,9 +58,8 @@ export type QueryLibraryContextType = {
   /**
    * @param isSelectingQuery Selection flow — affects close analytics.
    * @param closedToEditInExplore e.g. "Edit in Explore" — resets details form and emits explore-specific analytics.
-   * @returns false when a close guard blocked the close (e.g. dirty form); true or void when the drawer closed.
    */
-  closeDrawer: (isSelectingQuery?: boolean, closedToEditInExplore?: boolean) => boolean | void;
+  closeDrawer: (isSelectingQuery?: boolean, closedToEditInExplore?: boolean) => void;
   /** Call after the user confirmed leaving unsaved edits so closeDrawer is not blocked by the stale guard. */
   clearCloseGuard: () => void;
   isDrawerOpen: boolean;
@@ -77,25 +76,21 @@ export type QueryLibraryContextType = {
    * used in places like Explore
    * @param query
    * @param app
-   * @param editSavedQueryRef
+   * @param queryLibraryRef
    * @param onCancelEdit
    * @param onUpdateSuccess
-   * @param onSelectQuery
-   * @param mode 'edit' when editing an existing saved query (the default), 'add' when composing a brand-new one
    */
   renderQueryLibraryEditingHeader: (
     query: DataQuery,
     app?: CoreApp,
-    editSavedQueryRef?: string,
+    queryLibraryRef?: string,
     onCancelEdit?: () => void,
     onUpdateSuccess?: () => void,
-    onSelectQuery?: (query: DataQuery) => void,
-    mode?: 'edit' | 'add'
+    onSelectQuery?: (query: DataQuery) => void
   ) => ReactNode;
 
   queryLibraryEnabled: boolean;
   context: string;
-  setContext: (context: string) => void;
   triggerAnalyticsEvent: (
     handleAnalyticEvent: (properties?: QueryLibraryEventsPropertyMap) => void,
     properties?: QueryLibraryEventsPropertyMap,
@@ -146,7 +141,6 @@ export const QueryLibraryContext = createContext<QueryLibraryContextType>({
 
   queryLibraryEnabled: false,
   context: 'unknown',
-  setContext: () => {},
   triggerAnalyticsEvent: () => {},
   onSelectQuery: () => {},
   onFavorite: () => {},

@@ -3,7 +3,6 @@ package bedrock
 import (
 	"context"
 	"errors"
-	"sync/atomic"
 	"time"
 
 	"github.com/grafana/grafana/pkg/storage/unified/search/embed/embedder"
@@ -44,8 +43,6 @@ func (e *DenseEmbedder) EmbedText(ctx context.Context, input embedder.EmbedTextI
 	}
 	inputType := cohereInputType(input.Task)
 
-	// Chunks run concurrently; accumulate tokens atomically.
-	var tokens atomic.Int64
 	results, err := embedder.BatchProcess(ctx, input.Texts, e.batchSize, func(ctx context.Context, texts []string) ([]embedder.Embedding, error) {
 		callCtx, cancel := context.WithTimeoutCause(ctx, callTimeout, ErrCallTimeout)
 		defer cancel()
@@ -53,11 +50,10 @@ func (e *DenseEmbedder) EmbedText(ctx context.Context, input embedder.EmbedTextI
 		res, err := e.client.EmbedTexts(callCtx, e.model, texts, inputType, e.dim)
 		if err != nil {
 			if errors.Is(context.Cause(callCtx), ErrCallTimeout) {
-				return nil, &embedder.RetryableError{Err: ErrCallTimeout}
+				return nil, ErrCallTimeout
 			}
 			return nil, err
 		}
-		tokens.Add(int64(res.InputTokens))
 		if input.Normalize {
 			embedder.NormalizeDenseBatch(res.Vectors)
 		}
@@ -68,10 +64,9 @@ func (e *DenseEmbedder) EmbedText(ctx context.Context, input embedder.EmbedTextI
 		return out, nil
 	})
 	if err != nil {
-		// Successful chunks were still billed; surface their tokens with the error.
-		return embedder.EmbedTextOutput{InputTokens: int(tokens.Load())}, err
+		return embedder.EmbedTextOutput{}, err
 	}
-	return embedder.EmbedTextOutput{Embeddings: results, InputTokens: int(tokens.Load())}, nil
+	return embedder.EmbedTextOutput{Embeddings: results}, nil
 }
 
 // cohereInputType maps generic task names to Cohere's input_type values.

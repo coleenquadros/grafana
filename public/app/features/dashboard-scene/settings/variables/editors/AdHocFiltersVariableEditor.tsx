@@ -9,7 +9,7 @@ import {
   getDataSourceRef,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { reportInteraction, getDataSourceInstance } from '@grafana/runtime';
+import { config, getDataSourceSrv, reportInteraction } from '@grafana/runtime';
 import { AdHocFiltersVariable, type AdHocFilterWithLabels, type SceneVariable } from '@grafana/scenes';
 import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
 
@@ -47,7 +47,7 @@ export function AdHocFiltersVariableEditor(props: AdHocFiltersVariableEditorProp
 
   const groupByOriginFilters = useMemo(() => originalFilters.filter(isGroupByOriginFilter), [originalFilters]);
 
-  const groupByEnabled = Boolean(enableGroupBy && datasourceRef);
+  const groupByEnabled = config.featureToggles.dashboardUnifiedDrilldownControls && enableGroupBy;
 
   const updateOriginalFilters = useCallback(
     (filters: AdHocFilterWithLabels[]) => {
@@ -59,6 +59,10 @@ export function AdHocFiltersVariableEditor(props: AdHocFiltersVariableEditorProp
   );
 
   const originFiltersController = useMemo(() => {
+    if (!config.featureToggles.adHocFilterDefaultValues && !config.featureToggles.dashboardUnifiedDrilldownControls) {
+      return undefined;
+    }
+
     return new AdHocOriginFiltersController(
       adhocOriginFilters,
       (filters) => {
@@ -96,7 +100,7 @@ export function AdHocFiltersVariableEditor(props: AdHocFiltersVariableEditorProp
   };
 
   const { value: datasourceSettings } = useAsync(async () => {
-    return await getDataSourceInstance(datasourceRef);
+    return await getDataSourceSrv().get(datasourceRef);
   }, [datasourceRef]);
 
   const message = datasourceSettings?.getTagKeys
@@ -111,12 +115,14 @@ export function AdHocFiltersVariableEditor(props: AdHocFiltersVariableEditorProp
 
   const onDataSourceChange = async (ds: DataSourceInstanceSettings) => {
     const dsRef = getDataSourceRef(ds);
-    const dsInstance = await getDataSourceInstance(dsRef);
+    const dsInstance = await getDataSourceSrv().get(dsRef);
 
     variable.setState({
       datasource: dsRef,
       supportsMultiValueOperators: ds.meta.multiValueFilterOperators,
-      enableGroupBy: !!dsInstance?.getGroupByKeys,
+      ...(config.featureToggles.dashboardUnifiedDrilldownControls && {
+        enableGroupBy: !!dsInstance?.getGroupByKeys,
+      }),
     });
   };
 
@@ -148,7 +154,7 @@ export function AdHocFiltersVariableEditor(props: AdHocFiltersVariableEditorProp
       datasource={datasourceRef ?? undefined}
       infoText={message}
       allowCustomValue={allowCustomValue}
-      enableGroupBy={enableGroupBy ?? !datasourceRef}
+      enableGroupBy={enableGroupBy}
       onDataSourceChange={onDataSourceChange}
       defaultKeys={defaultKeys}
       onDefaultKeysChange={onDefaultKeysChange}

@@ -2,21 +2,15 @@ package backfill
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"iter"
 	"sync"
 	"time"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/search/embed/embedder"
-	"github.com/grafana/grafana/pkg/storage/unified/search/embed/generic"
 	"github.com/grafana/grafana/pkg/storage/unified/search/vector"
-	"github.com/grafana/grafana/pkg/storage/unified/search/vector/filter"
 )
 
 // fakeListIterator implements resource.ListIterator. It carries a reference
@@ -57,7 +51,6 @@ func (i *fakeListIterator) Value() []byte          { return i.item().Value }
 // resourceembedder tests. ReadResource looks up by full key; ListIterator yields
 // the configured items in order.
 type fakeStorage struct {
-	resource.UnimplementedStorageBackend
 	mu sync.Mutex
 	// resources[ns/group/resource/name] = (value, rv).
 	resources map[string]storedResource
@@ -71,13 +64,10 @@ type fakeStorage struct {
 	// listCalls records each ListIterator invocation's NextPageToken so
 	// tests can assert the backfiller actually paginated rather than
 	// pulling everything in a single call.
-	listCalls  []string
-	listLimits []int64
-	listKeys   []resource.NamespacedResource
+	listCalls []string
 }
 
 type listItem struct {
-	Group, Resource         string
 	Namespace, Name, Folder string
 	Value                   []byte
 	RV                      int64
@@ -86,20 +76,6 @@ type listItem struct {
 type storedResource struct {
 	Value []byte
 	RV    int64
-}
-
-func newFolderBuilder() *generic.Builder {
-	return generic.New(schema.GroupResource{Group: "folder.grafana.app", Resource: "folders"},
-		app.ManifestResourceEmbed{ReembedVersion: 2},
-		map[string][]app.ManifestVersionKindEmbedField{"v1": {{Name: "title", Path: "spec.title"}}}, nil)
-}
-
-func makeFolderListItem(ns, name string, rv int64) listItem {
-	value, _ := json.Marshal(map[string]any{
-		"apiVersion": "folder.grafana.app/v1",
-		"spec":       map[string]any{"title": name + "-title"},
-	})
-	return listItem{Group: "folder.grafana.app", Resource: "folders", Namespace: ns, Name: name, RV: rv, Value: value}
 }
 
 func newFakeStorage() *fakeStorage {
@@ -113,15 +89,6 @@ func storeKey(ns, group, res, name string) string {
 	return ns + "/" + group + "/" + res + "/" + name
 }
 
-func (f *fakeStorage) markNotFound(ns, group, res, name string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.notFound == nil {
-		f.notFound = map[string]struct{}{}
-	}
-	f.notFound[storeKey(ns, group, res, name)] = struct{}{}
-}
-
 func (f *fakeStorage) ReadResource(_ context.Context, req *resourcepb.ReadRequest) *resource.BackendReadResponse {
 	if f.readErr != nil {
 		return &resource.BackendReadResponse{Error: &resourcepb.ErrorResult{Code: 500, Message: f.readErr.Error()}}
@@ -132,25 +99,15 @@ func (f *fakeStorage) ReadResource(_ context.Context, req *resourcepb.ReadReques
 	if _, nf := f.notFound[k]; nf {
 		return &resource.BackendReadResponse{Error: &resourcepb.ErrorResult{Code: 404, Message: "not found"}}
 	}
-	if r, ok := f.resources[k]; ok {
-		return &resource.BackendReadResponse{
-			Key:             req.Key,
-			Value:           r.Value,
-			ResourceVersion: r.RV,
-		}
+	r, ok := f.resources[k]
+	if !ok {
+		return &resource.BackendReadResponse{Error: &resourcepb.ErrorResult{Code: 404, Message: "not found"}}
 	}
-	// One storage: reads agree with the list feed unless a test overrides
-	// via resources (different RV) or notFound (deleted).
-	for _, it := range f.listItems {
-		group, res := it.Group, it.Resource
-		if group == "" && res == "" {
-			group, res = "dashboard.grafana.app", "dashboards"
-		}
-		if it.Namespace == req.Key.Namespace && it.Name == req.Key.Name && group == req.Key.Group && res == req.Key.Resource {
-			return &resource.BackendReadResponse{Key: req.Key, Value: it.Value, ResourceVersion: it.RV}
-		}
+	return &resource.BackendReadResponse{
+		Key:             req.Key,
+		Value:           r.Value,
+		ResourceVersion: r.RV,
 	}
-	return &resource.BackendReadResponse{Error: &resourcepb.ErrorResult{Code: 404, Message: "not found"}}
 }
 
 // Unused methods of StorageBackend — panic so a test that hits them is
@@ -166,12 +123,6 @@ func (f *fakeStorage) WriteEvent(context.Context, resource.WriteEvent) (int64, e
 func (f *fakeStorage) ListIterator(_ context.Context, req *resourcepb.ListRequest, cb func(resource.ListIterator) error) (int64, error) {
 	f.mu.Lock()
 	f.listCalls = append(f.listCalls, req.NextPageToken)
-	f.listLimits = append(f.listLimits, req.Limit)
-	f.listKeys = append(f.listKeys, resource.NamespacedResource{
-		Namespace: req.Options.Key.Namespace,
-		Group:     req.Options.Key.Group,
-		Resource:  req.Options.Key.Resource,
-	})
 	f.mu.Unlock()
 	if f.listErr != nil {
 		return 0, f.listErr
@@ -207,55 +158,33 @@ func (f *fakeStorage) WatchWriteEvents(context.Context) (<-chan *resource.Writte
 func (f *fakeStorage) GetResourceStats(context.Context, resource.NamespacedResource, int) ([]resource.ResourceStats, error) {
 	panic("not implemented")
 }
+func (f *fakeStorage) GetResourceLastImportTimes(context.Context) iter.Seq2[resource.ResourceLastImportTime, error] {
+	panic("not implemented")
+}
 
-// fakeVector records calls and lets tests preload GetSubresourceContent /
-// stored rows. rows simulates the `embeddings` table (ns|model|resource|uid
-// -> subresource -> stored row) so ContentVersion and the
-// UpsertReplaceSubresources replace-semantics (stale rows dropped when not
-// in `desired`) can be exercised honestly instead of just recording calls.
+// fakeVector records calls and lets tests preload Exists / GetSubresourceContent.
 type fakeVector struct {
 	mu                 sync.Mutex
 	upserts            [][]vector.Vector
-	replaceCalls       []replaceCall
 	deletes            []deleteCall
 	subresourceDeletes []deleteSubsCall
-	rows               map[string]map[string]vector.Vector // ns|model|resource|uid -> subresource -> row
+	existing           map[string]map[string]string // uid → subresource → content
+	existsSet          map[string]bool              // ns|model|resource|uid → true
 	upsertErr          error
-	collections        map[string]vector.Collection
-	resolveErr         error
 
 	// Backfill bookkeeping:
-	jobs              []vector.BackfillJob
-	onListJobs        func()
-	jobContentVersion map[int64]int // job ID -> content_version; absent = DB DEFAULT 1
-	reopenCalls       []reopenCall
-	checkpoints       []checkpointCall
-	errorMarks        []errorMarkCall
-	completedJobIDs   []int64
-	updateCalls       []updateCall
-	updateErr         error
-	updateFolderErr   error
-	latestRV          int64
-	getContentErr     error
-	markErrErr        error
-	completeErr       error
+	jobs            []vector.BackfillJob
+	checkpoints     []checkpointCall
+	errorMarks      []errorMarkCall
+	completedJobIDs []int64
+	updateErr       error
+	markErrErr      error
+	completeErr     error
 
 	// Advisory-lock simulation:
 	lockUnavailable bool
 	lockAttempts    int
 	lockReleases    int
-}
-
-type replaceCall struct {
-	Namespace, Model, Resource, UID string
-	Changed                         []vector.Vector
-	Desired                         []string
-}
-
-type reopenCall struct {
-	Model, Resource string
-	Version         int
-	StoppingRV      int64
 }
 
 type checkpointCall struct {
@@ -275,114 +204,28 @@ type deleteSubsCall struct {
 	Subresources                    []string
 }
 
-type updateCall struct {
-	Namespace, Model, Resource, UID string
-	Version                         int
-}
-
 func newFakeVector() *fakeVector {
 	return &fakeVector{
-		rows: map[string]map[string]vector.Vector{},
+		existing:  map[string]map[string]string{},
+		existsSet: map[string]bool{},
 	}
 }
 
-func rowsKey(ns, model, res, uid string) string {
+func existsKey(ns, model, res, uid string) string {
 	return ns + "|" + model + "|" + res + "|" + uid
 }
 
-// seedEmbeddedRows preloads rows for (ns, model, res, uid), one per
-// subresource, all at the given content_version — simulating embeddings
-// left over from an earlier backfill/reconcile run.
-func (f *fakeVector) seedEmbeddedRows(ns, model, res, uid string, version int, subresources ...string) {
+func (f *fakeVector) markExists(ns, model, res, uid string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.rows == nil {
-		f.rows = map[string]map[string]vector.Vector{}
-	}
-	rows := make(map[string]vector.Vector, len(subresources))
-	for _, sub := range subresources {
-		rows[sub] = vector.Vector{
-			Namespace: ns, Model: model, Resource: res, UID: uid,
-			Subresource: sub, ContentVersion: version, Title: "seed",
-		}
-	}
-	f.rows[rowsKey(ns, model, res, uid)] = rows
-}
-
-// seedStoredContent preloads a single stored subresource's content (and
-// content_version), simulating a row left over from an earlier embed —
-// used to exercise the content-identity check in GetSubresourceContent.
-func (f *fakeVector) seedStoredContent(ns, model, res, uid, subresource, content string, version int) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.rows == nil {
-		f.rows = map[string]map[string]vector.Vector{}
-	}
-	key := rowsKey(ns, model, res, uid)
-	rows := f.rows[key]
-	if rows == nil {
-		rows = map[string]vector.Vector{}
-	}
-	rows[subresource] = vector.Vector{
-		Namespace: ns, Model: model, Resource: res, UID: uid,
-		Subresource: subresource, Content: content, ContentVersion: version, Title: "seed",
-	}
-	f.rows[key] = rows
-}
-
-func (f *fakeVector) ResolveCollection(_ context.Context, group, resource string) (vector.Collection, bool, error) {
-	if f.resolveErr != nil {
-		return vector.Collection{}, false, f.resolveErr
-	}
-	if f.collections != nil {
-		collection, found := f.collections[group+"/"+resource]
-		return collection, found, nil
-	}
-	return vector.Collection{Group: group, Resource: resource, PartitionKey: resource}, true, nil
-}
-
-func (f *fakeVector) EnsureCollection(_ context.Context, group, resource string, isExternal bool) (vector.Collection, error) {
-	key := resource
-	if isExternal {
-		key += "_external"
-	}
-	return vector.Collection{Group: group, Resource: resource, PartitionKey: key, IsExternal: isExternal}, nil
+	f.existsSet[existsKey(ns, model, res, uid)] = true
 }
 
 func (f *fakeVector) Search(context.Context, string, string, string, []float32, int, ...vector.SearchFilter) ([]vector.VectorSearchResult, error) {
 	return nil, nil
 }
-func (f *fakeVector) UpsertReplaceSubresources(_ context.Context, ns, model, res, uid string, changed []vector.Vector, _ []vector.VectorMeta, desired []string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.replaceCalls = append(f.replaceCalls, replaceCall{ns, model, res, uid, changed, desired})
-	if f.upsertErr != nil {
-		return f.upsertErr
-	}
-	f.upserts = append(f.upserts, changed)
-
-	if f.rows == nil {
-		f.rows = map[string]map[string]vector.Vector{}
-	}
-	key := rowsKey(ns, model, res, uid)
-	rows := f.rows[key]
-	if rows == nil {
-		rows = map[string]vector.Vector{}
-	}
-	keep := make(map[string]struct{}, len(desired))
-	for _, s := range desired {
-		keep[s] = struct{}{}
-	}
-	for sub := range rows {
-		if _, ok := keep[sub]; !ok {
-			delete(rows, sub)
-		}
-	}
-	for _, v := range changed {
-		rows[v.Subresource] = v
-	}
-	f.rows[key] = rows
-	return nil
+func (f *fakeVector) UpsertReplaceSubresources(ctx context.Context, _, _, _, _ string, changed []vector.Vector, _ []string) error {
+	return f.Upsert(ctx, changed)
 }
 func (f *fakeVector) Upsert(_ context.Context, vs []vector.Vector) error {
 	f.mu.Lock()
@@ -393,13 +236,11 @@ func (f *fakeVector) Upsert(_ context.Context, vs []vector.Vector) error {
 	f.upserts = append(f.upserts, vs)
 	return nil
 }
-func (f *fakeVector) DeleteRows(_ context.Context, namespace, model, res string, sel vector.DeleteSelector) (int64, bool, error) {
+func (f *fakeVector) Delete(_ context.Context, namespace, model, res, uid string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, uid := range sel.UIDs {
-		f.deletes = append(f.deletes, deleteCall{namespace, model, res, uid})
-	}
-	return int64(len(sel.UIDs)), false, nil
+	f.deletes = append(f.deletes, deleteCall{namespace, model, res, uid})
+	return nil
 }
 func (f *fakeVector) DeleteSubresources(_ context.Context, namespace, model, res, uid string, subs []string) error {
 	f.mu.Lock()
@@ -407,150 +248,38 @@ func (f *fakeVector) DeleteSubresources(_ context.Context, namespace, model, res
 	f.subresourceDeletes = append(f.subresourceDeletes, deleteSubsCall{namespace, model, res, uid, subs})
 	return nil
 }
-func (f *fakeVector) UpdateMetadata(_ context.Context, _, _ string, _ *filter.Filter, _ json.RawMessage, _ []string) (int64, error) {
-	return 0, nil
-}
-
-func (f *fakeVector) DeleteNamespace(_ context.Context, _ string) (int64, error) {
-	return 0, nil
-}
-func (f *fakeVector) GetSubresourceContent(_ context.Context, ns, model, res, uid string) (map[string]string, string, error) {
+func (f *fakeVector) GetSubresourceContent(_ context.Context, _, _, _, uid string) (map[string]string, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.getContentErr != nil {
-		return nil, "", f.getContentErr
+	if existing, ok := f.existing[uid]; ok {
+		out := make(map[string]string, len(existing))
+		for k, v := range existing {
+			out[k] = v
+		}
+		return out, "", nil
 	}
-	rows := f.rows[rowsKey(ns, model, res, uid)]
-	if len(rows) == 0 {
-		return nil, "", nil
-	}
-	out := make(map[string]string, len(rows))
-	var folder string
-	for sub, v := range rows {
-		out[sub] = v.Content
-		folder = v.Folder
-	}
-	return out, folder, nil
+	return nil, "", nil
 }
 func (f *fakeVector) Exists(_ context.Context, ns, model, res, uid string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	rows, ok := f.rows[rowsKey(ns, model, res, uid)]
-	return ok && len(rows) > 0, nil
+	return f.existsSet[existsKey(ns, model, res, uid)], nil
 }
-func (f *fakeVector) ContentVersion(_ context.Context, ns, model, res, uid string) (int, bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	rows, ok := f.rows[rowsKey(ns, model, res, uid)]
-	if !ok || len(rows) == 0 {
-		return 0, false, nil
-	}
-	minVersion := 0
-	first := true
-	for _, v := range rows {
-		if first || v.ContentVersion < minVersion {
-			minVersion = v.ContentVersion
-			first = false
-		}
-	}
-	return minVersion, true, nil
-}
-func (f *fakeVector) UpdateContentVersion(_ context.Context, ns, model, res, uid string, version int) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.updateErr != nil {
-		return f.updateErr
-	}
-	f.updateCalls = append(f.updateCalls, updateCall{ns, model, res, uid, version})
-	for sub, v := range f.rows[rowsKey(ns, model, res, uid)] {
-		v.ContentVersion = version
-		f.rows[rowsKey(ns, model, res, uid)][sub] = v
-	}
-	return nil
-}
-func (f *fakeVector) GetLatestRV(context.Context) (int64, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.latestRV, nil
-}
-
-func (f *fakeVector) UpdateFolder(_ context.Context, ns, model, res, uid, folder string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.updateFolderErr != nil {
-		return f.updateFolderErr
-	}
-	for sub, v := range f.rows[rowsKey(ns, model, res, uid)] {
-		v.Folder = folder
-		f.rows[rowsKey(ns, model, res, uid)][sub] = v
-	}
-	return nil
-}
-func (f *fakeVector) CountStoredEmbeddings(context.Context) ([]vector.EmbeddingCount, error) {
-	return nil, nil
-}
-func (f *fakeVector) SetLatestRV(context.Context, int64) error { return nil }
+func (f *fakeVector) GetLatestRV(context.Context) (int64, error) { return 0, nil }
+func (f *fakeVector) SetLatestRV(context.Context, int64) error   { return nil }
 func (f *fakeVector) TryAcquireReconcilerLock(context.Context) (func(), bool, error) {
 	return func() {}, true, nil
 }
 func (f *fakeVector) EnsureResourcePartition(context.Context, string) error { return nil }
-func (f *fakeVector) CreateBackfillJob(_ context.Context, _, _ string, _ int64, _ int) error {
+func (f *fakeVector) CreateBackfillJob(_ context.Context, _, _ string, _ int64) error {
 	return nil
 }
-
-// ReopenStaleBackfillJobs mirrors the real SQL: matches jobs for `model`
-// whose Resource is either `res` or the ”-catch-all, reopens (resets
-// is_complete/cursor/error, bumps stopping_rv) only those still below
-// `version`. Jobs not preloaded with a content version default to 1,
-// matching the DB column's DEFAULT.
-func (f *fakeVector) ReopenStaleBackfillJobs(_ context.Context, model, res string, version int, stoppingRV int64) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.reopenCalls = append(f.reopenCalls, reopenCall{Model: model, Resource: res, Version: version, StoppingRV: stoppingRV})
-	reopened := false
-	for i := range f.jobs {
-		j := &f.jobs[i]
-		if j.Model != model || (j.Resource != res && j.Resource != "") {
-			continue
-		}
-		cv := j.ContentVersion
-		if cv == 0 {
-			cv = 1
-		}
-		if v, ok := f.jobContentVersion[j.ID]; ok {
-			cv = v
-		}
-		if cv >= version {
-			continue
-		}
-		j.IsComplete = false
-		j.LastSeenKey = ""
-		j.LastError = ""
-		j.StoppingRV = stoppingRV
-		if f.jobContentVersion == nil {
-			f.jobContentVersion = map[int64]int{}
-		}
-		f.jobContentVersion[j.ID] = version
-		j.ContentVersion = version
-		reopened = true
-	}
-	return reopened, nil
-}
-
-// ListIncompleteBackfillJobs mirrors the real SQL's `is_complete = FALSE`
-// filter so tests can prove a completed job is invisible until reopened.
 func (f *fakeVector) ListIncompleteBackfillJobs(_ context.Context, model string) ([]vector.BackfillJob, error) {
-	if f.onListJobs != nil {
-		f.onListJobs()
-	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := make([]vector.BackfillJob, 0, len(f.jobs))
 	for _, j := range f.jobs {
-		if j.Model == model && !j.IsComplete {
-			if version, ok := f.jobContentVersion[j.ID]; ok {
-				j.ContentVersion = version
-			}
+		if j.Model == model {
 			out = append(out, j)
 		}
 	}
@@ -581,11 +310,6 @@ func (f *fakeVector) CompleteBackfillJob(_ context.Context, id int64) error {
 		return f.completeErr
 	}
 	f.completedJobIDs = append(f.completedJobIDs, id)
-	for i := range f.jobs {
-		if f.jobs[i].ID == id {
-			f.jobs[i].IsComplete = true
-		}
-	}
 	return nil
 }
 func (f *fakeVector) TryAcquireBackfillLock(context.Context) (func(), bool, error) {
@@ -601,19 +325,14 @@ func (f *fakeVector) TryAcquireBackfillLock(context.Context) (func(), bool, erro
 		f.lockReleases++
 	}, true, nil
 }
-func (f *fakeVector) WithEntityLock(ctx context.Context, _, _, _ string, fn func(context.Context) error) error {
-	return fn(ctx)
-}
 
 // fakeText is a deterministic embedder: returns one fixed-dim vector per text.
 type fakeText struct {
-	dim   int
-	err   error
-	calls int // number of EmbedText invocations; proves the skip-identical path never reaches the provider
+	dim int
+	err error
 }
 
 func (f *fakeText) EmbedText(_ context.Context, in embedder.EmbedTextInput) (embedder.EmbedTextOutput, error) {
-	f.calls++
 	if f.err != nil {
 		return embedder.EmbedTextOutput{}, f.err
 	}

@@ -13,17 +13,14 @@
 // limitations under the License.
 
 import { css } from '@emotion/css';
-import cx from 'clsx';
-import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react';
-
-import { type GrafanaTheme2 } from '@grafana/data';
-import { useStyles2 } from '@grafana/ui';
+import cx from 'classnames';
+import * as React from 'react';
 
 import type TNil from '../../types/TNil';
 import DraggableManager from '../../utils/DraggableManager/DraggableManager';
 import { type DraggableBounds, type DraggingUpdate } from '../../utils/DraggableManager/types';
 
-export const getStyles = (theme: GrafanaTheme2) => ({
+export const getStyles = () => ({
   TimelineColumnResizer: css({
     left: 0,
     position: 'absolute',
@@ -45,7 +42,7 @@ export const getStyles = (theme: GrafanaTheme2) => ({
     width: '1px',
     zIndex: 10,
     '&:hover': {
-      borderLeft: `2px solid ${theme.colors.border.strong}`,
+      borderLeft: '2px solid rgba(0, 0, 0, 0.3)',
     },
     '&::before': {
       position: 'absolute',
@@ -57,7 +54,7 @@ export const getStyles = (theme: GrafanaTheme2) => ({
     },
   }),
   draggerDragging: css({
-    background: theme.colors.accent.subtleBackground,
+    background: 'rgba(136, 0, 136, 0.05)',
     width: 'unset',
     '&::before': {
       left: -2000,
@@ -65,21 +62,19 @@ export const getStyles = (theme: GrafanaTheme2) => ({
     },
   }),
   draggerDraggingLeft: css({
-    borderLeft: `2px solid ${theme.colors.accent.border}`,
-    borderRight: `1px solid ${theme.colors.border.strong}`,
+    borderLeft: '2px solid #808',
+    borderRight: '1px solid #999',
   }),
   draggerDraggingRight: css({
-    borderLeft: `1px solid ${theme.colors.border.strong}`,
-    borderRight: `2px solid ${theme.colors.accent.border}`,
+    borderLeft: '1px solid #999',
+    borderRight: '2px solid #808',
   }),
   gripIcon: css({
     position: 'absolute',
     top: 0,
     bottom: 0,
     '&::before, &::after': {
-      // A drag affordance, so it needs to read as a control rather than a divider —
-      // the border tokens are too low-contrast at 1px to be seen.
-      borderRight: `1px solid ${theme.colors.text.secondary}`,
+      borderRight: '1px solid #ccc',
       content: '" "',
       height: '9px',
       position: 'absolute',
@@ -92,7 +87,7 @@ export const getStyles = (theme: GrafanaTheme2) => ({
   }),
   gripIconDragging: css({
     '&::before, &::after': {
-      borderRight: `1px solid ${theme.colors.accent.borderEmphasis}`,
+      borderRight: '1px solid rgba(136, 0, 136, 0.5)',
     },
   }),
 });
@@ -105,95 +100,113 @@ export type TimelineColumnResizerProps = {
   columnResizeHandleHeight: number;
 };
 
-export default function TimelineColumnResizer({
-  min,
-  max,
-  onChange,
-  position,
-  columnResizeHandleHeight,
-}: TimelineColumnResizerProps) {
-  const [dragPosition, setDragPosition] = useState<number | TNil>(null);
-  const rootElmRef = useRef<HTMLDivElement>(null);
+type TimelineColumnResizerState = {
+  dragPosition: number | TNil;
+};
 
-  // The manager captures its callbacks once at construction, so these have to keep a stable
-  // identity while still seeing the latest props. They only ever run from mouse handlers.
-  const getDraggingBounds = useEffectEvent((): DraggableBounds => {
-    if (!rootElmRef.current) {
+export default class TimelineColumnResizer extends React.PureComponent<
+  TimelineColumnResizerProps,
+  TimelineColumnResizerState
+> {
+  state: TimelineColumnResizerState;
+
+  _dragManager: DraggableManager;
+  _rootElm: Element | TNil;
+
+  constructor(props: TimelineColumnResizerProps) {
+    super(props);
+    this._dragManager = new DraggableManager({
+      getBounds: this._getDraggingBounds,
+      onDragEnd: this._handleDragEnd,
+      onDragMove: this._handleDragUpdate,
+      onDragStart: this._handleDragUpdate,
+    });
+    this._rootElm = undefined;
+    this.state = {
+      dragPosition: null,
+    };
+  }
+
+  componentWillUnmount() {
+    this._dragManager.dispose();
+  }
+
+  _setRootElm = (elm: Element | TNil) => {
+    this._rootElm = elm;
+  };
+
+  _getDraggingBounds = (): DraggableBounds => {
+    if (!this._rootElm) {
       throw new Error('invalid state');
     }
-    const { left: clientXLeft, width } = rootElmRef.current.getBoundingClientRect();
+    const { left: clientXLeft, width } = this._rootElm.getBoundingClientRect();
+    const { min, max } = this.props;
     return {
       clientXLeft,
       width,
       maxValue: max,
       minValue: min,
     };
-  });
+  };
 
-  const handleDragUpdate = useEffectEvent(({ value }: DraggingUpdate) => {
-    setDragPosition(value);
-  });
+  _handleDragUpdate = ({ value }: DraggingUpdate) => {
+    this.setState({ dragPosition: value });
+  };
 
-  const handleDragEnd = useEffectEvent(({ manager, value }: DraggingUpdate) => {
+  _handleDragEnd = ({ manager, value }: DraggingUpdate) => {
     manager.resetBounds();
-    setDragPosition(null);
-    onChange(value);
-  });
+    this.setState({ dragPosition: null });
+    this.props.onChange(value);
+  };
 
-  const [dragManager] = useState(
-    () =>
-      new DraggableManager({
-        getBounds: getDraggingBounds,
-        onDragEnd: handleDragEnd,
-        onDragMove: handleDragUpdate,
-        onDragStart: handleDragUpdate,
-      })
-  );
+  render() {
+    let left;
+    let draggerStyle: React.CSSProperties;
+    const { position, columnResizeHandleHeight } = this.props;
+    const { dragPosition } = this.state;
+    left = `${position * 100}%`;
+    const gripStyle = { left };
+    let isDraggingLeft = false;
+    let isDraggingRight = false;
+    const styles = getStyles();
 
-  useEffect(() => () => dragManager.dispose(), [dragManager]);
+    if (this._dragManager.isDragging() && this._rootElm && dragPosition != null) {
+      isDraggingLeft = dragPosition < position;
+      isDraggingRight = dragPosition > position;
+      // Draw a highlight from the current dragged position back to the original
+      // position, e.g. highlight the change. Draw the highlight via `left` and
+      // `right` css styles (simpler than using `width`).
+      const draggerLeft = `${Math.min(position, dragPosition) * 100}%`;
+      // subtract 1px for draggerRight to deal with the right border being off
+      // by 1px when dragging left
+      const draggerRight = `calc(${(1 - Math.max(position, dragPosition)) * 100}% - 1px)`;
+      draggerStyle = { left: draggerLeft, right: draggerRight };
+    } else {
+      draggerStyle = gripStyle;
+    }
+    draggerStyle.height = columnResizeHandleHeight;
 
-  const styles = useStyles2(getStyles);
-  const gripStyle = { left: `${position * 100}%` };
-  let draggerStyle: CSSProperties;
-  let isDraggingLeft = false;
-  let isDraggingRight = false;
-
-  if (dragManager.isDragging() && rootElmRef.current && dragPosition != null) {
-    isDraggingLeft = dragPosition < position;
-    isDraggingRight = dragPosition > position;
-    // Draw a highlight from the current dragged position back to the original
-    // position, e.g. highlight the change. Draw the highlight via `left` and
-    // `right` css styles (simpler than using `width`).
-    const draggerLeft = `${Math.min(position, dragPosition) * 100}%`;
-    // subtract 1px for draggerRight to deal with the right border being off
-    // by 1px when dragging left
-    const draggerRight = `calc(${(1 - Math.max(position, dragPosition)) * 100}% - 1px)`;
-    draggerStyle = { left: draggerLeft, right: draggerRight };
-  } else {
-    draggerStyle = gripStyle;
+    const isDragging = isDraggingLeft || isDraggingRight;
+    return (
+      <div className={styles.TimelineColumnResizer} ref={this._setRootElm} data-testid="TimelineColumnResizer">
+        <div
+          className={cx(styles.gripIcon, isDragging && styles.gripIconDragging)}
+          style={gripStyle}
+          data-testid="TimelineColumnResizer--gripIcon"
+        />
+        <div
+          aria-hidden
+          className={cx(
+            styles.dragger,
+            isDragging && styles.draggerDragging,
+            isDraggingRight && styles.draggerDraggingRight,
+            isDraggingLeft && styles.draggerDraggingLeft
+          )}
+          onMouseDown={this._dragManager.handleMouseDown}
+          style={draggerStyle}
+          data-testid="TimelineColumnResizer--dragger"
+        />
+      </div>
+    );
   }
-  draggerStyle.height = columnResizeHandleHeight;
-
-  const isDragging = isDraggingLeft || isDraggingRight;
-  return (
-    <div className={styles.TimelineColumnResizer} ref={rootElmRef} data-testid="TimelineColumnResizer">
-      <div
-        className={cx(styles.gripIcon, isDragging && styles.gripIconDragging)}
-        style={gripStyle}
-        data-testid="TimelineColumnResizer--gripIcon"
-      />
-      <div
-        aria-hidden
-        className={cx(
-          styles.dragger,
-          isDragging && styles.draggerDragging,
-          isDraggingRight && styles.draggerDraggingRight,
-          isDraggingLeft && styles.draggerDraggingLeft
-        )}
-        onMouseDown={dragManager.handleMouseDown}
-        style={draggerStyle}
-        data-testid="TimelineColumnResizer--dragger"
-      />
-    </div>
-  );
 }

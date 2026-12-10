@@ -2,23 +2,19 @@
 import {
   type EchoBackend,
   EchoEventType,
-  type ExperimentViewEchoEvent,
-  type InteractionEchoEvent,
   isExperimentViewEvent,
   isInteractionEvent,
   isPageviewEvent,
   type PageviewEchoEvent,
 } from '@grafana/runtime';
 
-export class BrowserConsoleBackend
-  implements EchoBackend<PageviewEchoEvent | InteractionEchoEvent | ExperimentViewEchoEvent, unknown>
-{
+export class BrowserConsoleBackend implements EchoBackend<PageviewEchoEvent, unknown> {
   options = {};
   supportedEvents = [EchoEventType.Pageview, EchoEventType.Interaction, EchoEventType.ExperimentView];
 
   constructor() {}
 
-  addEvent = (e: PageviewEchoEvent | InteractionEchoEvent | ExperimentViewEchoEvent) => {
+  addEvent = (e: PageviewEchoEvent) => {
     if (isPageviewEvent(e)) {
       console.log('[EchoSrv:pageview]', e.payload.page);
     }

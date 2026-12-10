@@ -28,7 +28,7 @@ func ProvideDatasourcePermissionsService(cfg *setting.Cfg, features featuremgmt.
 	}
 }
 
-var _ accesscontrol.DatasourcePermissionsService = (*DatasourcePermissionsService)(nil)
+var _ accesscontrol.DatasourcePermissionsService = new(DatasourcePermissionsService)
 
 type DatasourcePermissionsService struct {
 	store resourcepermissions.Store

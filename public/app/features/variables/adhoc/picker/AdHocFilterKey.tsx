@@ -2,8 +2,9 @@ import { type ReactElement } from 'react';
 
 import { type AdHocVariableFilter, type DataSourceRef, type SelectableValue } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { getDataSourceInstance } from '@grafana/runtime';
 import { Icon, SegmentAsync } from '@grafana/ui';
+
+import { getDatasourceSrv } from '../../../plugins/datasource_srv';
 
 interface Props {
   datasource: DataSourceRef;
@@ -65,7 +66,7 @@ const fetchFilterKeys = async (
   currentKey: string | null,
   allFilters: AdHocVariableFilter[]
 ): Promise<Array<SelectableValue<string>>> => {
-  const ds = await getDataSourceInstance(datasource);
+  const ds = await getDatasourceSrv().get(datasource);
 
   if (!ds || !ds.getTagKeys) {
     return [];

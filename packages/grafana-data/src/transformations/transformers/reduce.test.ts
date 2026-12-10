@@ -11,7 +11,6 @@ import { DataTransformerID } from './ids';
 import { reduceFields, reduceTransformer, ReduceTransformerMode, type ReduceTransformerOptions } from './reduce';
 
 const seriesAWithSingleField = toDataFrame({
-  refId: 'A',
   name: 'A',
   fields: [
     { name: 'time', type: FieldType.time, values: [3000, 4000, 5000, 6000] },
@@ -20,7 +19,6 @@ const seriesAWithSingleField = toDataFrame({
 });
 
 const seriesAWithMultipleFields = toDataFrame({
-  refId: 'B',
   name: 'A',
   fields: [
     { name: 'time', type: FieldType.time, values: [3000, 4000, 5000, 6000] },
@@ -30,7 +28,6 @@ const seriesAWithMultipleFields = toDataFrame({
 });
 
 const seriesAWithAllNulls = toDataFrame({
-  refId: 'C',
   name: 'A',
   fields: [
     { name: 'time', type: FieldType.time, values: [3000, 4000, 5000, 6000] },
@@ -39,7 +36,6 @@ const seriesAWithAllNulls = toDataFrame({
 });
 
 const seriesBWithSingleField = toDataFrame({
-  refId: 'D',
   name: 'B',
   fields: [
     { name: 'time', type: FieldType.time, values: [1000, 3000, 5000, 7000] },
@@ -48,7 +44,6 @@ const seriesBWithSingleField = toDataFrame({
 });
 
 const seriesBWithMultipleFields = toDataFrame({
-  refId: 'E',
   name: 'B',
   fields: [
     { name: 'time', type: FieldType.time, values: [1000, 3000, 5000, 7000] },
@@ -58,7 +53,6 @@ const seriesBWithMultipleFields = toDataFrame({
 });
 
 const seriesBWithAllNulls = toDataFrame({
-  refId: 'F',
   name: 'B',
   fields: [
     { name: 'time', type: FieldType.time, values: [3000, 4000, 5000, 6000] },
@@ -71,7 +65,7 @@ describe('Reducer Transformer', () => {
     mockTransformationsRegistry([reduceTransformer]);
   });
 
-  it('reduces multiple data frames with many fields and dynamic refId', async () => {
+  it('reduces multiple data frames with many fields', async () => {
     const cfg = {
       id: DataTransformerID.reduce,
       options: {
@@ -141,7 +135,6 @@ describe('Reducer Transformer', () => {
           },
         ];
 
-        expect(processed[0].refId).toBe('reduce-B-E');
         expect(processed.length).toEqual(1);
         expect(processed[0].length).toEqual(4);
         expect(processed[0].fields).toEqual(expected);
@@ -149,13 +142,12 @@ describe('Reducer Transformer', () => {
     );
   });
 
-  it('reduces multiple data frames with single field and static refId', async () => {
+  it('reduces multiple data frames with single field', async () => {
     const cfg = {
       id: DataTransformerID.reduce,
       options: {
         reducers: [ReducerID.first, ReducerID.min, ReducerID.max, ReducerID.last],
       },
-      refId: 'test',
     };
 
     await expect(transformDataFrame([cfg], [seriesAWithSingleField, seriesBWithSingleField])).toEmitValuesWith(
@@ -195,7 +187,6 @@ describe('Reducer Transformer', () => {
         ];
 
         expect(processed.length).toEqual(1);
-        expect(processed[0].refId).toBe('test');
         expect(processed[0].length).toEqual(2);
         expect(processed[0].fields).toEqual(expected);
       }
@@ -647,50 +638,6 @@ describe('Reducer Transformer', () => {
           },
         ]
       `);
-    });
-  });
-
-  describe('static refId', () => {
-    it('ignores a static refId in reduce fields mode, where each frame keeps its own', async () => {
-      // One frame in, one frame out. Renaming them all would make a single byRefId filter
-      // downstream match every one of them.
-      const cfg: DataTransformerConfig<ReduceTransformerOptions> = {
-        id: DataTransformerID.reduce,
-        options: { mode: ReduceTransformerMode.ReduceFields, reducers: [ReducerID.max] },
-        refId: 'T-A',
-      };
-
-      await expect(transformDataFrame([cfg], [seriesAWithSingleField, seriesBWithSingleField])).toEmitValuesWith(
-        (received) => {
-          expect(received[0].map((frame) => frame.refId)).toEqual(['A', 'D']);
-        }
-      );
-    });
-
-    it('does not offer a refId editor in reduce fields mode', () => {
-      expect(reduceTransformer.usesDynamicRefId).toBeInstanceOf(Function);
-
-      const usesDynamicRefId = reduceTransformer.usesDynamicRefId;
-      if (typeof usesDynamicRefId !== 'function') {
-        throw new Error('expected usesDynamicRefId to be configuration-dependent');
-      }
-
-      expect(usesDynamicRefId({ reducers: [], mode: ReduceTransformerMode.ReduceFields })).toBe(false);
-      expect(usesDynamicRefId({ reducers: [], mode: ReduceTransformerMode.SeriesToRows })).toBe(true);
-      expect(usesDynamicRefId({ reducers: [] })).toBe(true);
-    });
-
-    it('keeps the static refId when no reducer is selected', async () => {
-      const cfg: DataTransformerConfig<ReduceTransformerOptions> = {
-        id: DataTransformerID.reduce,
-        options: { reducers: [] },
-        refId: 'T-A',
-      };
-
-      await expect(transformDataFrame([cfg], [seriesAWithSingleField])).toEmitValuesWith((received) => {
-        expect(received[0]).toHaveLength(1);
-        expect(received[0][0].refId).toBe('T-A');
-      });
     });
   });
 });

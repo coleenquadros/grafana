@@ -7,22 +7,21 @@ import (
 	"time"
 
 	"github.com/fullstorydev/grpchan/inprocgrpc"
+	grpcAuth "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/auth"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/credentials/insecure"
+	"k8s.io/client-go/rest"
+
 	authnlib "github.com/grafana/authlib/authn"
 	authzlib "github.com/grafana/authlib/authz"
 	authzv1 "github.com/grafana/authlib/authz/proto/v1"
 	"github.com/grafana/authlib/cache"
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/dskit/middleware"
-	grpcMiddleware "github.com/grpc-ecosystem/go-grpc-middleware/v2"
-	grpcAuth "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/auth"
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promauto"
-	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
-	"go.opentelemetry.io/otel/trace"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/credentials/insecure"
-	"k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana/pkg/clientauth"
 	"github.com/grafana/grafana/pkg/infra/db"
@@ -31,9 +30,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/iam/legacy"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver"
-	apirequest "github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/authz/rbac"
-	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana"
 	zClient "github.com/grafana/grafana/pkg/services/authz/zanzana/client"
@@ -41,34 +38,13 @@ import (
 	"github.com/grafana/grafana/pkg/services/grpcserver"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
 // AuthzServiceAudience is the audience for the authz service.
 const AuthzServiceAudience = "authzService"
 
-// AuthZClients exposes the authorization capabilities that may use different concrete clients.
-type AuthZClients struct {
-	accessClient          authlib.AccessClient
-	userPermissionsClient authlib.UserPermissionsClient
-}
-
-func newAuthZClients(accessClient authlib.AccessClient, userPermissionsClient authlib.UserPermissionsClient) *AuthZClients {
-	return &AuthZClients{accessClient: accessClient, userPermissionsClient: userPermissionsClient}
-}
-
-// ProvideAuthZAccessClient returns the client used for authorization checks.
-func ProvideAuthZAccessClient(clients *AuthZClients) authlib.AccessClient {
-	return clients.accessClient
-}
-
-// ProvideAuthZUserPermissionsClient returns the RBAC client that implements GetUserPermissions.
-func ProvideAuthZUserPermissionsClient(clients *AuthZClients) authlib.UserPermissionsClient {
-	return clients.userPermissionsClient
-}
-
-// ProvideAuthZClients provides AuthZ clients and creates the AuthZ service.
-func ProvideAuthZClients(
+// ProvideAuthZClient provides an AuthZ client and creates the AuthZ service.
+func ProvideAuthZClient(
 	cfg *setting.Cfg,
 	features featuremgmt.FeatureToggles,
 	grpcServer grpcserver.Provider,
@@ -76,17 +52,11 @@ func ProvideAuthZClients(
 	reg prometheus.Registerer,
 	db db.DB,
 	acService accesscontrol.Service,
-	actionResolver accesscontrol.ActionResolver,
 	zanzanaClient zanzana.Client,
 	restConfig apiserver.RestConfigProvider,
-	eventualResourceClient *resource.EventualClient,
-	legacyLoader *legacypermissions.Loader,
-	scopeResolvers *accesscontrol.ScopeResolverRegistry,
-) (*AuthZClients, error) {
+) (authlib.AccessClient, error) {
 	//nolint:staticcheck // not yet migrated to OpenFeature
 	zanzanaEnabled := features.IsEnabledGlobally(featuremgmt.FlagZanzana)
-	//nolint:staticcheck // not yet migrated to OpenFeature
-	zanzanaNoLegacy := zanzanaEnabled && features.IsEnabledGlobally(featuremgmt.FlagZanzanaNoLegacyClient)
 
 	authCfg, err := readAuthzClientSettings(cfg)
 	if err != nil {
@@ -98,28 +68,22 @@ func ProvideAuthZClients(
 		return nil, errors.New("authZGRPCServer feature toggle is required for cloud and grpc mode")
 	}
 
+	//nolint:staticcheck // not yet migrated to OpenFeature
+	if zanzanaEnabled && features.IsEnabledGlobally(featuremgmt.FlagZanzanaNoLegacyClient) {
+		return zanzanaClient, nil
+	}
+
 	switch authCfg.mode {
 	case clientModeCloud:
 		rbacClient, err := newRemoteRBACClient(authCfg, tracer, reg)
 		if err != nil {
 			return nil, err
 		}
-		configureUserPermissionsClient(acService, rbacClient, cfg.IDUseExternalGroupsForGroupsClaim)
-		var accessClient authlib.AccessClient = rbacClient
-		if zanzanaNoLegacy {
-			accessClient = zanzanaClient
-		} else if zanzanaEnabled {
-			accessClient, err = newZanzanaAwareClient(cfg, rbacClient, zanzanaClient, reg)
-			if err != nil {
-				return nil, err
-			}
+		if zanzanaEnabled {
+			return newZanzanaAwareClient(cfg, rbacClient, zanzanaClient, reg)
 		}
-		return newAuthZClients(accessClient, rbacClient), nil
+		return rbacClient, nil
 	default:
-		serverCfg := readEmbeddedRBACServerSettings(cfg)
-		if legacyLoader == nil {
-			return nil, errors.New("embedded user permission loader is not configured")
-		}
 		sql := legacysql.NewDatabaseProvider(db)
 		rbacSettings := rbac.Settings{
 			CacheTTL: authCfg.cacheTTL,
@@ -128,51 +92,35 @@ func ProvideAuthZClients(
 			rbacSettings.AnonOrgRole = cfg.Anonymous.OrgRole
 		}
 
-		// When running in-proc we get an injection cycle between authz client,
-		// resource client and apiserver, so the folder store resolves the rest
-		// config (and, when search is enabled, the resource client) lazily.
-		folderStore := store.NewAPIFolderStore(tracer, reg, restConfig.GetRestConfig)
-		//nolint:staticcheck // not yet migrated to OpenFeature
-		if features.IsEnabledGlobally(featuremgmt.FlagAuthzListFoldersViaSearch) {
-			folderStore = folderStore.WithSearcher(eventualResourceClient)
-		}
-
 		// Register the server
 		server := rbac.NewService(
 			sql,
-			folderStore,
+			// When running in-proc we get a injection cycle between
+			// authz client, resource client and apiserver so we need to use
+			// package level function to get rest config
+			store.NewAPIFolderStore(tracer, reg, restConfig.GetRestConfig),
 			legacy.NewLegacySQLStores(sql),
 			store.NewUnionPermissionStore(
 				store.NewStaticPermissionStore(acService),
-				store.NewSQLPermissionStore(sql, tracer, serverCfg.ForcePermissionRoleActionIndex),
+				store.NewSQLPermissionStore(sql, tracer),
 			),
-			legacyLoader,
-			nil,
-			actionResolver,
 			log.New("authz-grpc-server"),
 			tracer,
 			reg,
 			cache.NewLocalCache(cache.Config{Expiry: 5 * time.Minute, CleanupInterval: 10 * time.Minute}),
 			rbacSettings,
-		).WithLegacyScopeResolvers(
-			scopeResolvers,
-			apirequest.GetNamespaceMapper(cfg),
 		)
 
 		channel := &inprocgrpc.Channel{}
 
-		authenticate := func(ctx context.Context) (context.Context, error) {
+		authInterceptor := grpcAuth.UnaryServerInterceptor(func(ctx context.Context) (context.Context, error) {
 			ctx = authlib.WithAuthInfo(ctx, authnlib.NewAccessTokenAuthInfo(authnlib.Claims[authnlib.AccessTokenClaims]{
 				Rest: authnlib.AccessTokenClaims{
-					Namespace:   "*",
-					Permissions: []string{userPermissionsDelegatedGrant},
+					Namespace: "*",
 				},
 			}))
 			return ctx, nil
-		}
-		authInterceptor := grpcAuth.UnaryServerInterceptor(authenticate)
-		streamAuthInterceptor := grpcAuth.StreamServerInterceptor(authenticate)
-		channel.WithServerStreamInterceptor(inProcessStreamInterceptor(streamAuthInterceptor))
+		})
 
 		// Chain trace propagation with the auth interceptor.
 		// inprocgrpc.Channel wraps the server context with noValuesContext which
@@ -181,7 +129,12 @@ func ProvideAuthZClients(
 		// the original client context so that server-side spans are properly
 		// linked to the calling trace.
 		channel.WithServerUnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-			return authInterceptor(inProcessContextWithClientSpan(ctx), req, info, handler)
+			if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil {
+				if sc := trace.SpanContextFromContext(clientCtx); sc.IsValid() {
+					ctx = trace.ContextWithRemoteSpanContext(ctx, sc)
+				}
+			}
+			return authInterceptor(ctx, req, info, handler)
 		})
 		authzv1.RegisterAuthzServiceServer(channel, server)
 		rbacClient := authzlib.NewClient(
@@ -190,35 +143,12 @@ func ProvideAuthZClients(
 			authzlib.WithTracerClientOption(tracer),
 		)
 
-		configureUserPermissionsClient(acService, rbacClient, cfg.IDUseExternalGroupsForGroupsClaim)
-		var accessClient authlib.AccessClient = rbacClient
-		if zanzanaNoLegacy {
-			accessClient = zanzanaClient
-		} else if zanzanaEnabled {
-			accessClient, err = newZanzanaAwareClient(cfg, rbacClient, zanzanaClient, reg)
-			if err != nil {
-				return nil, err
-			}
+		if zanzanaEnabled {
+			return newZanzanaAwareClient(cfg, rbacClient, zanzanaClient, reg)
 		}
-		return newAuthZClients(accessClient, rbacClient), nil
-	}
-}
 
-func inProcessStreamInterceptor(next grpc.StreamServerInterceptor) grpc.StreamServerInterceptor {
-	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
-		wrapped := grpcMiddleware.WrapServerStream(stream)
-		wrapped.WrappedContext = inProcessContextWithClientSpan(stream.Context())
-		return next(srv, wrapped, info, handler)
+		return rbacClient, nil
 	}
-}
-
-func inProcessContextWithClientSpan(ctx context.Context) context.Context {
-	if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil {
-		if spanContext := trace.SpanContextFromContext(clientCtx); spanContext.IsValid() {
-			return trace.ContextWithRemoteSpanContext(ctx, spanContext)
-		}
-	}
-	return ctx
 }
 
 // ProvideStandaloneAuthZClient provides a standalone AuthZ client, without registering the AuthZ service.
@@ -285,12 +215,7 @@ func newShadowClient(engine setting.ZanzanaPrimaryEngine, rbacClient authlib.Acc
 	return zClient.WithShadowClient(rbacClient, zanzanaClient, reg)
 }
 
-type remoteRBACClient struct {
-	authlib.AccessClient
-	authlib.UserPermissionsClient
-}
-
-func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, reg prometheus.Registerer) (*remoteRBACClient, error) {
+func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, reg prometheus.Registerer) (authlib.AccessClient, error) {
 	tokenClient, err := authnlib.NewTokenExchangeClient(authnlib.TokenExchangeConfig{
 		Token:            clientCfg.token,
 		TokenExchangeURL: clientCfg.tokenExchangeURL,
@@ -324,7 +249,6 @@ func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, re
 		),
 		grpc.WithChainUnaryInterceptor(unaryInterceptors...),
 		grpc.WithChainStreamInterceptor(streamInterceptors...),
-		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
 	}
 
 	// // if we serve the client as a load balancer
@@ -351,20 +275,9 @@ func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, re
 		})
 	}
 
-	return &remoteRBACClient{
-		AccessClient: authzlib.NewClient(
-			conn,
-			authzlib.WithCacheClientOption(authzCache),
-			authzlib.WithTracerClientOption(tracer),
-		),
-		// Keep permission snapshots out of the process-local cache. The standalone
-		// AuthZ server owns their bounded-staleness caching strategy.
-		UserPermissionsClient: authzlib.NewClient(
-			conn,
-			authzlib.WithCacheClientOption(&NoopCache{}),
-			authzlib.WithTracerClientOption(tracer),
-		),
-	}, nil
+	client := authzlib.NewClient(conn, authzlib.WithCacheClientOption(authzCache), authzlib.WithTracerClientOption(tracer))
+
+	return client, nil
 }
 
 func RegisterRBACAuthZService(
@@ -373,8 +286,6 @@ func RegisterRBACAuthZService(
 	tracer tracing.Tracer,
 	reg prometheus.Registerer,
 	cache cache.Cache,
-	actionResolver accesscontrol.ActionResolver,
-	userPermissionsResolver rbac.UserPermissionsResolver,
 	exchangeClient authnlib.TokenExchanger,
 	cfg RBACServerSettings,
 ) {
@@ -406,10 +317,7 @@ func RegisterRBACAuthZService(
 		db,
 		folderStore,
 		legacy.NewLegacySQLStores(db),
-		store.NewSQLPermissionStore(db, tracer, cfg.ForcePermissionRoleActionIndex),
-		nil,
-		userPermissionsResolver,
-		actionResolver,
+		store.NewSQLPermissionStore(db, tracer),
 		log.New("authz-grpc-server"),
 		tracer,
 		reg,
@@ -443,8 +351,8 @@ func (lc *NoopCache) Delete(ctx context.Context, key string) error {
 // and middleware.StreamClientUserHeaderInterceptor as we don't need them.
 func instrument(requestDuration *prometheus.HistogramVec, instrumentationLabelOptions ...middleware.InstrumentationOption) ([]grpc.UnaryClientInterceptor, []grpc.StreamClientInterceptor) {
 	return []grpc.UnaryClientInterceptor{
-		middleware.UnaryClientInstrumentInterceptor(requestDuration, instrumentationLabelOptions...),
-	}, []grpc.StreamClientInterceptor{
-		middleware.StreamClientInstrumentInterceptor(requestDuration, instrumentationLabelOptions...),
-	}
+			middleware.UnaryClientInstrumentInterceptor(requestDuration, instrumentationLabelOptions...),
+		}, []grpc.StreamClientInterceptor{
+			middleware.StreamClientInstrumentInterceptor(requestDuration, instrumentationLabelOptions...),
+		}
 }

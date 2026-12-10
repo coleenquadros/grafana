@@ -6,24 +6,30 @@ import (
 	"encoding/json"
 	"testing"
 
-	config "github.com/prometheus/alertmanager/config/common"
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/grafana/alerting/definition"
+	"github.com/prometheus/alertmanager/config"
 	"github.com/prometheus/alertmanager/pkg/labels"
+	commoncfg "github.com/prometheus/common/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
-	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1/store"
 )
 
 func TestReceivers(t *testing.T) {
 	r := func(name string) *v1.PostableApiReceiver {
-		return new(v1.NewReceiver(name, nil, models.ProvenanceNone))
+		return &v1.PostableApiReceiver{
+			Receiver: definition.Receiver{
+				Name: name,
+			},
+		}
 	}
 
-	identifier := "dupe"
-	suffix := getDedupSuffix(identifier)
+	suffix := "-dupe"
 
 	r1 := r("r1")
 	r2 := r("r2")
@@ -34,9 +40,9 @@ func TestReceivers(t *testing.T) {
 		name            string
 		existing        []*v1.PostableApiReceiver
 		incoming        []*v1.PostableApiReceiver
-		expected        map[v1.ResourceUID]v1.PostableApiReceiver
+		expected        []*v1.PostableApiReceiver
 		expectedRenames map[string]string
-		expectedAdded   []v1.ResourceUID
+		expectedAdded   []string
 	}{
 		{
 			name: "should append copies of incoming to existing",
@@ -47,13 +53,13 @@ func TestReceivers(t *testing.T) {
 				r1,
 				r3,
 			},
-			expected: v1.ReceiversFromSlice([]*v1.PostableApiReceiver{
+			expected: []*v1.PostableApiReceiver{
 				r2,
 				r1,
 				r3,
-			}),
+			},
 			expectedRenames: map[string]string{},
-			expectedAdded:   []v1.ResourceUID{v1.ReceiverUID("r1"), v1.ReceiverUID("r3")},
+			expectedAdded:   []string{"r1", "r3"},
 		},
 		{
 			name: "should rename incoming if there is existing",
@@ -63,14 +69,14 @@ func TestReceivers(t *testing.T) {
 			incoming: []*v1.PostableApiReceiver{
 				r("r2"),
 			},
-			expected: v1.ReceiversFromSlice([]*v1.PostableApiReceiver{
+			expected: []*v1.PostableApiReceiver{
 				r2,
 				r("r2" + suffix),
-			}),
+			},
 			expectedRenames: map[string]string{
 				"r2": "r2" + suffix,
 			},
-			expectedAdded: []v1.ResourceUID{v1.ReceiverUID("r2" + suffix)},
+			expectedAdded: []string{"r2" + suffix},
 		},
 		{
 			name: "should rename incoming if there is existing after dedup",
@@ -81,15 +87,15 @@ func TestReceivers(t *testing.T) {
 			incoming: []*v1.PostableApiReceiver{
 				r("r2"),
 			},
-			expected: v1.ReceiversFromSlice([]*v1.PostableApiReceiver{
+			expected: []*v1.PostableApiReceiver{
 				r2,
 				r2s,
 				r("r2" + suffix + "_01"),
-			}),
+			},
 			expectedRenames: map[string]string{
 				"r2": "r2" + suffix + "_01",
 			},
-			expectedAdded: []v1.ResourceUID{v1.ReceiverUID("r2" + suffix + "_01")},
+			expectedAdded: []string{"r2" + suffix + "_01"},
 		},
 		{
 			name: "should keep names unique across both sets",
@@ -101,16 +107,16 @@ func TestReceivers(t *testing.T) {
 				r("r2"),
 				r("r2" + suffix + "_01"),
 			},
-			expected: v1.ReceiversFromSlice([]*v1.PostableApiReceiver{
+			expected: []*v1.PostableApiReceiver{
 				r2,
 				r2s,
 				r("r2" + suffix + "_02"),
 				r("r2" + suffix + "_01"),
-			}),
+			},
 			expectedRenames: map[string]string{
 				"r2": "r2" + suffix + "_02",
 			},
-			expectedAdded: []v1.ResourceUID{v1.ReceiverUID("r2" + suffix + "_02"), v1.ReceiverUID("r2" + suffix + "_01")},
+			expectedAdded: []string{"r2" + suffix + "_02", "r2" + suffix + "_01"},
 		},
 	}
 	for _, tc := range testCases {
@@ -123,10 +129,19 @@ func TestReceivers(t *testing.T) {
 				incomingNames = append(incomingNames, r.Name)
 			}
 
-			actual, actualRenames, actualAdded := Receivers(v1.ReceiversFromSlice(tc.existing), tc.incoming, identifier)
-			assert.Equal(t, tc.expected, actual)
+			actual, actualRenames, actualAdded := Receivers(tc.existing, tc.incoming, suffix)
+			require.Len(t, actual, len(tc.expected))
 			assert.EqualValues(t, tc.expectedRenames, actualRenames)
 			assert.Equal(t, tc.expectedAdded, actualAdded)
+			for i := range tc.expected {
+				assert.EqualValues(t, tc.expected[i], actual[i])
+				if i < len(tc.existing) {
+					assert.Same(t, tc.existing[i], actual[i])
+				} else {
+					idx := i - len(tc.existing)
+					assert.NotSame(t, tc.incoming[idx], actual[i])
+				}
+			}
 
 			t.Run("items of the lists should not be changed", func(t *testing.T) {
 				var names []string
@@ -146,175 +161,188 @@ func TestReceivers(t *testing.T) {
 
 func TestTimeIntervals(t *testing.T) {
 	ti := func(name string) v1.TimeInterval {
-		return v1.NewTimeInterval(name, nil, models.ProvenanceNone)
-	}
-	toMap := func(intervals ...v1.TimeInterval) map[v1.ResourceUID]v1.TimeInterval {
-		m := make(map[v1.ResourceUID]v1.TimeInterval, len(intervals))
-		for _, interval := range intervals {
-			m[interval.UID] = interval
+		return v1.TimeInterval{
+			Name: name,
 		}
-		return m
+	}
+	mti := func(name string) v1.MuteTimeInterval {
+		return v1.MuteTimeInterval{
+			Name: name,
+		}
 	}
 
-	identifier := "dupe"
-	suffix := getDedupSuffix(identifier)
+	suffix := "-dupe"
 
-	// Mute and time intervals are already folded into a single ordered list at the model
-	// boundary (mute intervals first), so these fixtures reflect that combined ordering.
 	testCases := []struct {
-		name            string
-		existing        []v1.TimeInterval
-		incoming        []v1.TimeInterval
-		expected        map[v1.ResourceUID]v1.TimeInterval
-		expectedRenames map[string]string
-		expectedAdded   []v1.ResourceUID
+		name                  string
+		existingMuteIntervals []v1.MuteTimeInterval
+		existingTimeIntervals []v1.TimeInterval
+		incomingMuteIntervals []v1.MuteTimeInterval
+		incomingTimeIntervals []v1.TimeInterval
+		expected              []v1.TimeInterval
+		expectedRenames       map[string]string
+		expectedAdded         []string
 	}{
 		{
 			name: "should append copies of incoming to existing time intervals",
-			existing: []v1.TimeInterval{
-				ti("mti1"),
+			existingMuteIntervals: []v1.MuteTimeInterval{
+				mti("mti1"),
+			},
+			existingTimeIntervals: []v1.TimeInterval{
 				ti("ti2"),
 			},
-			incoming: []v1.TimeInterval{
+			incomingTimeIntervals: []v1.TimeInterval{
+				ti("ti4"),
+			},
+			incomingMuteIntervals: []v1.MuteTimeInterval{
+				mti("mti3"),
+			},
+			expected: []v1.TimeInterval{
+				ti("mti1"),
+				ti("ti2"),
 				ti("mti3"),
 				ti("ti4"),
 			},
-			expected: toMap(
-				ti("mti1"),
-				ti("ti2"),
-				ti("mti3"),
-				ti("ti4"),
-			),
 			expectedRenames: map[string]string{},
-			expectedAdded: []v1.ResourceUID{
-				v1.TimeIntervalUID("mti3"),
-				v1.TimeIntervalUID("ti4"),
-			},
+			expectedAdded:   []string{"mti3", "ti4"},
 		},
 		{
 			name: "should rename incoming if there is existing",
-			existing: []v1.TimeInterval{
-				ti("mti1"),
+			existingMuteIntervals: []v1.MuteTimeInterval{
+				mti("mti1"),
+			},
+			existingTimeIntervals: []v1.TimeInterval{
 				ti("ti2"),
 			},
-			incoming: []v1.TimeInterval{
-				ti("ti2"),
+			incomingTimeIntervals: []v1.TimeInterval{
 				ti("mti1"),
 			},
-			expected: toMap(
+			incomingMuteIntervals: []v1.MuteTimeInterval{
+				mti("ti2"),
+			},
+			expected: []v1.TimeInterval{
 				ti("mti1"),
 				ti("ti2"),
-				ti("ti2"+suffix),
-				ti("mti1"+suffix),
-			),
+				ti("ti2" + suffix),
+				ti("mti1" + suffix),
+			},
 			expectedRenames: map[string]string{
 				"ti2":  "ti2" + suffix,
 				"mti1": "mti1" + suffix,
 			},
-			expectedAdded: []v1.ResourceUID{
-				v1.TimeIntervalUID("ti2" + suffix),
-				v1.TimeIntervalUID("mti1" + suffix),
-			},
+			expectedAdded: []string{"ti2" + suffix, "mti1" + suffix},
 		},
 		{
 			name: "should rename incoming if there is existing after dedup",
-			existing: []v1.TimeInterval{
-				ti("ti1"),
+			existingMuteIntervals: []v1.MuteTimeInterval{
+				mti("ti1"),
+			},
+			existingTimeIntervals: []v1.TimeInterval{
 				ti("ti1" + suffix),
 			},
-			incoming: []v1.TimeInterval{
-				ti("ti1"),
+			incomingTimeIntervals: []v1.TimeInterval{
 				ti("ti1" + suffix),
 			},
-			expected: toMap(
+			incomingMuteIntervals: []v1.MuteTimeInterval{
+				mti("ti1"),
+			},
+			expected: []v1.TimeInterval{
 				ti("ti1"),
-				ti("ti1"+suffix),
-				ti("ti1"+suffix+"_01"),
-				ti("ti1"+suffix+suffix),
-			),
+				ti("ti1" + suffix),
+				ti("ti1" + suffix + "_01"),
+				ti("ti1" + suffix + suffix),
+			},
 			expectedRenames: map[string]string{
 				"ti1" + suffix: "ti1" + suffix + suffix,
 				"ti1":          "ti1" + suffix + "_01",
 			},
-			expectedAdded: []v1.ResourceUID{
-				v1.TimeIntervalUID("ti1" + suffix + "_01"),
-				v1.TimeIntervalUID("ti1" + suffix + suffix),
-			},
+			expectedAdded: []string{"ti1" + suffix + "_01", "ti1" + suffix + suffix},
 		},
 		{
 			name: "should rename dupe among incoming",
-			existing: []v1.TimeInterval{
+			existingTimeIntervals: []v1.TimeInterval{
 				ti("ti2"),
 			},
-			incoming: []v1.TimeInterval{
-				ti("ti2"),
+			incomingTimeIntervals: []v1.TimeInterval{
 				ti("ti2"),
 			},
-			expected: toMap(
+			incomingMuteIntervals: []v1.MuteTimeInterval{
+				mti("ti2"),
+			},
+			expected: []v1.TimeInterval{ // mute intervals have precedence over time intervals in the case of duplicates (see https://github.com/grafana/alerting/blob/85dab908dcb43f7718a638b4c3cf9c214f7e48da/notify/grafana_alertmanager.go#L676-L685)
 				ti("ti2"),
-				ti("ti2"+suffix),
-				ti("ti2"+suffix+"_01"),
-			),
+				ti("ti2" + suffix),
+				ti("ti2" + suffix + "_01"),
+			},
 			expectedRenames: map[string]string{
 				"ti2": "ti2" + suffix + "_01",
 			},
-			expectedAdded: []v1.ResourceUID{
-				v1.TimeIntervalUID("ti2" + suffix),
-				v1.TimeIntervalUID("ti2" + suffix + "_01"),
-			},
+			expectedAdded: []string{"ti2" + suffix, "ti2" + suffix + "_01"},
 		},
 		{
 			name: "should ensure uniqueness across existing and incoming",
-			existing: []v1.TimeInterval{
-				ti("ti1"),
+			existingMuteIntervals: []v1.MuteTimeInterval{
+				mti("ti1"),
+			},
+			existingTimeIntervals: []v1.TimeInterval{
 				ti("ti1" + suffix),
 			},
-			incoming: []v1.TimeInterval{
-				ti("ti1" + suffix + "_01"),
+			incomingTimeIntervals: []v1.TimeInterval{
 				ti("ti1"),
 				ti("ti2"),
 			},
-			expected: toMap(
+			incomingMuteIntervals: []v1.MuteTimeInterval{
+				mti("ti1" + suffix + "_01"),
+			},
+			expected: []v1.TimeInterval{
 				ti("ti1"),
-				ti("ti1"+suffix),
-				ti("ti1"+suffix+"_01"),
-				ti("ti1"+suffix+"_02"),
+				ti("ti1" + suffix),
+				ti("ti1" + suffix + "_01"),
+				ti("ti1" + suffix + "_02"),
 				ti("ti2"),
-			),
+			},
 			expectedRenames: map[string]string{
 				"ti1": "ti1" + suffix + "_02",
 			},
-			expectedAdded: []v1.ResourceUID{
-				v1.TimeIntervalUID("ti1" + suffix + "_01"),
-				v1.TimeIntervalUID("ti1" + suffix + "_02"),
-				v1.TimeIntervalUID("ti2"),
-			},
+			expectedAdded: []string{"ti1" + suffix + "_01", "ti1" + suffix + "_02", "ti2"},
 		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			var existingNames, incomingNames []string
-			for _, r := range tc.existing {
-				existingNames = append(existingNames, r.Title)
+			for _, r := range tc.existingMuteIntervals {
+				existingNames = append(existingNames, r.Name)
 			}
-			for _, r := range tc.incoming {
-				incomingNames = append(incomingNames, r.Title)
+			for _, r := range tc.existingTimeIntervals {
+				existingNames = append(existingNames, r.Name)
+			}
+			for _, r := range tc.incomingTimeIntervals {
+				incomingNames = append(incomingNames, r.Name)
+			}
+			for _, r := range tc.incomingMuteIntervals {
+				incomingNames = append(incomingNames, r.Name)
 			}
 
-			actualTimeIntervals, actualRenames, actualAdded := TimeIntervals(toMap(tc.existing...), tc.incoming, identifier)
+			actualTimeIntervals, actualRenames, actualAdded := TimeIntervals(tc.existingMuteIntervals, tc.existingTimeIntervals, tc.incomingMuteIntervals, tc.incomingTimeIntervals, suffix)
 			assert.Equal(t, tc.expected, actualTimeIntervals)
 			assert.EqualValues(t, tc.expectedRenames, actualRenames)
 			assert.Equal(t, tc.expectedAdded, actualAdded)
 
 			// check that existing and incoming lists are not changed
 			var names []string
-			for _, r := range tc.existing {
-				names = append(names, r.Title)
+			for _, r := range tc.existingMuteIntervals {
+				names = append(names, r.Name)
+			}
+			for _, r := range tc.existingTimeIntervals {
+				names = append(names, r.Name)
 			}
 			assert.Equal(t, existingNames, names)
 			names = nil
-			for _, r := range tc.incoming {
-				names = append(names, r.Title)
+			for _, r := range tc.incomingTimeIntervals {
+				names = append(names, r.Name)
+			}
+			for _, r := range tc.incomingMuteIntervals {
+				names = append(names, r.Name)
 			}
 			assert.Equal(t, incomingNames, names)
 		})
@@ -333,19 +361,15 @@ var fullMimirWithOnlyExtraReceiver string
 //go:embed testdata/mimir_swapped_intervals.yaml
 var fullMimirSwappedIntervals string
 
-func load(t *testing.T, raw string, mutate ...func(cfg *v1.AMConfigV1)) *v1.AMConfigV1 {
+func load(t *testing.T, yaml string, mutate ...func(p *v1.PostableApiAlertingConfig)) *v1.PostableApiAlertingConfig {
 	t.Helper()
-	orig := store.AMConfigDB{
-		AlertmanagerConfig: store.AlertingConfigDB{},
-	}
-	err := yaml.Unmarshal([]byte(raw), &orig.AlertmanagerConfig)
+	orig, err := definition.LoadCompat([]byte(yaml))
 	require.NoError(t, err)
-
-	cfg := v1.ToModel(&orig)
+	p := v1.PostableApiAlertingConfigToModel(*orig)
 	for _, m := range mutate {
-		m(cfg)
+		m(&p)
 	}
-	return cfg
+	return &p
 }
 
 //go:embed testdata/grafana_config.yaml
@@ -354,38 +378,15 @@ var fullGrafanaConfig string
 //go:embed testdata/mimir_config.yaml
 var fullMimirConfig string
 
-//go:embed testdata/merged_config.json
-var mergedConfig string
-
-//go:embed testdata/merged_no_intervals.json
-var mergedNoIntervalsConfig string
-
-//go:embed testdata/merged_renamed_receiver.json
-var mergedRenamedReceiverConfig string
-
-//go:embed testdata/merged_suffixed_receiver.json
-var mergedSuffixedReceiverConfig string
-
-//go:embed testdata/merged_renamed_intervals.json
-var mergedRenamedIntervalsConfig string
-
-// assertMergedConfig serializes the merged config to its DB (AMConfigDB) form and compares it against a
-// snapshot of the expected merge result.
-func assertMergedConfig(t *testing.T, config v1.AMConfigV1, expected string) {
-	t.Helper()
-	db, err := v1.ToDBModel(&config)
-	require.NoError(t, err)
-	actual, err := json.MarshalIndent(db, "", "  ")
-	require.NoError(t, err)
-	assert.JSONEq(t, expected, string(actual))
-}
+//go:embed testdata/merged_config.yaml
+var fullMergedConfig string
 
 func TestMergeExtraConfig(t *testing.T) {
 	identifier := "mimir-12345"
 
-	// withExtra wraps grafana and a raw mimir YAML string into an AMConfigV1 with ExtraConfigs.
+	// withExtra wraps grafana and a raw mimir YAML string into a PostableUserConfig with ExtraConfigs.
 	// Optional mutateFn can adjust the ExtraConfiguration before it's used.
-	withExtra := func(t *testing.T, grafana *v1.AMConfigV1, mimirYAML string, mutateFn ...func(*v1.ExtraConfiguration)) v1.AMConfigV1 {
+	withExtra := func(t *testing.T, grafana *v1.PostableApiAlertingConfig, mimirYAML string, mutateFn ...func(*v1.ExtraConfiguration)) v1.AMConfigV1 {
 		t.Helper()
 		extra := v1.ExtraConfiguration{
 			Identifier:         identifier,
@@ -394,9 +395,49 @@ func TestMergeExtraConfig(t *testing.T) {
 		for _, fn := range mutateFn {
 			fn(&extra)
 		}
-		g := *grafana
-		g.ExtraConfigs = []v1.ExtraConfiguration{extra}
-		return g
+		return v1.AMConfigV1{
+			AlertmanagerConfig: *grafana,
+			ExtraConfigs:       []v1.ExtraConfiguration{extra},
+		}
+	}
+
+	buildExpectedManaged := func(t *testing.T, mimirYAML string, renames RenameResources) (v1.ManagedRoutes, map[v1.ResourceUID]v1.InhibitionRule) {
+		t.Helper()
+		extra := v1.ExtraConfiguration{Identifier: identifier, AlertmanagerConfig: mimirYAML}
+		mcfg, err := extra.GetAlertmanagerConfig()
+		require.NoError(t, err)
+		route := mcfg.Route
+		RenameResourceUsagesInRoutes([]*v1.Route{route}, renames)
+		inhibitRules, _, err := MergeInhibitionRules(nil, mcfg.InhibitRules, identifier)
+		require.NoError(t, err)
+		return v1.ManagedRoutes{identifier: route}, inhibitRules
+	}
+
+	assertConfig := func(t *testing.T, expected, actual v1.AMConfigV1) {
+		t.Helper()
+		diff := cmp.Diff(expected, actual,
+			cmpopts.IgnoreUnexported(commoncfg.ProxyConfig{}, labels.Matcher{}),
+			cmpopts.SortSlices(func(a, b *labels.Matcher) bool { return a.Name < b.Name }),
+			cmpopts.SortSlices(func(a, b *v1.PostableApiReceiver) bool { return a.Name < b.Name }),
+			cmpopts.EquateEmpty(),
+			cmp.Comparer(func(a, b definition.RawMessage) bool {
+				var va, vb any
+				if err := json.Unmarshal(a, &va); err != nil {
+					return string(a) == string(b)
+				}
+				if err := json.Unmarshal(b, &vb); err != nil {
+					return string(a) == string(b)
+				}
+				ba, _ := json.Marshal(va)
+				bb, _ := json.Marshal(vb)
+				return string(ba) == string(bb)
+			}),
+		)
+		if !assert.Empty(t, diff) {
+			data, err := yaml.Marshal(actual)
+			require.NoError(t, err)
+			t.Fatalf("YAML:\n%v", string(data))
+		}
 	}
 
 	t.Run("should merge all resources, no renames", func(t *testing.T) {
@@ -404,7 +445,12 @@ func TestMergeExtraConfig(t *testing.T) {
 		config, _, err := MergeExtraConfig(context.Background(), &input)
 		require.NoError(t, err)
 
-		assertMergedConfig(t, config, mergedConfig)
+		expectedRoutes, expectedInhibitRules := buildExpectedManaged(t, fullMimirConfig, RenameResources{})
+		assertConfig(t, v1.AMConfigV1{
+			AlertmanagerConfig: *load(t, fullMergedConfig, func(p *v1.PostableApiAlertingConfig) { p.Global = nil }),
+			ManagedRoutes:      expectedRoutes,
+			InhibitionRules:    expectedInhibitRules,
+		}, config)
 	})
 
 	t.Run("should populate intervals by defaults", func(t *testing.T) {
@@ -412,7 +458,12 @@ func TestMergeExtraConfig(t *testing.T) {
 		config, _, err := MergeExtraConfig(context.Background(), &input)
 		require.NoError(t, err)
 
-		assertMergedConfig(t, config, mergedNoIntervalsConfig)
+		expectedRoutes, expectedInhibitRules := buildExpectedManaged(t, fullMimirNoIntervals, RenameResources{})
+		assertConfig(t, v1.AMConfigV1{
+			AlertmanagerConfig: *load(t, fullMergedConfig, func(p *v1.PostableApiAlertingConfig) { p.Global = nil }),
+			ManagedRoutes:      expectedRoutes,
+			InhibitionRules:    expectedInhibitRules,
+		}, config)
 	})
 
 	t.Run("should rename receivers and refactor usages", func(t *testing.T) {
@@ -420,23 +471,43 @@ func TestMergeExtraConfig(t *testing.T) {
 		config, _, err := MergeExtraConfig(context.Background(), &input)
 		require.NoError(t, err)
 
-		assertMergedConfig(t, config, mergedRenamedReceiverConfig)
+		expectedRoutes, expectedInhibitRules := buildExpectedManaged(t, fullMimirWithExtraReceiver,
+			RenameResources{Receivers: map[string]string{"grafana-default-email": "grafana-default-email" + identifier}})
+		assertConfig(t, v1.AMConfigV1{
+			AlertmanagerConfig: *load(t, fullMergedConfig, func(p *v1.PostableApiAlertingConfig) {
+				p.Global = nil
+				p.Receivers = append(p.Receivers, &v1.PostableApiReceiver{
+					Receiver: definition.Receiver{Name: "grafana-default-email" + identifier},
+				})
+			}),
+			ManagedRoutes:   expectedRoutes,
+			InhibitionRules: expectedInhibitRules,
+		}, config)
 	})
 
 	t.Run("should append index suffix if rename still collides", func(t *testing.T) {
-		grafana := load(t, fullGrafanaConfig, func(cfg *v1.AMConfigV1) {
-			name := "grafana-default-email" + getDedupSuffix(identifier)
-			if cfg.Receivers == nil {
-				cfg.Receivers = make(map[v1.ResourceUID]v1.PostableApiReceiver, 1)
-			}
-			r := v1.NewReceiver(name, nil, models.ProvenanceNone)
-			cfg.Receivers[r.UID] = r
+		grafana := load(t, fullGrafanaConfig, func(p *v1.PostableApiAlertingConfig) {
+			p.Receivers = append(p.Receivers, &v1.PostableApiReceiver{
+				Receiver: definition.Receiver{Name: "grafana-default-email" + identifier},
+			})
 		})
 		input := withExtra(t, grafana, fullMimirWithOnlyExtraReceiver)
 		config, _, err := MergeExtraConfig(context.Background(), &input)
 		require.NoError(t, err)
 
-		assertMergedConfig(t, config, mergedSuffixedReceiverConfig)
+		expectedRoutes, expectedInhibitRules := buildExpectedManaged(t, fullMimirWithOnlyExtraReceiver,
+			RenameResources{Receivers: map[string]string{"grafana-default-email": "grafana-default-email" + identifier + "_01"}})
+		assertConfig(t, v1.AMConfigV1{
+			AlertmanagerConfig: *load(t, fullMergedConfig, func(p *v1.PostableApiAlertingConfig) {
+				p.Global = nil
+				p.Receivers = append(p.Receivers,
+					&v1.PostableApiReceiver{Receiver: definition.Receiver{Name: "grafana-default-email" + identifier}},
+					&v1.PostableApiReceiver{Receiver: definition.Receiver{Name: "grafana-default-email" + identifier + "_01"}},
+				)
+			}),
+			ManagedRoutes:   expectedRoutes,
+			InhibitionRules: expectedInhibitRules,
+		}, config)
 	})
 
 	t.Run("should rename time intervals and refactor usages", func(t *testing.T) {
@@ -446,7 +517,24 @@ func TestMergeExtraConfig(t *testing.T) {
 		config, _, err := MergeExtraConfig(context.Background(), &input)
 		require.NoError(t, err)
 
-		assertMergedConfig(t, config, mergedRenamedIntervalsConfig)
+		expectedRoutes, expectedInhibitRules := buildExpectedManaged(t, fullMimirSwappedIntervals,
+			RenameResources{TimeIntervals: map[string]string{"ti-1": "ti-1" + identifier, "mti-1": "mti-1" + identifier}})
+		assertConfig(t, v1.AMConfigV1{
+			AlertmanagerConfig: *load(t, fullMergedConfig, func(p *v1.PostableApiAlertingConfig) {
+				p.Global = nil
+				// Keep mti-1 and ti-1 from base; mti-2 is absent in fullMimirSwappedIntervals.
+				// Incoming: mute ti-1 (renamed) → ti-1+id, time ti-2 (no conflict), time mti-1 (renamed) → mti-1+id.
+				p.TimeIntervals = []v1.TimeInterval{
+					p.TimeIntervals[0], // mti-1 (existing mute, folded)
+					p.TimeIntervals[1], // ti-1
+					{Name: "ti-1" + identifier},
+					p.TimeIntervals[3], // ti-2 (incoming time, no conflict)
+					{Name: "mti-1" + identifier},
+				}
+			}),
+			ManagedRoutes:   expectedRoutes,
+			InhibitionRules: expectedInhibitRules,
+		}, config)
 	})
 
 	t.Run("should not modify the base Grafana config", func(t *testing.T) {
@@ -458,7 +546,7 @@ func TestMergeExtraConfig(t *testing.T) {
 	})
 
 	t.Run("should return base config unchanged if no extra configs", func(t *testing.T) {
-		input := *load(t, fullGrafanaConfig)
+		input := v1.AMConfigV1{AlertmanagerConfig: *load(t, fullGrafanaConfig)}
 		config, _, err := MergeExtraConfig(context.Background(), &input)
 		require.NoError(t, err)
 		assert.Equal(t, input, config)
@@ -474,7 +562,7 @@ func TestMergeExtraConfig(t *testing.T) {
 
 	t.Run("should fail if identifier conflicts with existing managed route", func(t *testing.T) {
 		input := withExtra(t, load(t, fullGrafanaConfig), fullMimirConfig)
-		input.ManagedRoutes = map[string]*v1.Route{identifier: nil}
+		input.ManagedRoutes = v1.ManagedRoutes{identifier: nil}
 		_, _, err := MergeExtraConfig(context.Background(), &input)
 		require.ErrorContains(t, err, identifier)
 	})
@@ -504,7 +592,7 @@ func TestMergeExtraConfig(t *testing.T) {
 		_, result, err := MergeExtraConfig(context.Background(), &input)
 		require.NoError(t, err)
 
-		assert.ElementsMatch(t, []string{"recv", "recv2", "grafana-default-email" + getDedupSuffix(identifier)}, result.AddedReceivers)
+		assert.ElementsMatch(t, []string{"recv", "recv2", "grafana-default-email" + identifier}, result.AddedReceivers)
 	})
 
 	t.Run("should report added template names in stats", func(t *testing.T) {
@@ -528,7 +616,7 @@ func TestMergeExtraConfig(t *testing.T) {
 	})
 
 	t.Run("should return empty stats when no extra configs", func(t *testing.T) {
-		input := *load(t, fullGrafanaConfig)
+		input := v1.AMConfigV1{AlertmanagerConfig: *load(t, fullGrafanaConfig)}
 		_, result, err := MergeExtraConfig(context.Background(), &input)
 		require.NoError(t, err)
 
@@ -546,7 +634,7 @@ func TestMergeExtraConfig(t *testing.T) {
 
 	t.Run("should preserve existing managed routes in result", func(t *testing.T) {
 		input := withExtra(t, load(t, fullGrafanaConfig), fullMimirConfig)
-		input.ManagedRoutes = map[string]*v1.Route{"existing-managed": {Receiver: "existing"}}
+		input.ManagedRoutes = v1.ManagedRoutes{"existing-managed": {Receiver: "existing"}}
 		config, _, err := MergeExtraConfig(context.Background(), &input)
 		require.NoError(t, err)
 
@@ -615,7 +703,7 @@ func TestMergeExtraConfig(t *testing.T) {
 		config, result, err := MergeExtraConfig(context.Background(), &input)
 		require.NoError(t, err)
 
-		renamedName := templateName + getDedupSuffix(identifier)
+		renamedName := templateName + identifier
 		require.Len(t, result.AddedTemplates, 1)
 		assert.Equal(t, renamedName, result.AddedTemplates[0])
 		assert.Equal(t, map[string]string{templateName: renamedName}, result.Templates)
@@ -807,12 +895,12 @@ func TestMergeTemplates(t *testing.T) {
 
 		result, renames, added, err := MergeTemplates(existing, incoming, "suffix")
 		require.NoError(t, err)
-		require.Equal(t, map[string]string{"foo": "foo" + getDedupSuffix("suffix")}, renames)
+		require.Equal(t, map[string]string{"foo": "foosuffix"}, renames)
 		require.Len(t, added, 1)
 		assert.Contains(t, result, v1.ResourceUID("uid1"), "original template should be preserved")
 		tmpl, ok := result[added[0]]
 		require.True(t, ok)
-		assert.Equal(t, "foo"+getDedupSuffix("suffix"), tmpl.Title)
+		assert.Equal(t, "foosuffix", tmpl.Title)
 		assert.Equal(t, v1.TemplateKindMimir, tmpl.Kind)
 	})
 

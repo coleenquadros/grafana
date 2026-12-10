@@ -9,15 +9,10 @@ import { getManagerIdentity, isManagedByRepository } from '../utils/managedResou
 import { getIsReadOnlyRepo } from '../utils/repository';
 
 interface GetResourceRepositoryArgs {
-  /**
-   * The repository name. Given with folderName or includeFolderless it is a hint that yields to
-   * them when the repository is gone
-   */
-  name?: string;
+  name?: string; // the repository name
   folderName?: string; // folder we are targeting
   skipQuery?: boolean;
   includeInstance?: boolean;
-  includeFolderless?: boolean;
 }
 
 export enum RepoViewStatus {
@@ -28,7 +23,7 @@ export enum RepoViewStatus {
   Orphaned = 'orphaned',
 }
 
-export interface RepositoryViewData {
+interface RepositoryViewData {
   repository?: RepositoryView;
   repoType?: RepoType;
   folder?: Folder;
@@ -51,9 +46,6 @@ export const useGetResourceRepositoryView = (args: GetResourceRepositoryArgs): R
   const data = useResourceRepositoryViewData(args);
   return {
     ...data,
-    // Derived here so every resolution path reports it; the name and folderName branches used to
-    // return undefined, which read as a Git repo to consumers picking the read-only tooltip copy
-    repoType: data.repository?.type,
     isMissingRepo: !data.isLoading && !data.repository,
   };
 };
@@ -63,14 +55,12 @@ const useResourceRepositoryViewData = ({
   folderName,
   skipQuery,
   includeInstance,
-  includeFolderless,
-}: GetResourceRepositoryArgs): Omit<RepositoryViewData, 'isMissingRepo' | 'repoType'> => {
-  const provisioningEnabled = config.provisioningEnabled;
+}: GetResourceRepositoryArgs): Omit<RepositoryViewData, 'isMissingRepo'> => {
+  const provisioningEnabled = config.featureToggles.provisioning;
   // Skip when caller has no target. This query is shared across many
   // components, so a failing fetch would cycle all of them through retries.
-  // `includeInstance`/`includeFolderless` override the skip for root-level lookups.
-  const shouldSkipSettings =
-    !provisioningEnabled || skipQuery || (!name && !folderName && !includeInstance && !includeFolderless);
+  // `includeInstance` overrides the skip for root-level instance lookups.
+  const shouldSkipSettings = !provisioningEnabled || skipQuery || (!name && !folderName && !includeInstance);
   const settingsQueryArg = shouldSkipSettings ? skipToken : undefined;
 
   const {
@@ -80,18 +70,11 @@ const useResourceRepositoryViewData = ({
   } = useGetFrontendSettingsQuery(settingsQueryArg);
 
   const skipFolderQuery = !folderName || !provisioningEnabled || skipQuery;
-  // currentData, not data: RTK keeps `data` from the last successful arg, so once a folder has
-  // been fetched it would leak into every later resolution, including root-level ones where the
-  // query is skipped.
   const {
-    currentData: folder,
-    isLoading: isFolderQueryLoading,
-    isFetching: isFolderFetching,
+    data: folder,
+    isLoading: isFolderLoading,
     error: folderError,
   } = useGetFolderQuery(skipFolderQuery ? skipToken : { name: folderName });
-  // RTK also reports isLoading false while fetching a new folderName, because it is still
-  // holding the previous folder's data, so count "fetching with nothing for this arg" as loading.
-  const isFolderLoading = isFolderQueryLoading || (isFolderFetching && !folder);
 
   if (!provisioningEnabled) {
     return {
@@ -138,7 +121,7 @@ const useResourceRepositoryViewData = ({
 
   const items = settingsData?.items ?? [];
 
-  // A name resolves the repository directly
+  // Check for orphaned resource first: name specified but no matching repo
   if (name) {
     const repository = items.find((repo) => repo.name === name);
     const instanceRepo = items.find((repo) => repo.target === 'instance');
@@ -152,17 +135,14 @@ const useResourceRepositoryViewData = ({
       };
     }
 
-    // Alone, a missing name is the orphaned dead end. With a folder target the name was only where a
-    // previewed or copied file came from, so the folder resolution below decides instead
-    if (!folderName && !includeFolderless) {
-      return {
-        folder,
-        isInstanceManaged: Boolean(instanceRepo),
-        isReadOnlyRepo: false,
-        status: RepoViewStatus.Orphaned,
-        orphanedRepoName: name,
-      };
-    }
+    // When name specified but no matching repository found = orphaned resource
+    return {
+      folder,
+      isInstanceManaged: Boolean(instanceRepo),
+      isReadOnlyRepo: false,
+      status: RepoViewStatus.Orphaned,
+      orphanedRepoName: name,
+    };
   }
 
   if (!items.length) {
@@ -213,18 +193,12 @@ const useResourceRepositoryViewData = ({
     }
   }
 
-  // Only root-level lookups may fall back to a folderless repo: a targeted folder that
-  // matched nothing above is not managed by it.
-  // Known limitation: with multiple folderless repos configured, the first one wins
-  const folderlessRepo =
-    includeFolderless && !folderName ? items.find((repo) => repo.target === 'folderless') : undefined;
-  const repository = instanceRepo ?? folderlessRepo;
-
   return {
-    repository,
+    repository: instanceRepo,
     folder,
     isInstanceManaged,
-    isReadOnlyRepo: getIsReadOnlyRepo(repository),
+    isReadOnlyRepo: getIsReadOnlyRepo(instanceRepo),
+    repoType: instanceRepo?.type,
     status: RepoViewStatus.Ready,
   };
 };

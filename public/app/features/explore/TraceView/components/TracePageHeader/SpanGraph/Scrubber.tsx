@@ -13,19 +13,18 @@
 // limitations under the License.
 
 import { css } from '@emotion/css';
-import cx from 'clsx';
+import cx from 'classnames';
 import * as React from 'react';
 
-import { type GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 
-const getStyles = (theme: GrafanaTheme2) => ({
+const getStyles = () => ({
   ScrubberHandleExpansion: cx(
     css({
       label: 'ScrubberHandleExpansion',
       cursor: 'col-resize',
       fillOpacity: 0,
-      fill: theme.colors.accent.main,
+      fill: '#44f',
     }),
     'scrubber-handle-expansion'
   ),
@@ -33,7 +32,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     css({
       label: 'ScrubberHandle',
       cursor: 'col-resize',
-      fill: theme.colors.text.secondary,
+      fill: '#555',
     }),
     'scrubber-handle'
   ),
@@ -41,7 +40,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     css({
       label: 'ScrubberLine',
       pointerEvents: 'none',
-      stroke: theme.colors.text.secondary,
+      stroke: '#555',
     }),
     'scrubber-line'
   ),
@@ -51,10 +50,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
       fillOpacity: 1,
     },
     '& .scrubber-handle': {
-      fill: theme.colors.accent.main,
+      fill: '#44f',
     },
     '& > .scrubber-line': {
-      stroke: theme.colors.accent.main,
+      stroke: '#44f',
     },
   }),
   ScrubberHandles: css({
@@ -63,10 +62,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
       fillOpacity: 1,
     },
     '&:hover > .scrubber-handle': {
-      fill: theme.colors.accent.main,
+      fill: '#44f',
     },
     '&:hover + .scrubber.line': {
-      stroke: theme.colors.accent.main,
+      stroke: '#44f',
     },
   }),
 });

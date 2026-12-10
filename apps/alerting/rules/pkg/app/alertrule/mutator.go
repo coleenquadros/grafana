@@ -5,19 +5,17 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/simple"
-	v1 "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
+	v1 "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/app/config"
-	"github.com/grafana/grafana/apps/alerting/rules/pkg/app/convert"
 )
 
 func NewMutator(cfg config.RuntimeConfig) *simple.Mutator {
 	return &simple.Mutator{
 		MutateFunc: func(ctx context.Context, req *app.AdmissionRequest) (*app.MutatingResponse, error) {
-			r, err := convert.Hub[*v1.AlertRule](req.Object)
-			if err != nil {
-				return nil, err
-			}
-			if r == nil {
+			// Mutate folder label to match folder UID from annotation
+			r, ok := req.Object.(*v1.AlertRule)
+			if !ok || r == nil {
+				// Nothing to do or wrong type; no mutation
 				return nil, nil
 			}
 
@@ -41,17 +39,7 @@ func NewMutator(cfg config.RuntimeConfig) *simple.Mutator {
 				return nil, err
 			}
 
-			// For backwards compatibility with the old notification settings object we need to set the default to SimplifiedRouting here
-			// we need to do this here because cog doesn't thread the default enum value for the discriminator all the way through
-			if ns := r.Spec.NotificationSettings; ns != nil && ns.SimplifiedRouting != nil && ns.SimplifiedRouting.Type == "" {
-				ns.SimplifiedRouting.Type = v1.AlertRuleNotificationSettingsTypeSimplifiedRouting
-			}
-
-			out, err := convert.Like(r, req.Object)
-			if err != nil {
-				return nil, err
-			}
-			return &app.MutatingResponse{UpdatedObject: out}, nil
+			return &app.MutatingResponse{UpdatedObject: r}, nil
 		},
 	}
 }

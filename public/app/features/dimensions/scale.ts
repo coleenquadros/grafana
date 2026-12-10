@@ -53,7 +53,8 @@ function getScaledDimensionForField(
     };
   }
 
-  const scaleValue = (value: number) => {
+  const get = (i: number) => {
+    const value = field.values[i];
     let percent = 0;
     if (value !== -Infinity) {
       percent = (value - info.min!) / info.delta;
@@ -67,9 +68,8 @@ function getScaledDimensionForField(
   };
 
   return {
-    get: (i: number) => scaleValue(field.values[i]),
-    // value() scales the last non-null field value, not an index into it
-    value: () => scaleValue(getLastNotNullFieldValue(field)),
+    get,
+    value: () => get(getLastNotNullFieldValue(field)),
     field,
   };
 }

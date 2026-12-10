@@ -1,12 +1,9 @@
 import { memoize } from 'lodash';
+import moment from 'moment-timezone';
 
 import { type TimeZone } from '@grafana/schema';
 
 import { getTimeZone } from './common';
-import { findTimeZoneAt, getTimeZonesAt } from './easytz_lookup';
-import { type MomentTimeZoneInfo } from './luxon_moment_compat/moment';
-import moment from './moment_implementation';
-import { zonesByCountry } from './timezone_countries';
 
 export enum InternalTimeZones {
   default = '',
@@ -28,7 +25,7 @@ export const timeZoneFormatUserFriendly = (timeZone: TimeZone | undefined) => {
   }
 };
 
-export const getZone = (timeZone: string): MomentTimeZoneInfo | null => {
+export const getZone = (timeZone: string) => {
   return moment.tz.zone(timeZone);
 };
 
@@ -69,22 +66,16 @@ export const getTimeZones = memoize((includeInternal: boolean | InternalTimeZone
     initial.push(...includeInternal);
   }
 
-  const now = Date.now();
-  const availableZones = new Set(getTimeZonesAt(now).map((zone) => zone.name));
+  return moment.tz.names().reduce((zones: TimeZone[], zone: string) => {
+    const countriesForZone = countriesByTimeZone[zone];
 
-  return Object.keys(countriesByTimeZone)
-    .sort()
-    .reduce((zones: TimeZone[], zone: string) => {
-      // the vendored country data can reference zones newer than the runtime's tz
-      // database (e.g. America/Coyhaique on older ICU); skip zones the runtime
-      // cannot resolve, since they cannot be used for formatting.
-      if (!availableZones.has(zone)) {
-        return zones;
-      }
-
-      zones.push(zone);
+    if (!Array.isArray(countriesForZone) || countriesForZone.length === 0) {
       return zones;
-    }, initial);
+    }
+
+    zones.push(zone);
+    return zones;
+  }, initial);
 });
 
 export const getTimeZoneGroups = memoize(
@@ -173,33 +164,18 @@ const abbrevationWithoutOffset = (abbrevation: string): string => {
 };
 
 const mapToInfo = (timeZone: TimeZone, timestamp: number): TimeZoneInfo | undefined => {
-  // easy-tz curates DST-correct abbreviations (CEST, EDT, ...) and resolves legacy
-  // spellings (e.g. Asia/Calcutta) to their canonical entry; zones it does not list
-  // fall back to the ICU-backed values from the compat shim.
-  const tz = findTimeZoneAt(timeZone, timestamp);
-  if (tz) {
-    return {
-      name: timeZone,
-      ianaName: tz.name,
-      zone: timeZone,
-      countries: countriesByTimeZone[tz.name] ?? [],
-      abbreviation: abbrevationWithoutOffset(tz.abbr),
-      offsetInMins: -tz.offset,
-    };
-  }
-
-  const zone = moment.tz.zone(timeZone);
-  if (!zone) {
+  const momentTz = moment.tz.zone(timeZone);
+  if (!momentTz) {
     return undefined;
   }
 
   return {
     name: timeZone,
-    ianaName: zone.name,
+    ianaName: momentTz.name,
     zone: timeZone,
-    countries: countriesByTimeZone[zone.name] ?? [],
-    abbreviation: abbrevationWithoutOffset(zone.abbr(timestamp)),
-    offsetInMins: zone.utcOffset(timestamp),
+    countries: countriesByTimeZone[timeZone] ?? [],
+    abbreviation: abbrevationWithoutOffset(momentTz.abbr(timestamp)),
+    offsetInMins: momentTz.utcOffset(timestamp),
   };
 };
 
@@ -453,19 +429,21 @@ const countryByCode: Record<string, string> = {
 };
 
 const countriesByTimeZone = ((): Record<string, TimeZoneCountry[]> => {
-  const all: Record<string, TimeZoneCountry[]> = {};
+  return moment.tz.countries().reduce<Record<string, TimeZoneCountry[]>>((all, code) => {
+    const timeZones = moment.tz.zonesForCountry(code);
+    return timeZones.reduce((all: Record<string, TimeZoneCountry[]>, timeZone) => {
+      if (!all[timeZone]) {
+        all[timeZone] = [];
+      }
 
-  for (const [code, timeZones] of Object.entries(zonesByCountry)) {
-    const name = countryByCode[code];
+      const name = countryByCode[code];
 
-    if (!name) {
-      continue;
-    }
+      if (!name) {
+        return all;
+      }
 
-    for (const timeZone of timeZones) {
-      (all[timeZone] ??= []).push({ code, name });
-    }
-  }
-
-  return all;
+      all[timeZone].push({ code, name });
+      return all;
+    }, all);
+  }, {});
 })();

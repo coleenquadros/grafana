@@ -1,17 +1,43 @@
 import { css } from '@emotion/css';
 
-import { type GrafanaTheme2 } from '@grafana/data';
+import { type GrafanaTheme2, colorManipulator } from '@grafana/data';
 
 export const getStyles = (theme: GrafanaTheme2) => {
+  const gradient = `linear-gradient(
+    90deg,
+    ${colorManipulator.alpha(theme.colors.primary.text, 0.1)} 0%,
+    ${colorManipulator.alpha(theme.colors.secondary.main, 0.1)} 100%
+  )`;
+
   return {
+    dashlistLink: css({
+      display: 'flex',
+      borderBottom: `1px solid ${theme.colors.border.weak}`,
+      margin: theme.spacing(1),
+      padding: theme.spacing(1),
+      alignItems: 'center',
+
+      a: {
+        flex: 1,
+
+        '&:hover': {
+          '> p': {
+            '&:first-child': {
+              color: theme.colors.text.link,
+              textDecoration: 'underline',
+            },
+          },
+        },
+      },
+    }),
     dashlistCardContainer: css({
       display: 'block',
       height: '100%',
-      paddingLeft: theme.spacing(2),
+      paddingTop: theme.spacing(1.25),
+      paddingBottom: theme.spacing(1.25),
 
       '&:has(a:hover)': {
-        background: theme.colors.emphasize(theme.components.card.background, 0.03),
-        cursor: 'pointer',
+        backgroundImage: gradient,
         color: theme.colors.text.primary,
       },
     }),
@@ -37,6 +63,7 @@ export const getStyles = (theme: GrafanaTheme2) => {
       marginTop: theme.spacing(0.25),
     }),
     dashlistCardLink: css({
+      paddingTop: theme.spacing(0.5),
       whiteSpace: 'normal',
       overflowWrap: 'break-word',
       wordBreak: 'break-word',

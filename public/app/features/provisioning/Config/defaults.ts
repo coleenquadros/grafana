@@ -23,7 +23,7 @@ export function getDefaultValues({
       signingMethod: '',
       commitSigningKey: '',
       smimeCertificate: '',
-      commit: { authorName: '', authorEmail: '', signerName: '', signerEmail: '', signerIsAuthor: false },
+      commit: { signerName: '', signerEmail: '' },
       url: '',
       branch: '',
       generateDashboardPreviews: false,

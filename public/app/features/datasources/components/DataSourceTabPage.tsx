@@ -17,14 +17,12 @@ interface Props {
 
 function DataSourceTabPage({ uid, pageId }: Props) {
   const { navId, pageNav, dataSourceHeader } = useDataSourceSettingsNav(pageId ?? undefined);
-  const { datasourceFailureByUID, hasCheck: advisorChecked } = useDatasourceFailureByUID();
+  const { datasourceFailureByUID } = useDatasourceFailureByUID();
 
   const info = useDataSourceInfo({
     dataSourcePluginName: pageNav.dataSourcePluginName,
     alertingSupported: dataSourceHeader.alertingSupported,
-    alertingLoading: dataSourceHeader.alertingLoading,
     failure: datasourceFailureByUID.get(uid),
-    advisorChecked,
   });
 
   const dataSource = useDataSource(uid);

@@ -1,8 +1,9 @@
+import { useBooleanFlagValue } from '@openfeature/react-sdk';
 import { useId, useMemo, useRef } from 'react';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
-import { useSceneObjectState } from '@grafana/scenes';
+import { config } from '@grafana/runtime';
 import { Alert, Field, Input, Switch, TextLink } from '@grafana/ui';
 import { OptionsPaneCategoryDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneCategoryDescriptor';
 import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
@@ -10,31 +11,19 @@ import { RepeatRowSelect2 } from 'app/features/dashboard/components/RepeatRowSel
 import { SHARED_DASHBOARD_QUERY } from 'app/plugins/datasource/dashboard/constants';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 
-import { edit } from '../../actions/utils/edit';
 import { useConditionalRenderingEditor } from '../../conditional-rendering/hooks/useConditionalRenderingEditor';
-import {
-  getSectionFiltersCount,
-  AddSectionFilterButton,
-  SectionFiltersCategoryTitle,
-  SectionFiltersList,
-} from '../../sidebar/SectionFiltersList';
-import {
-  getSectionVariablesCount,
-  AddSectionVariableButton,
-  SectionVariablesCategoryTitle,
-  SectionVariablesList,
-} from '../../sidebar/SectionVariablesList';
-import { SidebarCategoryType } from '../../sidebar/types';
-import { getQueryRunnerFor } from '../../utils/getQueryRunnerFor';
+import { SectionFiltersCategoryTitle, SectionFiltersList } from '../../edit-pane/SectionFiltersList';
+import { SectionVariablesCategoryTitle, SectionVariablesList } from '../../edit-pane/SectionVariablesList';
+import { dashboardEditActions } from '../../edit-pane/shared';
+import { getQueryRunnerFor } from '../../utils/utils';
 import { useLayoutCategory } from '../layouts-shared/DashboardLayoutSelector';
-import { generateUniqueTitle, useSidebarInputAutoFocus } from '../layouts-shared/utils';
+import { generateUniqueTitle, useEditPaneInputAutoFocus } from '../layouts-shared/utils';
 
 import { type RowItem } from './RowItem';
 
-export function useSidebarOptions(this: RowItem, isNewElement: boolean): OptionsPaneCategoryDescriptor[] {
+export function useEditOptions(this: RowItem, isNewElement: boolean): OptionsPaneCategoryDescriptor[] {
   const model = this;
-  // The canvas can remount during DnD loading while this editor remains mounted.
-  const { layout } = useSceneObjectState(model, { shouldActivateOrKeepAlive: true });
+  const { layout } = model.useState();
 
   const rowCategory = useMemo(
     () =>
@@ -86,14 +75,17 @@ export function useSidebarOptions(this: RowItem, isNewElement: boolean): Options
 
   const layoutCategory = useLayoutCategory(layout);
 
+  // OpenFeature is not initialized for anonymous users, so fall back to
+  // the static feature toggle to ensure section variables work without auth.
+  const sectionVariablesEnabled = useBooleanFlagValue(
+    'dashboardSectionVariables',
+    Boolean(config.featureToggles.dashboardSectionVariables)
+  );
   const sectionVariablesCategory = useMemo(() => {
     const category = new OptionsPaneCategoryDescriptor({
       title: t('dashboard.rows-layout.row-options.section-variables.title', 'Variables'),
-      id: SidebarCategoryType.RowSectionVariables,
+      id: 'dash-row-section-variables',
       isOpenDefault: true,
-      isDashboardSidebar: true,
-      itemsCount: getSectionVariablesCount(model),
-      headerActions: <AddSectionVariableButton sectionOwner={model} />,
       renderTitle: (isExpanded: boolean) => (
         <SectionVariablesCategoryTitle sectionOwner={model} isExpanded={isExpanded} />
       ),
@@ -102,7 +94,7 @@ export function useSidebarOptions(this: RowItem, isNewElement: boolean): Options
     category.addItem(
       new OptionsPaneItemDescriptor({
         title: '',
-        id: SidebarCategoryType.RowSectionVariablesList,
+        id: 'dash-row-section-variables-list',
         skipField: true,
         render: () => <SectionVariablesList sectionOwner={model} />,
       })
@@ -114,18 +106,15 @@ export function useSidebarOptions(this: RowItem, isNewElement: boolean): Options
   const sectionFiltersCategory = useMemo(() => {
     const category = new OptionsPaneCategoryDescriptor({
       title: t('dashboard.rows-layout.row-options.section-filters.title', 'Filters'),
-      id: SidebarCategoryType.RowSectionFilters,
+      id: 'dash-row-section-filters',
       isOpenDefault: true,
-      isDashboardSidebar: true,
-      itemsCount: getSectionFiltersCount(model),
-      headerActions: <AddSectionFilterButton sectionOwner={model} />,
       renderTitle: () => <SectionFiltersCategoryTitle />,
     });
 
     category.addItem(
       new OptionsPaneItemDescriptor({
         title: '',
-        id: SidebarCategoryType.RowSectionFiltersList,
+        id: 'dash-row-section-filters-list',
         skipField: true,
         render: () => <SectionFiltersList sectionOwner={model} />,
       })
@@ -134,13 +123,15 @@ export function useSidebarOptions(this: RowItem, isNewElement: boolean): Options
     return category;
   }, [model]);
 
-  const editOptions = [
-    rowCategory,
-    sectionFiltersCategory,
-    sectionVariablesCategory,
-    ...layoutCategory,
-    repeatCategory,
-  ];
+  const editOptions = sectionVariablesEnabled
+    ? [
+        rowCategory,
+        ...(config.featureToggles.dashboardUnifiedDrilldownControls ? [sectionFiltersCategory] : []),
+        sectionVariablesCategory,
+        ...layoutCategory,
+        repeatCategory,
+      ]
+    : [rowCategory, ...layoutCategory, repeatCategory];
 
   const conditionalRenderingCategory = useMemo(
     () => useConditionalRenderingEditor(model.state.conditionalRendering),
@@ -158,7 +149,7 @@ function RowTitleInput({ row, isNewElement }: { row: RowItem; isNewElement: bool
   const { title } = row.useState();
   const prevTitle = useRef('');
 
-  const ref = useSidebarInputAutoFocus({ autoFocus: isNewElement });
+  const ref = useEditPaneInputAutoFocus({ autoFocus: isNewElement });
   const hasUniqueTitle = row.hasUniqueTitle();
 
   return (
@@ -183,52 +174,20 @@ function RowTitleInput({ row, isNewElement }: { row: RowItem; isNewElement: bool
   );
 }
 
-export function RowHeaderSwitch({ row, id }: { row: RowItem; id?: string }) {
+function RowHeaderSwitch({ row, id }: { row: RowItem; id?: string }) {
   const { hideHeader: isHeaderHidden = false } = row.useState();
 
-  return (
-    <Switch
-      id={id}
-      value={isHeaderHidden}
-      onChange={() =>
-        edit({
-          meta: { actionId: 'row.changeHeaderVisibility' },
-          description: isHeaderHidden
-            ? t('dashboard.edit-actions.row-show-header', 'Show row header')
-            : t('dashboard.edit-actions.row-hide-header', 'Hide row header'),
-          source: row,
-          perform: () => row.onHeaderHiddenToggle(!isHeaderHidden),
-          undo: () => row.onHeaderHiddenToggle(isHeaderHidden),
-        })
-      }
-    />
-  );
+  return <Switch id={id} value={isHeaderHidden} onChange={() => row.onHeaderHiddenToggle()} />;
 }
 
-export function FillScreenSwitch({ row, id }: { row: RowItem; id?: string }) {
-  const { fillScreen = false } = row.useState();
+function FillScreenSwitch({ row, id }: { row: RowItem; id?: string }) {
+  const { fillScreen } = row.useState();
 
-  return (
-    <Switch
-      id={id}
-      value={fillScreen}
-      onChange={() =>
-        edit({
-          meta: { actionId: 'row.changeFillScreen' },
-          description: fillScreen
-            ? t('dashboard.edit-actions.row-fill-screen-disable', 'Disable row fill screen')
-            : t('dashboard.edit-actions.row-fill-screen-enable', 'Enable row fill screen'),
-          source: row,
-          perform: () => row.onChangeFillScreen(!fillScreen),
-          undo: () => row.onChangeFillScreen(fillScreen),
-        })
-      }
-    />
-  );
+  return <Switch id={id} value={fillScreen} onChange={() => row.onChangeFillScreen(!fillScreen)} />;
 }
 
-export function RowRepeatSelect({ row, id }: { row: RowItem; id?: string }) {
-  const { layout, repeatByVariable } = row.useState();
+function RowRepeatSelect({ row, id }: { row: RowItem; id?: string }) {
+  const { layout } = row.useState();
 
   const isAnyPanelUsingDashboardDS = layout.getVizPanels().some((vizPanel) => {
     const runner = getQueryRunnerFor(vizPanel);
@@ -244,23 +203,8 @@ export function RowRepeatSelect({ row, id }: { row: RowItem; id?: string }) {
       <RepeatRowSelect2
         id={id}
         sceneContext={row}
-        repeat={repeatByVariable}
-        onChange={(repeat) => {
-          // The select reports "Disable repeating" as an empty string
-          const nextRepeat = repeat || undefined;
-
-          if (nextRepeat === repeatByVariable) {
-            return;
-          }
-
-          edit({
-            meta: { actionId: 'row.changeRepeat' },
-            description: t('dashboard.edit-actions.row-repeat-variable', 'Row repeat by'),
-            source: row,
-            perform: () => row.onChangeRepeat(nextRepeat),
-            undo: () => row.onChangeRepeat(repeatByVariable),
-          });
-        }}
+        repeat={row.state.repeatByVariable}
+        onChange={(repeat) => row.onChangeRepeat(repeat)}
       />
       {isAnyPanelUsingDashboardDS ? (
         <Alert
@@ -303,8 +247,7 @@ function editRowTitleAction(row: RowItem, title: string, prevTitle: string) {
     title = generateUniqueTitle('New row', existingNames);
   }
 
-  edit({
-    meta: { actionId: 'row.changeTitle' },
+  dashboardEditActions.edit({
     description: t('dashboard.edit-actions.row-title', 'Change row title'),
     source: row,
     perform: () => row.onChangeTitle(title),

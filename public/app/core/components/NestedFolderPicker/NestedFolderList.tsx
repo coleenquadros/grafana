@@ -35,8 +35,6 @@ export interface NestedFolderListProps {
   requestLoadMore: (folderUid: string | undefined) => void;
   emptyFolders: Set<string>;
   teamFolderOwnersByUid?: Record<string, { name: string; avatarUrl?: string }>;
-  /** Whether the listed folders are editable by the user; gates the read-only badge on each row. */
-  canEdit?: boolean;
 }
 
 export function NestedFolderList({
@@ -51,7 +49,6 @@ export function NestedFolderList({
   requestLoadMore,
   emptyFolders,
   teamFolderOwnersByUid,
-  canEdit,
 }: NestedFolderListProps) {
   const infiniteLoaderRef = useRef<InfiniteLoader>(null);
   const styles = useStyles2(getStyles);
@@ -67,7 +64,6 @@ export function NestedFolderList({
       idPrefix,
       emptyFolders,
       teamFolderOwnersByUid,
-      canEdit,
     }),
     [
       items,
@@ -79,7 +75,6 @@ export function NestedFolderList({
       idPrefix,
       emptyFolders,
       teamFolderOwnersByUid,
-      canEdit,
     ]
   );
 
@@ -151,7 +146,6 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
     idPrefix,
     emptyFolders,
     teamFolderOwnersByUid,
-    canEdit,
   } = data;
   const { item, isOpen, level, parentUID, disabled } = items[index];
   const rowRef = useRef<HTMLDivElement>(null);
@@ -211,9 +205,10 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
     ) : null;
   }
 
-  const isSearchItem = !foldersAreOpenable;
-  // Search results are flat, so nested matches need their own badge; browse rows inherit it from their visible root.
-  const showRepoBadge = isSearchItem || !item.parentUID;
+  // We don't have a direct value of whether things are coming from user searching but this seems to be a good
+  // approximation as when searching all items will be at top level, while things that are actually in the top level
+  // when just looking at a folders tree should not have parent.
+  const isSearchItem = level === 0 && item.parentUID !== undefined;
   const teamOwner = teamFolderOwnersByUid?.[item.uid];
 
   return (
@@ -264,7 +259,7 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
 
         <label className={styles.label} id={labelId}>
           <Text truncate>{item.title}</Text>
-          {showRepoBadge && <FolderRepo folder={item} canEdit={canEdit} />}
+          <FolderRepo folder={item} />
         </label>
         {teamOwner && (
           <div className={styles.teamOwner}>

@@ -5,9 +5,9 @@ import (
 	"fmt"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
+	listers "github.com/grafana/grafana/apps/provisioning/pkg/generated/listers/provisioning/v0alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
-	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
+	"k8s.io/apimachinery/pkg/labels"
 )
 
 const (
@@ -18,42 +18,24 @@ const (
 
 // RepositoryQuotaChecker checks if a namespace exceeds its repository quota limits.
 type RepositoryQuotaChecker struct {
-	repos informer.RepositoryGetter
+	repoLister listers.RepositoryLister
 }
 
 // NewRepositoryQuotaChecker creates a new RepositoryQuotaChecker.
 func NewRepositoryQuotaChecker(
-	repos informer.RepositoryGetter,
+	repoLister listers.RepositoryLister,
 ) *RepositoryQuotaChecker {
 	return &RepositoryQuotaChecker{
-		repos: repos,
+		repoLister: repoLister,
 	}
 }
 
 // RepositoryQuotaConditions checks if a namespace has more repositories than allowed by its quota.
 // It returns the conditions based on the check result.
 func (c *RepositoryQuotaChecker) RepositoryQuotaConditions(
-	ctx context.Context,
+	_ context.Context,
 	namespace string,
 	quotaStatus provisioning.QuotaStatus,
-) (metav1.Condition, error) {
-	return c.conditions(ctx, namespace, quotaStatus, c.repos.CountRepositories)
-}
-
-// ConfirmRepositoryQuotaConditions is RepositoryQuotaConditions on the confirmed count.
-func (c *RepositoryQuotaChecker) ConfirmRepositoryQuotaConditions(
-	ctx context.Context,
-	namespace string,
-	quotaStatus provisioning.QuotaStatus,
-) (metav1.Condition, error) {
-	return c.conditions(ctx, namespace, quotaStatus, c.repos.ConfirmRepositoryCount)
-}
-
-func (c *RepositoryQuotaChecker) conditions(
-	ctx context.Context,
-	namespace string,
-	quotaStatus provisioning.QuotaStatus,
-	countRepositories func(ctx context.Context, namespace string) (int, error),
 ) (metav1.Condition, error) {
 	// Get quota limits for this namespace/tier
 	maxRepos := quotaStatus.MaxRepositories
@@ -68,33 +50,41 @@ func (c *RepositoryQuotaChecker) conditions(
 		}, nil
 	}
 
-	// The count tolerates staleness.
-	count, err := countRepositories(ctx, namespace)
+	// List all repositories from informer cache
+	repos, err := c.repoLister.Repositories(namespace).List(labels.Everything())
 	if err != nil {
 		return metav1.Condition{}, err
 	}
 
+	// Count only non-deleted repositories
+	activeCount := 0
+	for _, repo := range repos {
+		if repo.DeletionTimestamp == nil {
+			activeCount++
+		}
+	}
+
 	switch {
-	case count == int(maxRepos):
+	case activeCount == int(maxRepos):
 		return metav1.Condition{
 			Type:    provisioning.ConditionTypeNamespaceQuota,
 			Status:  metav1.ConditionTrue,
 			Reason:  provisioning.ReasonQuotaReached,
-			Message: fmt.Sprintf("%s: %d/%d repositories", namespaceQuotaReachedMsg, count, maxRepos),
+			Message: fmt.Sprintf("%s: %d/%d repositories", namespaceQuotaReachedMsg, activeCount, maxRepos),
 		}, nil
-	case count > int(maxRepos):
+	case activeCount > int(maxRepos):
 		return metav1.Condition{
 			Type:    provisioning.ConditionTypeNamespaceQuota,
 			Status:  metav1.ConditionFalse,
 			Reason:  provisioning.ReasonQuotaExceeded,
-			Message: fmt.Sprintf("%s: %d/%d repositories", namespaceQuotaExceededMsg, count, maxRepos),
+			Message: fmt.Sprintf("%s: %d/%d repositories", namespaceQuotaExceededMsg, activeCount, maxRepos),
 		}, nil
 	default:
 		return metav1.Condition{
 			Type:    provisioning.ConditionTypeNamespaceQuota,
 			Status:  metav1.ConditionTrue,
 			Reason:  provisioning.ReasonWithinQuota,
-			Message: fmt.Sprintf("%s: %d/%d repositories", withinQuotaMsg, count, maxRepos),
+			Message: fmt.Sprintf("%s: %d/%d repositories", withinQuotaMsg, activeCount, maxRepos),
 		}, nil
 	}
 }

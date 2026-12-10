@@ -12,7 +12,6 @@ import {
   type GrafanaTheme2,
   hasToggleableQueryFiltersSupport,
   LoadingState,
-  matchPluginId,
   type QueryFixAction,
   type RawTimeRange,
   type SplitOpenOptions,
@@ -21,7 +20,7 @@ import {
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
-import { reportInteraction, getDataSourceInstance, getDataSourceInstanceSettings } from '@grafana/runtime';
+import { getDataSourceSrv, reportInteraction } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
 import {
   type AdHocFilterItem,
@@ -61,7 +60,6 @@ import { changeSize, changeCompactMode } from './state/explorePane';
 import { splitOpen } from './state/main';
 import {
   addQueryRow,
-  changeQueries,
   modifyQueries,
   scanStart,
   scanStopAction,
@@ -71,7 +69,6 @@ import {
 } from './state/query';
 import { isSplit, selectExploreDSMaps } from './state/selectors';
 import { updateTimeRange } from './state/time';
-import { appendToQueryExpr, type ExprTextKind, isPrometheusType } from './utils/prometheus';
 
 const getStyles = (theme: GrafanaTheme2) => {
   return {
@@ -79,7 +76,7 @@ const getStyles = (theme: GrafanaTheme2) => {
       label: 'exploreMain',
       // Is needed for some transition animations to work.
       position: 'relative',
-      marginTop: theme.spacing(1),
+      marginTop: theme.spacing(3),
       display: 'flex',
       flexDirection: 'column',
       gap: theme.spacing(1),
@@ -92,12 +89,13 @@ const getStyles = (theme: GrafanaTheme2) => {
       label: 'exploreContainer',
       display: 'flex',
       flexDirection: 'column',
+      paddingRight: theme.spacing(2),
       marginBottom: theme.spacing(2),
     }),
     wrapper: css({
       position: 'absolute',
       top: 0,
-      left: 0,
+      left: theme.spacing(2),
       right: 0,
       bottom: 0,
       display: 'flex',
@@ -168,11 +166,6 @@ export class Explore extends PureComponent<Props, ExploreState> {
     this.props.setQueries(this.props.exploreId, [query]);
   };
 
-  onAddToQuery = (refId: string, text: string, kind: ExprTextKind) => {
-    const { changeQueries, exploreId, queries } = this.props;
-    changeQueries({ exploreId, queries: appendToQueryExpr(queries, refId, text, kind) });
-  };
-
   onCellFilterAdded = (filter: AdHocFilterItem) => {
     const { value, key, operator } = filter;
     if (operator === FILTER_FOR_OPERATOR) {
@@ -209,7 +202,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
     if (!query) {
       return false;
     }
-    const ds = await getDataSourceInstance(query.datasource);
+    const ds = await getDataSourceSrv().get(query.datasource);
     if (hasToggleableQueryFiltersSupport(ds) && ds.queryHasFilter(query, { key, value: value.toString() })) {
       return true;
     }
@@ -277,7 +270,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
       if (datasource == null) {
         return query;
       }
-      const ds = await getDataSourceInstance(datasource);
+      const ds = await getDataSourceSrv().get(datasource);
       const toggleableFilters = ['ADD_FILTER', 'ADD_FILTER_OUT'];
       if (hasToggleableQueryFiltersSupport(ds) && toggleableFilters.includes(modification.type)) {
         return ds.toggleQueryFilter(query, {
@@ -329,14 +322,14 @@ export class Explore extends PureComponent<Props, ExploreState> {
        * More data source may struggle with this setting: https://github.com/grafana/grafana/issues/112075
        * We're making it enabled for tempo only and will try to make it optional for other data sources in the future.
        */
-      const dsType = (await getDataSourceInstanceSettings({ uid: options?.datasourceUid }))?.type;
+      const dsType = getDataSourceSrv().getInstanceSettings({ uid: options?.datasourceUid })?.type;
       if (dsType === 'tempo' || options?.queries?.every((q) => q.datasource?.type === 'tempo')) {
         compact = true;
       }
 
       this.props.splitOpen(options ? { ...options, compact } : options);
       if (options && this.props.datasourceInstance) {
-        const target = (await getDataSourceInstanceSettings(options.datasourceUid))?.type;
+        const target = (await getDataSourceSrv().get(options.datasourceUid)).type;
         const source =
           this.props.datasourceInstance.uid === MIXED_DATASOURCE_NAME
             ? get(this.props.queries, '0.datasource.type')
@@ -601,18 +594,10 @@ export class Explore extends PureComponent<Props, ExploreState> {
       showQueryInspector,
       setShowQueryInspector,
       compact,
-      editSavedQueryRef,
-      addingSavedQuery,
+      queryLibraryRef,
     } = this.props;
-
     const { contentOutlineVisible } = this.state;
     const styles = getStyles(theme);
-    // Prometheus is the only datasource with an explorer to offer, so the whole sidebar
-    // waits for one instead of showing cards that cannot be opened. Mixed panes count if
-    // any query uses it.
-    const isPrometheusSelected = datasourceInstance?.meta.mixed
-      ? this.props.queries.some((q) => isPrometheusType(q.datasource?.type))
-      : !!datasourceInstance && matchPluginId('prometheus', datasourceInstance.meta);
     const showPanels = queryResponse && queryResponse.state !== LoadingState.NotStarted;
     const showNoData =
       queryResponse.state === LoadingState.Done &&
@@ -695,19 +680,12 @@ export class Explore extends PureComponent<Props, ExploreState> {
           style={{
             position: 'relative',
             height: '100%',
+            paddingLeft: theme.spacing(2),
           }}
         >
           <div className={styles.wrapper}>
             {contentOutlineVisible && !compact && (
-              <ContentOutline
-                scroller={this.scrollElement}
-                panelId={`content-outline-container-${exploreId}`}
-                showSignalExplorer={isPrometheusSelected}
-                queries={this.props.queries}
-                paneDatasource={datasourceInstance}
-                timeRange={this.props.range}
-                onAddToQuery={this.onAddToQuery}
-              />
+              <ContentOutline scroller={this.scrollElement} panelId={`content-outline-container-${exploreId}`} />
             )}
             <ScrollContainer
               data-testid={selectors.pages.Explore.General.scrollView}
@@ -740,10 +718,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
                         <SecondaryActions
                           // do not allow people to add queries with potentially different datasources in correlations editor mode
                           addQueryRowButtonDisabled={
-                            isLive ||
-                            (isCorrelationsEditorMode && datasourceInstance.meta.mixed) ||
-                            !!editSavedQueryRef ||
-                            !!addingSavedQuery
+                            isLive || (isCorrelationsEditorMode && datasourceInstance.meta.mixed) || !!queryLibraryRef
                           }
                           // We cannot show multiple traces at the same time right now so we do not show add query button.
                           //TODO:unification
@@ -865,10 +840,8 @@ function mapStateToProps(state: StoreState, { exploreId }: ExploreProps) {
     supplementaryQueries,
     correlationEditorHelperData,
     compact,
-    editSavedQueryRef,
-    addingSavedQuery,
+    queryLibraryRef,
     queriesChangedIndexAtRun,
-    range,
   } = item;
 
   const loading = selectIsWaitingForData(exploreId)(state);
@@ -902,18 +875,13 @@ function mapStateToProps(state: StoreState, { exploreId }: ExploreProps) {
     correlationEditorHelperData,
     correlationEditorDetails: explore.correlationEditorDetails,
     exploreActiveDS: selectExploreDSMaps(state),
-    editSavedQueryRef,
-    addingSavedQuery,
+    queryLibraryRef,
     queriesChangedIndexAtRun,
-    // The pane's raw range, not `queryResponse.timeRange`: the latter is the absolute snapshot of
-    // the last run, so a relative range would mint a new metric-cache key on every query.
-    range,
   };
 }
 
 const mapDispatchToProps = {
   changeDatasource,
-  changeQueries,
   changeSize,
   modifyQueries,
   scanStart,

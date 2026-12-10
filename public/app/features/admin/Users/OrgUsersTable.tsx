@@ -240,11 +240,11 @@ export const OrgUsersTable = ({
             contextSrv.hasPermissionInMetadata(AccessControlAction.OrgUsersRemove, original) && (
               <Button
                 size="sm"
-                variant="secondary"
+                variant="destructive"
                 onClick={() => {
                   setUserToRemove(original);
                 }}
-                icon="trash-alt"
+                icon="times"
                 aria-label={t('admin.org-users-table.delete-aria-label', 'Delete user: {{name}}', {
                   name: original.name,
                 })}

@@ -103,7 +103,7 @@ describe('CheckboxCell', () => {
       selectedItemsRepoUID: undefined,
       isInLockedRepo: () => true,
       isCrossRepo: false,
-      isItemInReadOnlyRepo: () => false,
+      isUidInReadOnlyRepo: () => false,
     });
   });
 
@@ -214,7 +214,7 @@ describe('CheckboxCell', () => {
       selectedItemsRepoUID: undefined,
       isInLockedRepo: () => true,
       isCrossRepo: false,
-      isItemInReadOnlyRepo: () => true,
+      isUidInReadOnlyRepo: () => true,
     });
 
     setup(item);
@@ -242,7 +242,7 @@ describe('CheckboxCell', () => {
       selectedItemsRepoUID: 'repo-a',
       isInLockedRepo: () => false,
       isCrossRepo: false,
-      isItemInReadOnlyRepo: () => false,
+      isUidInReadOnlyRepo: () => false,
     });
     setup(item);
 
@@ -258,7 +258,7 @@ describe('CheckboxCell', () => {
       selectedItemsRepoUID: undefined,
       isInLockedRepo: () => false,
       isCrossRepo: false,
-      isItemInReadOnlyRepo: () => false,
+      isUidInReadOnlyRepo: () => false,
     });
     setup(item);
 

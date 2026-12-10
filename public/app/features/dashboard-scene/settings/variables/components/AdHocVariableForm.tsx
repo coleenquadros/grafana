@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { type FormEvent, Fragment, useCallback } from 'react';
+import { type FormEvent, useCallback } from 'react';
 
 import {
   type DataSourceInstanceSettings,
@@ -11,15 +11,14 @@ import {
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { EditorField } from '@grafana/plugin-ui';
+import { config } from '@grafana/runtime';
 import { type AdHocFiltersController } from '@grafana/scenes';
 import { type DataSourceRef } from '@grafana/schema';
-import { Alert, Field, Switch, Stack, useStyles2, FieldSet } from '@grafana/ui';
-import { useOptionsPaneReadOnly } from 'app/features/dashboard/components/PanelEditor/OptionsPaneReadOnlyContext';
+import { Alert, CodeEditor, Field, Switch, Stack, useStyles2 } from '@grafana/ui';
 import { DataSourcePicker } from 'app/features/datasources/components/picker/DataSourcePicker';
 
 import { AdHocOriginFiltersEditor } from './AdHocOriginFiltersEditor';
 import { DefaultGroupByValueEditor } from './DefaultGroupByValueEditor';
-import { StaticOptionsEditor } from './StaticOptionsEditor';
 import { VariableLegend } from './VariableLegend';
 
 export interface AdHocVariableFormProps {
@@ -60,7 +59,6 @@ export function AdHocVariableForm({
   datasourceSupportsGroupBy,
 }: AdHocVariableFormProps) {
   const styles = useStyles2(getStyles);
-  const readOnly = useOptionsPaneReadOnly();
   const updateStaticKeys = useCallback(
     (csvContent: string) => {
       const df = readCSV('key,value\n' + csvContent)[0];
@@ -73,51 +71,53 @@ export function AdHocVariableForm({
     },
     [onDefaultKeysChange]
   );
-  const Wrapper = inline ? Fragment : FieldSet;
 
   return (
-    <Wrapper>
+    <Stack direction="column" gap={2}>
       {!inline && (
         <VariableLegend>
           <Trans i18nKey="dashboard-scene.ad-hoc-variable-form.adhoc-options">Filter options</Trans>
         </VariableLegend>
       )}
-      <Stack direction="column" gap={2}>
-        <EditorField
-          label={t('dashboard-scene.ad-hoc-variable-form.label-data-source', 'Data source')}
-          htmlFor="data-source-picker"
-          tooltip={infoText}
-        >
-          <DataSourcePicker
-            current={datasource}
-            onChange={onDataSourceChange}
-            width={inline ? undefined : 30}
-            variables={true}
-            dashboard={true}
-            noDefault
-            disabled={readOnly}
-          />
-        </EditorField>
 
-        {datasourceSupported === false ? (
-          <Alert
-            title={t(
-              'dashboard-scene.ad-hoc-variable-form.alert-not-supported',
-              'This data source does not support filters'
-            )}
-            severity="warning"
-            bottomSpacing={0}
-            data-testid={selectors.pages.Dashboard.Settings.Variables.Edit.AdHocFiltersVariable.infoText}
-          />
-        ) : null}
+      <EditorField
+        label={t('dashboard-scene.ad-hoc-variable-form.label-data-source', 'Data source')}
+        htmlFor="data-source-picker"
+        tooltip={infoText}
+      >
+        <DataSourcePicker
+          current={datasource}
+          onChange={onDataSourceChange}
+          width={inline ? undefined : 30}
+          variables={true}
+          dashboard={true}
+          noDefault
+        />
+      </EditorField>
 
-        {datasourceSupported && originFiltersController && (
-          <div className={!inline ? styles.originFiltersWrapper : undefined}>
-            <AdHocOriginFiltersEditor controller={originFiltersController} />
-          </div>
-        )}
+      {datasourceSupported === false ? (
+        <Alert
+          title={t(
+            'dashboard-scene.ad-hoc-variable-form.alert-not-supported',
+            'This data source does not support filters'
+          )}
+          severity="warning"
+          bottomSpacing={0}
+          data-testid={selectors.pages.Dashboard.Settings.Variables.Edit.AdHocFiltersVariable.infoText}
+        />
+      ) : null}
 
-        {onEnableGroupByChange && (!datasource || (datasourceSupported && datasourceSupportsGroupBy)) && (
+      {datasourceSupported && originFiltersController && (
+        <div className={!inline ? styles.originFiltersWrapper : undefined}>
+          <AdHocOriginFiltersEditor controller={originFiltersController} />
+        </div>
+      )}
+
+      {config.featureToggles.dashboardUnifiedDrilldownControls &&
+        datasource &&
+        datasourceSupported &&
+        datasourceSupportsGroupBy &&
+        onEnableGroupByChange && (
           <Field
             label={t('dashboard-scene.ad-hoc-variable-form.name-enable-group-by', 'Enable group by')}
             description={t(
@@ -125,7 +125,6 @@ export function AdHocVariableForm({
               'Enables group by operator in the filter combobox'
             )}
             noMargin
-            disabled={readOnly ? true : undefined}
           >
             <Switch
               value={enableGroupBy ?? false}
@@ -135,69 +134,76 @@ export function AdHocVariableForm({
           </Field>
         )}
 
-        {datasourceSupported && onDefaultGroupByChange && (
-          <div className={!inline ? styles.originFiltersWrapper : undefined}>
-            <DefaultGroupByValueEditor
-              values={defaultGroupByValues ?? []}
-              options={defaultGroupByOptions}
-              onChange={onDefaultGroupByChange}
-            />
-          </div>
-        )}
+      {datasourceSupported && onDefaultGroupByChange && (
+        <div className={!inline ? styles.originFiltersWrapper : undefined}>
+          <DefaultGroupByValueEditor
+            values={defaultGroupByValues ?? []}
+            options={defaultGroupByOptions}
+            onChange={onDefaultGroupByChange}
+          />
+        </div>
+      )}
 
-        {datasourceSupported && onDefaultKeysChange && (
-          <>
-            <Field
-              label={t(
-                'dashboard-scene.ad-hoc-variable-form.label-use-static-key-dimensions',
-                'Use static key dimensions'
-              )}
-              description={t(
-                'dashboard-scene.ad-hoc-variable-form.description-provide-dimensions-as-csv-dimension-name-dimension-id',
-                'Provide dimensions as CSV: {{name}}, {{value}}',
-                { name: 'dimensionName', value: 'dimensionId' }
-              )}
-              noMargin
-              disabled={readOnly ? true : undefined}
-            >
-              <Switch
-                data-testid={selectors.pages.Dashboard.Settings.Variables.Edit.AdHocFiltersVariable.modeToggle}
-                value={defaultKeys != null}
-                onChange={(e) => {
-                  if (defaultKeys == null) {
-                    onDefaultKeysChange([]);
-                  } else {
-                    onDefaultKeysChange(undefined);
-                  }
-                }}
-              />
-            </Field>
-
-            {defaultKeys != null && <StaticOptionsEditor options={defaultKeys} onCommit={updateStaticKeys} />}
-          </>
-        )}
-
-        {datasourceSupported && onAllowCustomValueChange && (
+      {datasourceSupported && onDefaultKeysChange && (
+        <>
           <Field
-            label={t('dashboard.sidebar.variable.selection-options.allow-custom-values', 'Allow custom values')}
+            label={t(
+              'dashboard-scene.ad-hoc-variable-form.label-use-static-key-dimensions',
+              'Use static key dimensions'
+            )}
             description={t(
-              'dashboard.sidebar.variable.selection-options.allow-custom-values-description',
-              'Enables users to enter values'
+              'dashboard-scene.ad-hoc-variable-form.description-provide-dimensions-as-csv-dimension-name-dimension-id',
+              'Provide dimensions as CSV: {{name}}, {{value}}',
+              { name: 'dimensionName', value: 'dimensionId' }
             )}
             noMargin
-            disabled={readOnly ? true : undefined}
           >
             <Switch
-              value={allowCustomValue ?? true}
-              onChange={onAllowCustomValueChange}
-              data-testid={
-                selectors.pages.Dashboard.Settings.Variables.Edit.General.selectionOptionsAllowCustomValueSwitch
-              }
+              data-testid={selectors.pages.Dashboard.Settings.Variables.Edit.AdHocFiltersVariable.modeToggle}
+              value={defaultKeys != null}
+              onChange={(e) => {
+                if (defaultKeys == null) {
+                  onDefaultKeysChange([]);
+                } else {
+                  onDefaultKeysChange(undefined);
+                }
+              }}
             />
           </Field>
-        )}
-      </Stack>
-    </Wrapper>
+
+          {defaultKeys != null && (
+            <CodeEditor
+              height={300}
+              language="csv"
+              value={defaultKeys.map((o) => `${o.text},${o.value}`).join('\n')}
+              onBlur={updateStaticKeys}
+              onSave={updateStaticKeys}
+              showMiniMap={false}
+              showLineNumbers={true}
+            />
+          )}
+        </>
+      )}
+
+      {datasourceSupported && onAllowCustomValueChange && (
+        <Field
+          label={t('dashboard-scene.ad-hoc-variable-form.name-allow-custom-values', 'Allow custom values')}
+          description={t(
+            'dashboard-scene.ad-hoc-variable-form.description-enables-users-custom-values',
+            'Enables users to add custom values to the list'
+          )}
+          noMargin
+        >
+          <Switch
+            value={allowCustomValue ?? true}
+            onChange={onAllowCustomValueChange}
+            data-testid={
+              selectors.pages.Dashboard.Settings.Variables.Edit.General.selectionOptionsAllowCustomValueSwitch
+            }
+          />
+        </Field>
+      )}
+    </Stack>
   );
 }
 

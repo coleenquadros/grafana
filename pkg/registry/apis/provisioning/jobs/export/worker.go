@@ -10,20 +10,17 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/open-feature/go-sdk/openfeature"
-
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/quotas"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
-	"github.com/grafana/grafana/pkg/infra/features"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/utils"
 )
 
 //go:generate mockery --name ExportFn --structname MockExportFn --inpackage --filename mock_export_fn.go --with-expecter
-type ExportFn func(ctx context.Context, repoName string, options provisioning.ExportJobOptions, clients resources.ResourceClients, repositoryResources resources.RepositoryResources, progress jobs.JobProgressRecorder) error
+type ExportFn func(ctx context.Context, repoName string, options provisioning.ExportJobOptions, clients resources.ResourceClients, repositoryResources resources.RepositoryResources, progress jobs.JobProgressRecorder, folderAPIVersion string) error
 
 //go:generate mockery --name WrapWithStageFn --structname MockWrapWithStageFn --inpackage --filename mock_wrap_with_stage_fn.go --with-expecter
 type WrapWithStageFn func(ctx context.Context, repo repository.Repository, stageOptions repository.StageOptions, fn func(repo repository.Repository, staged bool) error) error
@@ -35,6 +32,8 @@ type ExportWorker struct {
 	exportFn            ExportFn
 	wrapWithStageFn     WrapWithStageFn
 	metrics             jobs.JobMetrics
+	enabled             bool
+	folderAPIVersion    string
 }
 
 func NewExportWorker(
@@ -44,6 +43,8 @@ func NewExportWorker(
 	exportFn ExportFn,
 	wrapWithStageFn WrapWithStageFn,
 	metrics jobs.JobMetrics,
+	enabled bool,
+	folderAPIVersion string,
 ) *ExportWorker {
 	return &ExportWorker{
 		clientFactory:       clientFactory,
@@ -52,6 +53,8 @@ func NewExportWorker(
 		exportFn:            exportFn,
 		wrapWithStageFn:     wrapWithStageFn,
 		metrics:             metrics,
+		enabled:             enabled,
+		folderAPIVersion:    folderAPIVersion,
 	}
 }
 
@@ -61,18 +64,13 @@ func (r *ExportWorker) IsSupported(ctx context.Context, job provisioning.Job) bo
 
 // Process will start a job
 func (r *ExportWorker) Process(ctx context.Context, repo repository.Repository, job provisioning.Job, progress jobs.JobProgressRecorder) (processErr error) {
+	if !r.enabled {
+		return fmt.Errorf("export functionality is disabled by configuration")
+	}
+
 	options := job.Spec.Push
 	if options == nil {
 		return errors.New("missing export settings")
-	}
-
-	cfg := repo.Config()
-	evalCtx := features.EvaluationContextFromTargetingKey(cfg.Namespace)
-	enabled := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningExport, false, evalCtx)
-	if !enabled {
-		// A disabled feature is an expected configuration state, not a failure:
-		// complete the job in a warning state so it is not logged or alerted as an error.
-		return jobs.AsWarning(errors.New("export functionality is disabled"))
 	}
 
 	logger := logging.FromContext(ctx).With("options", options)
@@ -91,6 +89,13 @@ func (r *ExportWorker) Process(ctx context.Context, repo repository.Repository, 
 		attribute.Int("export.resources_count", len(options.Resources)),
 	)
 
+	start := time.Now()
+	outcome := utils.ErrorOutcome
+	resourcesExported := 0
+	defer func() {
+		r.metrics.RecordJob(string(provisioning.JobActionPush), outcome, resourcesExported, time.Since(start).Seconds())
+	}()
+	cfg := repo.Config()
 	// Can write to external branch
 	if err := repository.IsWriteAllowed(cfg, options.Branch); err != nil {
 		return err
@@ -101,7 +106,7 @@ func (r *ExportWorker) Process(ctx context.Context, repo repository.Repository, 
 		return fmt.Errorf("create clients: %w", err)
 	}
 
-	if err := checkExportQuota(ctx, cfg, *options, r.resourceLister, clients); err != nil {
+	if err := checkExportQuota(ctx, cfg, r.resourceLister, clients); err != nil {
 		progress.Complete(ctx, err)
 		return err
 	}
@@ -133,7 +138,7 @@ func (r *ExportWorker) Process(ctx context.Context, repo repository.Repository, 
 			return fmt.Errorf("create repository resource client: %w", err)
 		}
 
-		return r.exportFn(ctx, cfg.Name, *options, clients, repositoryResources, progress)
+		return r.exportFn(ctx, cfg.Name, *options, clients, repositoryResources, progress, r.folderAPIVersion)
 	}
 
 	err = r.wrapWithStageFn(ctx, repo, cloneOptions, fn)
@@ -152,14 +157,16 @@ func (r *ExportWorker) Process(ctx context.Context, repo repository.Repository, 
 		return err
 	}
 
-	// Finalize the progress recorder. The job metric is recorded by the driver from
-	// the job's final status, so the returned status is not needed here.
-	progress.Complete(ctx, nil)
+	outcome = utils.SuccessOutcome
+	jobStatus := progress.Complete(ctx, nil)
+	for _, summary := range jobStatus.Summary {
+		resourcesExported += int(summary.Write)
+	}
 
 	return nil
 }
 
-func checkExportQuota(ctx context.Context, cfg *provisioning.Repository, options provisioning.ExportJobOptions, lister resources.ResourceLister, clients resources.ResourceClients) error {
+func checkExportQuota(ctx context.Context, cfg *provisioning.Repository, lister resources.ResourceLister, clients resources.ResourceClients) error {
 	quota := cfg.Status.Quota
 	if quota.MaxResourcesPerRepository == 0 {
 		return nil
@@ -167,24 +174,14 @@ func checkExportQuota(ctx context.Context, cfg *provisioning.Repository, options
 
 	usage := quotas.NewQuotaUsageFromStats(cfg.Status.Stats)
 
-	var netChange int64
-	if len(options.Resources) > 0 {
-		// A selective export only writes the explicitly listed resources, so the
-		// net change is bounded by that list — not every unmanaged resource in
-		// the namespace. Counting the whole namespace here would reject exports
-		// whose actual selection stays well within quota.
-		netChange = int64(len(options.Resources))
-	} else {
-		// A full export takes over every unmanaged resource in the namespace.
-		stats, err := lister.Stats(ctx, cfg.Namespace, "")
-		if err != nil {
-			return fmt.Errorf("get resource stats for quota check: %w", err)
-		}
+	stats, err := lister.Stats(ctx, cfg.Namespace, "")
+	if err != nil {
+		return fmt.Errorf("get resource stats for quota check: %w", err)
+	}
 
-		netChange, err = countSupportedResources(ctx, stats.Unmanaged, clients)
-		if err != nil {
-			return err
-		}
+	netChange, err := countSupportedResources(ctx, stats.Unmanaged, clients)
+	if err != nil {
+		return err
 	}
 
 	if !quotas.WouldStayWithinQuota(quota, usage, netChange) {

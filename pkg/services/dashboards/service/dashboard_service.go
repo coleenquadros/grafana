@@ -10,9 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"uuid"
 
-	claims "github.com/grafana/authlib/types"
+	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -22,8 +21,10 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
 
+	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/gtime"
+
 	"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard"
 	dashboardv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	folderv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
@@ -38,13 +39,13 @@ import (
 	"github.com/grafana/grafana/pkg/infra/slugify"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry"
-	iamapi "github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/dashboards/dashboardaccess"
 	dashboardclient "github.com/grafana/grafana/pkg/services/dashboards/service/client"
 	dashboardsearch "github.com/grafana/grafana/pkg/services/dashboards/service/search"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/publicdashboards"
@@ -76,6 +77,7 @@ var (
 const (
 	k8sDashboardKvNamespace              = "dashboard-cleanup"
 	k8sDashboardKvLastResourceVersionKey = "last-resource-version"
+	provisioningConcurrencyLimit         = 10
 	listAllDashboardsLimit               = 100000
 )
 
@@ -85,7 +87,7 @@ type DashboardServiceImpl struct {
 	sqlStore               db.DB // solely used to cleanup associated resources after dashboard deletion
 	folderService          folder.Service
 	orgService             org.Service
-	iamFeatures            iamapi.Features
+	features               featuremgmt.FeatureToggles
 	folderPermissions      accesscontrol.FolderPermissionsService
 	dashboardPermissions   accesscontrol.DashboardPermissionsService
 	ac                     accesscontrol.AccessControl
@@ -397,7 +399,7 @@ var _ registry.BackgroundService = (*DashboardServiceImpl)(nil)
 func ProvideDashboardServiceImpl(
 	cfg *setting.Cfg,
 	sqlStore db.DB,
-	iamFeatures iamapi.Features,
+	features featuremgmt.FeatureToggles,
 	folderPermissionsService accesscontrol.FolderPermissionsService,
 	ac accesscontrol.AccessControl,
 	acService accesscontrol.Service,
@@ -415,7 +417,7 @@ func ProvideDashboardServiceImpl(
 		cfg:                       cfg,
 		log:                       log.New("dashboard-service"),
 		sqlStore:                  sqlStore,
-		iamFeatures:               iamFeatures,
+		features:                  features,
 		folderPermissions:         folderPermissionsService,
 		ac:                        ac,
 		acService:                 acService,
@@ -510,13 +512,6 @@ func (dr *DashboardServiceImpl) GetDashboardsByLibraryPanelUID(ctx context.Conte
 			},
 		},
 		Limit: listAllDashboardsLimit,
-		Fields: []string{
-			resource.SEARCH_FIELD_FOLDER,
-			resource.SEARCH_FIELD_LEGACY_ID,
-			// Per-label fields are requestable; this one is needed to derive the numeric legacy ID.
-			resource.SEARCH_FIELD_LABELS + "." + resource.SEARCH_FIELD_LEGACY_ID,
-		},
-		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 	}
 
 	results, err := dashboardsearch.SearchAll(ctx, orgID, request, dr.k8sclient.Search)
@@ -537,7 +532,7 @@ func (dr *DashboardServiceImpl) GetDashboardsByLibraryPanelUID(ctx context.Conte
 
 func (dr *DashboardServiceImpl) CountDashboardsInOrg(ctx context.Context, orgID int64) (int64, error) {
 	resp, err := dr.k8sclient.GetStats(ctx, orgID)
-	if err := resource.ErrorFromResponse(resp.GetError(), err); err != nil {
+	if err != nil {
 		return 0, err
 	}
 
@@ -1276,7 +1271,7 @@ func (dr *DashboardServiceImpl) SetDefaultPermissions(ctx context.Context, dto *
 
 	// With the flag on, dashboard default permissions are set via the App Platform path, so skip the
 	// legacy SQL path here. Folders keep their own handling.
-	if !dash.IsFolder && dr.iamFeatures.ResourcePermissionsAPI {
+	if !dash.IsFolder && dr.features.IsEnabledGlobally(featuremgmt.FlagKubernetesAuthzResourcePermissionApis) { //nolint:staticcheck
 		return
 	}
 
@@ -1530,7 +1525,7 @@ func (dr *DashboardServiceImpl) FindDashboards(ctx context.Context, query *dashb
 			IsFolder:    false,
 			FolderUID:   folder.ToLegacyFolderUID(hit.Folder),
 			FolderTitle: folderTitle,
-			FolderID:    folderID, //nolint:staticcheck // Preserve legacy field compatibility.
+			FolderID:    folderID,
 			FolderSlug:  slugify.Slugify(folderTitle),
 			ManagedBy:   hit.ManagedBy.Kind,
 			ManagerId:   hit.ManagedBy.ID,
@@ -1666,10 +1661,8 @@ func (dr *DashboardServiceImpl) GetDashboardTags(ctx context.Context, query *das
 				Limit: 100000,
 			},
 		},
-		Limit:        0, // Only tag counts are needed; dashboard rows would be discarded.
-		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
-	})
-	if err := resource.ErrorFromResponse(res.GetError(), err); err != nil {
+		Limit: 100000})
+	if err != nil {
 		return nil, err
 	}
 	facet, ok := res.Facet["tags"]
@@ -1703,10 +1696,6 @@ func (dr DashboardServiceImpl) CountInFolders(ctx context.Context, orgID int64, 
 func (dr *DashboardServiceImpl) DeleteInFolders(ctx context.Context, orgID int64, folderUIDs []string, u identity.Requester) error {
 	ctx, span := tracer.Start(ctx, "dashboards.service.DeleteInFolders")
 	defer span.End()
-
-	// Attach the requester to ctx: a context-dependent LegacyDatabaseProvider (used by
-	// DeleteByDashboardUIDs below) can only resolve the target database from here.
-	ctx = identity.WithRequester(ctx, u)
 
 	// We need a list of dashboard uids inside the folder to delete related public dashboards
 	dashes, err := dr.searchDashboardsThroughK8s(ctx, &dashboards.FindPersistedDashboardsQuery{
@@ -1856,7 +1845,7 @@ func (dr *DashboardServiceImpl) saveDashboardThroughK8s(ctx context.Context, cmd
 	// API server's permission setter acts on this annotation. Root-only (nested inherit from the
 	// parent), dashboards only (folders have their own setter), and ignored on update, so it's safe
 	// before the create-or-update below.
-	if !cmd.IsFolder && cmd.FolderUID == "" && dr.iamFeatures.ResourcePermissionsAPI {
+	if !cmd.IsFolder && cmd.FolderUID == "" && dr.features.IsEnabledGlobally(featuremgmt.FlagKubernetesAuthzResourcePermissionApis) { //nolint:staticcheck
 		meta, err := utils.MetaAccessor(obj)
 		if err != nil {
 			return nil, err
@@ -1883,36 +1872,7 @@ func (dr *DashboardServiceImpl) saveDashboardThroughK8s(ctx context.Context, cmd
 }
 
 func (dr *DashboardServiceImpl) deleteAllDashboardThroughK8s(ctx context.Context, orgID int64) error {
-	err := dr.k8sclient.DeleteCollection(ctx, orgID, v1.ListOptions{})
-	if err == nil || !apierrors.IsMethodNotSupported(err) {
-		return err
-	}
-
-	// Unified storage does not implement DeleteCollection. Fall back to
-	// forced individual deletes so organization deletion also removes provisioned dashboards.
-	zeroGracePeriod := int64(0)
-	deleteOptions := v1.DeleteOptions{GracePeriodSeconds: &zeroGracePeriod}
-	for continueToken := ""; ; {
-		list, err := dr.k8sclient.List(ctx, orgID, v1.ListOptions{
-			Limit:    listAllDashboardsLimit,
-			Continue: continueToken,
-		})
-		if err != nil {
-			return err
-		}
-
-		for _, item := range list.Items {
-			err := dr.k8sclient.Delete(ctx, item.GetName(), orgID, deleteOptions)
-			if err != nil && !apierrors.IsNotFound(err) {
-				return err
-			}
-		}
-
-		continueToken = list.GetContinue()
-		if continueToken == "" {
-			return nil
-		}
-	}
+	return dr.k8sclient.DeleteCollection(ctx, orgID, v1.ListOptions{})
 }
 
 func (dr *DashboardServiceImpl) deleteDashboardThroughK8s(ctx context.Context, cmd *dashboards.DeleteDashboardCommand, validateProvisionedDashboard bool) error {
@@ -1977,15 +1937,13 @@ func (dr *DashboardServiceImpl) listDashboardsThroughK8s(ctx context.Context, or
 	return dashes, nil
 }
 
-func (dr *DashboardServiceImpl) buildDashboardSearchRequest(query *dashboards.FindPersistedDashboardsQuery, fields []string) (*resourcepb.ResourceSearchRequest, error) {
+func (dr *DashboardServiceImpl) buildDashboardSearchRequest(query *dashboards.FindPersistedDashboardsQuery) (*resourcepb.ResourceSearchRequest, error) {
 	request := &resourcepb.ResourceSearchRequest{
 		Options: &resourcepb.ListOptions{
 			Fields: []*resourcepb.Requirement{},
 			Labels: []*resourcepb.Requirement{},
 		},
-		Limit:        100000,
-		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
-	}
+		Limit: 100000}
 
 	if len(query.DashboardUIDs) > 0 {
 		request.Options.Fields = []*resourcepb.Requirement{{
@@ -2093,7 +2051,7 @@ func (dr *DashboardServiceImpl) buildDashboardSearchRequest(query *dashboards.Fi
 	request.Limit = query.Limit
 	request.Page = query.Page
 	request.Offset = (query.Page - 1) * query.Limit // only relevant when running in modes 3+
-	request.Fields = slices.Clone(fields)
+	request.Fields = dashboardsearch.IncludeFields
 
 	namespace := dr.k8sclient.GetNamespace(query.OrgId)
 	var err error
@@ -2141,13 +2099,13 @@ func (dr *DashboardServiceImpl) buildDashboardSearchRequest(query *dashboards.Fi
 // respecting the Page/Limit from the query. Used by FindDashboards (the
 // /api/search endpoint) where the caller controls pagination.
 func (dr *DashboardServiceImpl) searchDashboardsThroughK8sRaw(ctx context.Context, query *dashboards.FindPersistedDashboardsQuery) (dashboardv0.SearchResults, error) {
-	request, err := dr.buildDashboardSearchRequest(query, dashboardsearch.APISearchIncludeFields)
+	request, err := dr.buildDashboardSearchRequest(query)
 	if err != nil {
 		return dashboardv0.SearchResults{}, err
 	}
 
 	res, err := dr.k8sclient.Search(ctx, query.OrgId, request)
-	if err := resource.ErrorFromResponse(res.GetError(), err); err != nil {
+	if err != nil {
 		return dashboardv0.SearchResults{}, err
 	}
 
@@ -2158,7 +2116,7 @@ func (dr *DashboardServiceImpl) searchDashboardsThroughK8sRaw(ctx context.Contex
 // returning every hit. Used by internal callers that need a complete list
 // (e.g. CountInFolders, DeleteInFolders, provisioning).
 func (dr *DashboardServiceImpl) searchAllDashboardsThroughK8sRaw(ctx context.Context, query *dashboards.FindPersistedDashboardsQuery) (dashboardv0.SearchResults, error) {
-	request, err := dr.buildDashboardSearchRequest(query, dashboardsearch.FieldValueIncludeFields)
+	request, err := dr.buildDashboardSearchRequest(query)
 	if err != nil {
 		return dashboardv0.SearchResults{}, err
 	}
@@ -2378,7 +2336,7 @@ func (dr *DashboardServiceImpl) unstructuredToLegacyDashboardWithUsers(item *uns
 func LegacySaveCommandToUnstructured(cmd *dashboards.SaveDashboardCommand, namespace string) (*unstructured.Unstructured, error) {
 	uid := cmd.GetDashboardModel().UID
 	if uid == "" {
-		uid = uuid.NewV4().String()
+		uid = uuid.NewString()
 	}
 
 	finalObj := &unstructured.Unstructured{

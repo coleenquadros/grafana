@@ -5,19 +5,15 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/simple"
-	v1 "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
+	v1 "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/app/config"
-	"github.com/grafana/grafana/apps/alerting/rules/pkg/app/convert"
 )
 
 func NewMutator(cfg config.RuntimeConfig) *simple.Mutator {
 	return &simple.Mutator{
 		MutateFunc: func(ctx context.Context, req *app.AdmissionRequest) (*app.MutatingResponse, error) {
-			r, err := convert.Hub[*v1.RecordingRule](req.Object)
-			if err != nil {
-				return nil, err
-			}
-			if r == nil {
+			r, ok := req.Object.(*v1.RecordingRule)
+			if !ok || r == nil {
 				return nil, nil
 			}
 
@@ -35,11 +31,7 @@ func NewMutator(cfg config.RuntimeConfig) *simple.Mutator {
 			if err := r.Spec.ClampDurations(); err != nil {
 				return nil, err
 			}
-			out, err := convert.Like(r, req.Object)
-			if err != nil {
-				return nil, err
-			}
-			return &app.MutatingResponse{UpdatedObject: out}, nil
+			return &app.MutatingResponse{UpdatedObject: r}, nil
 		},
 	}
 }

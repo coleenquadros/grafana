@@ -5,20 +5,17 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import * as React from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
-import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
+import { config } from '@grafana/runtime';
 import { Alert, floatingUtils, Icon, Input, LoadingBar, Stack, Text, useStyles2 } from '@grafana/ui';
 import { useGetFolderQueryFacade } from 'app/api/clients/folder/v1beta1/hooks';
-import { getMessageFromError, getStatusFromError } from 'app/core/utils/errors';
+import { getStatusFromError } from 'app/core/utils/errors';
 import { type DashboardViewItemWithUIItems, type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
-import { starredFoldersEnabled } from 'app/features/browse-dashboards/utils/dashboards';
-import { STARRED_FOLDERS_UID, TEAM_FOLDERS_UID } from 'app/features/search/constants';
+import { TEAM_FOLDERS_UID } from 'app/features/search/constants';
 import { getGrafanaSearcher } from 'app/features/search/service/searcher';
 import { type QueryResponse } from 'app/features/search/service/types';
-import { extractManagerId, extractManagerKind, queryResultToViewItem } from 'app/features/search/service/utils';
+import { queryResultToViewItem } from 'app/features/search/service/utils';
 import { type DashboardViewItem } from 'app/features/search/types';
-import { resolveStarredFolders } from 'app/features/stars/folders';
-import { useStarredItems } from 'app/features/stars/hooks';
 import { type PermissionLevel } from 'app/types/acl';
 
 import { FolderRepo } from './FolderRepo';
@@ -50,9 +47,6 @@ export interface NestedFolderPickerProps {
   /* Custom root folder item, default is "Dashboards" */
   rootFolderItem?: DashboardsTreeItem;
 
-  /* Only show folders that match this predicate. Non-folder rows such as loading placeholders are kept. */
-  folderFilter?: (folder: DashboardViewItem) => boolean;
-
   /* Show folders matching this permission, mainly used to also show folders user can view. Defaults to showing only folders user has Edit  */
   permission?: 'view' | 'edit';
 
@@ -64,9 +58,6 @@ export interface NestedFolderPickerProps {
 
   /* HTML ID for the button element for form labels */
   id?: string;
-
-  /* Disable opening the picker (still shows the selected folder label) */
-  disabled?: boolean;
 }
 
 const debouncedSearch = debounce(getSearchResults, 300);
@@ -91,11 +82,9 @@ export function NestedFolderPicker({
   excludeUIDs,
   rootFolderUID,
   rootFolderItem,
-  folderFilter,
   permission = 'edit',
   onChange,
   id,
-  disabled = false,
 }: NestedFolderPickerProps) {
   const styles = useStyles2(getStyles);
   const getSelectedFolderResult = useGetFolderQueryFacade(value);
@@ -112,10 +101,7 @@ export function NestedFolderPicker({
   const [autoFocusButton, setAutoFocusButton] = useState(false);
   const [overlayOpen, setOverlayOpen] = useState(false);
   // keep Team folders expanded by default so the UX matches when team folders were previously listed at top level
-  const [foldersOpenState, setFoldersOpenState] = useState<Record<string, boolean>>({
-    [TEAM_FOLDERS_UID]: true,
-    [STARRED_FOLDERS_UID]: true,
-  });
+  const [foldersOpenState, setFoldersOpenState] = useState<Record<string, boolean>>({ [TEAM_FOLDERS_UID]: true });
   const overlayId = useId();
 
   const lastSearchTimestamp = useRef<number>(0);
@@ -124,9 +110,7 @@ export function NestedFolderPicker({
     teamFolderTreeItems,
     teamFolderOwnersByUid,
     error: teamFoldersError,
-  } = useTeamFolders(foldersOpenState, value, onChange, showRootFolder);
-
-  const { starredFolderTreeItems, error: starredFoldersError } = useStarredFolders(foldersOpenState, permission);
+  } = useTeamFolders(foldersOpenState, value, onChange);
 
   const isBrowsing = Boolean(overlayOpen && !(search && searchResults));
   const {
@@ -199,8 +183,8 @@ export function NestedFolderPicker({
     async (uid: string, newOpenState: boolean) => {
       setFoldersOpenState((old) => ({ ...old, [uid]: newOpenState }));
 
-      // Team / starred folders are virtual roots, so don't trigger browse pagination for them
-      if (uid === TEAM_FOLDERS_UID || uid === STARRED_FOLDERS_UID) {
+      // Team folders is a virtual folder, so don't trigger browse pagination for it
+      if (uid === TEAM_FOLDERS_UID) {
         return;
       }
 
@@ -251,30 +235,28 @@ export function NestedFolderPicker({
     if (isBrowsing) {
       flatTree = browseFlatTree;
 
+      // Theoretically this and excluded items could be done in a single iteration, but as these are used infrequently,
+      // it does not seem worth the tradeoff of readability.
       if (!showRootFolder) {
         flatTree = filterRootItem(flatTree);
       }
 
       // Only show team folders when browsing the full tree (no rootFolderUID scope)
-      if (!rootFolderUID && !rootFolderItem) {
-        flatTree = [...teamFolderTreeItems, ...starredFolderTreeItems, ...flatTree];
-      }
+      const fullTree = rootFolderUID ? flatTree : [...teamFolderTreeItems, ...flatTree];
+      // Add "Team folders" at the top of the tree list.
+      return filterExcludedItems(fullTree, excludeUIDs);
     } else {
-      flatTree = (searchResults?.items ?? []).map((item) => ({ isOpen: false, level: 0, item }));
+      flatTree = searchResultsToTreeItems(searchResults?.items || []);
+      return filterExcludedItems(flatTree, excludeUIDs);
     }
-
-    return filterItems(flatTree, excludeUIDs, folderFilter);
   }, [
     browseFlatTree,
     excludeUIDs,
-    folderFilter,
     isBrowsing,
     searchResults?.items,
     showRootFolder,
     teamFolderTreeItems,
-    starredFolderTreeItems,
     rootFolderUID,
-    rootFolderItem,
   ]);
 
   const isItemLoaded = useCallback(
@@ -293,7 +275,7 @@ export function NestedFolderPicker({
   );
 
   const isLoading = isBrowseLoading || isFetchingSearchResults;
-  const displayError = teamFoldersError || starredFoldersError || browseError;
+  const displayError = teamFoldersError || browseError;
 
   const { focusedItemIndex, handleKeyDown } = useTreeInteractions({
     tree: flatTree,
@@ -305,18 +287,16 @@ export function NestedFolderPicker({
     visible: overlayOpen,
   });
 
-  // A custom root row is not a stored folder, so its label and badge come from the row itself.
-  const selectedRootItem =
-    rootFolderItem?.item.kind === 'folder' && value === rootFolderItem.item.uid ? rootFolderItem.item : undefined;
-  const selectedFolder = selectedRootItem ?? getSelectedFolderResult.data;
-  const label =
-    selectedFolder?.title || (value === '' ? t('browse-dashboards.folder-picker.root-title', 'Dashboards') : undefined);
+  let label = getSelectedFolderResult.data?.title;
+  if (value === '') {
+    label = t('browse-dashboards.folder-picker.root-title', 'Dashboards');
+  }
 
   // Display the folder name and provisioning status when the picker is closed
   const labelComponent = label ? (
     <Stack alignItems={'center'}>
       <Text truncate>{label}</Text>
-      <FolderRepo folder={selectedFolder} canEdit={permission === 'edit'} />
+      <FolderRepo folder={getSelectedFolderResult.data} />
     </Stack>
   ) : (
     ''
@@ -326,7 +306,6 @@ export function NestedFolderPicker({
     return (
       <Trigger
         id={id}
-        data-testid={selectors.components.FolderPicker.triggerButton}
         label={labelComponent}
         handleClearSelection={clearable && value !== undefined ? handleClearSelection : undefined}
         invalid={invalid}
@@ -341,7 +320,7 @@ export function NestedFolderPicker({
             : undefined
         }
         {...getReferenceProps()}
-        disabled={disabled || isForbidden}
+        disabled={isForbidden}
       />
     );
   }
@@ -351,7 +330,6 @@ export function NestedFolderPicker({
       <Input
         ref={refs.setReference}
         autoFocus
-        data-testid={selectors.components.FolderPicker.input}
         prefix={label ? <Icon name="folder" /> : <Icon name="search" />}
         placeholder={label ?? t('browse-dashboards.folder-picker.search-placeholder', 'Search folders')}
         value={search}
@@ -411,7 +389,6 @@ export function NestedFolderPicker({
           requestLoadMore={handleLoadMore}
           emptyFolders={emptyFolders}
           teamFolderOwnersByUid={teamFolderOwnersByUid}
-          canEdit={permission === 'edit'}
         />
       </fieldset>
     </>
@@ -421,10 +398,9 @@ export function NestedFolderPicker({
 function useTeamFolders(
   foldersOpenState: Record<string, boolean>,
   value?: string,
-  onChange?: (folderUID: string | undefined, folderName: string | undefined) => void,
-  showRootFolder = true
+  onChange?: (folderUID: string | undefined, folderName: string | undefined) => void
 ) {
-  const { foldersByTeam, error } = useGetTeamFolders();
+  const { foldersByTeam, error } = useGetTeamFolders({ skip: !config.featureToggles.teamFolders });
   const teamFolders = useMemo(() => foldersByTeam.flatMap(({ folders }) => folders), [foldersByTeam]);
   const firstTeamFolder = teamFolders[0];
 
@@ -468,8 +444,6 @@ function useTeamFolders(
           title: folder.title,
           uid: folder.name,
           parentUID: TEAM_FOLDERS_UID,
-          managedBy: extractManagerKind(folder.managedBy),
-          managerId: extractManagerId(folder.managedBy),
         },
       }));
     });
@@ -479,15 +453,11 @@ function useTeamFolders(
 
   const preselectDidRun = useRef(false);
   useEffect(() => {
-    // When root is shown, value '' means the Dashboards root — do not overwrite it.
-    if (showRootFolder) {
-      return;
-    }
     if (value === '' && firstTeamFolder && onChange && !preselectDidRun.current) {
       preselectDidRun.current = true;
       onChange(firstTeamFolder.name, firstTeamFolder.title);
     }
-  }, [value, firstTeamFolder, onChange, showRootFolder]);
+  }, [value, firstTeamFolder, onChange]);
 
   return {
     teamFolderTreeItems,
@@ -496,72 +466,20 @@ function useTeamFolders(
   };
 }
 
-function useStarredFolders(foldersOpenState: Record<string, boolean>, permission?: PermissionLevel) {
-  const { data: uids, error } = useStarredItems('folder.grafana.app', 'Folder', { skip: !starredFoldersEnabled() });
-
-  const [folders, setFolders] = useState<DashboardViewItem[]>([]);
-
-  // Custom use effect for loading data to prevent async state setting, which breaks the tests
-  useEffect(() => {
-    if (!uids || uids.length === 0) {
-      setFolders([]);
-      return;
-    }
-
-    let cancelled = false;
-    resolveStarredFolders(uids, permission)
-      .then((items) => {
-        if (!cancelled) {
-          setFolders(items);
-        }
-      })
-      .catch(() => {
-        // Searcher failures are non-fatal here; the starred section just stays empty.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [uids, permission]);
-
-  const starredFolderTreeItems = useMemo(() => {
-    if (folders.length === 0) {
-      return [];
-    }
-
-    // "Starred folders" is a virtual root, sibling to the "Dashboards" virtual root. The container
-    // itself is disabled (non-selectable); its children are real folders selectable by real UID.
-    const starredIsOpen = foldersOpenState[STARRED_FOLDERS_UID] ?? true;
-
-    const parentItem: DashboardsTreeItem<DashboardViewItemWithUIItems> = {
-      isOpen: starredIsOpen,
-      level: 0,
-      disabled: true,
-      item: {
-        kind: 'folder' as const,
-        title: t('browse-dashboards.folder-picker.starred-folders', 'Starred folders'),
-        uid: STARRED_FOLDERS_UID,
-        parentUID: undefined,
-      },
-    };
-
-    const children = folders.map((folder) => ({
+function searchResultsToTreeItems(items: DashboardViewItem[]): DashboardsTreeItem[] {
+  return (
+    items.map((item) => ({
       isOpen: false,
-      level: 1,
-      parentUID: STARRED_FOLDERS_UID,
+      level: 0,
       item: {
         kind: 'folder' as const,
-        title: folder.title,
-        uid: folder.uid,
-        parentUID: STARRED_FOLDERS_UID,
-        managedBy: folder.managedBy,
-        managerId: folder.managerId,
+        title: item.title,
+        uid: item.uid,
+        parentUID: item.parentUID,
+        parentTitle: item.parentTitle,
       },
-    }));
-
-    return starredIsOpen ? [parentItem, ...children] : [parentItem];
-  }, [folders, foldersOpenState]);
-
-  return { starredFolderTreeItems, error: error ? new Error(getMessageFromError(error)) : undefined };
+    })) ?? []
+  );
 }
 
 function filterRootItem(items: DashboardsTreeItem[]) {
@@ -584,21 +502,14 @@ function filterRootItem(items: DashboardsTreeItem[]) {
   return itemsFiltered;
 }
 
-function filterItems(
-  items: DashboardsTreeItem[],
-  excludeUIDs: string[] | undefined,
-  folderFilter: ((folder: DashboardViewItem) => boolean) | undefined
-) {
-  if (!excludeUIDs?.length && !folderFilter) {
-    return items;
+function filterExcludedItems(items: DashboardsTreeItem[], excludeUIDs: string[] | undefined) {
+  if (excludeUIDs?.length) {
+    return items.filter((i) => !excludeUIDs?.includes(i.item.uid));
   }
-  return items.filter(
-    ({ item }) => !excludeUIDs?.includes(item.uid) && (item.kind !== 'folder' || !folderFilter || folderFilter(item))
-  );
+  return items;
 }
 
 const getStyles = (theme: GrafanaTheme2) => {
-  const visualRefreshEnabled = theme.flags.visualDesignRefresh;
   return {
     button: css({
       maxWidth: '100%',
@@ -606,19 +517,11 @@ const getStyles = (theme: GrafanaTheme2) => {
     error: css({
       marginBottom: 0,
     }),
-    tableWrapper: css(
-      {
-        boxShadow: theme.shadows.z3,
-        position: 'relative',
-        zIndex: theme.zIndex.portal,
-      },
-      visualRefreshEnabled && {
-        boxShadow: theme.shadows.z2,
-        border: `1px solid ${theme.colors.border.weak}`,
-        borderRadius: theme.shape.radius.lg,
-        overflow: 'hidden',
-      }
-    ),
+    tableWrapper: css({
+      boxShadow: theme.shadows.z3,
+      position: 'relative',
+      zIndex: theme.zIndex.portal,
+    }),
     loader: css({
       position: 'absolute',
       top: 0,

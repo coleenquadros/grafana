@@ -11,7 +11,6 @@ import {
   type EventBus,
   EventBusSrv,
   type GrafanaTheme2,
-  type LoadingState,
   type LogLevel,
   type LogRowModel,
   LogsDedupStrategy,
@@ -59,7 +58,7 @@ export interface Props {
   infiniteScrollMode?: InfiniteScrollMode;
   initialScrollPosition?: 'top' | 'bottom';
   isLabelFilterActive?: (key: string, value: string, refId?: string) => Promise<boolean>;
-  loadingState?: LoadingState;
+  loading?: boolean;
   loadMore?: LoadMoreLogsType;
   logLineMenuCustomItems?: LogLineMenuCustomItem[];
   logOptionsStorageKey?: string;
@@ -142,7 +141,7 @@ export const LogList = ({
   infiniteScrollMode,
   initialScrollPosition = 'top',
   isLabelFilterActive,
-  loadingState,
+  loading,
   loadMore,
   logLineMenuCustomItems,
   logs,
@@ -244,7 +243,7 @@ export const LogList = ({
             grammar={grammar}
             initialScrollPosition={initialScrollPosition}
             infiniteScrollMode={infiniteScrollMode}
-            loadingState={loadingState}
+            loading={loading}
             loadMore={loadMore}
             logs={logs}
             showControls={showControls}
@@ -266,7 +265,7 @@ const LogListComponent = ({
   grammar,
   initialScrollPosition = 'top',
   infiniteScrollMode = 'interval',
-  loadingState,
+  loading,
   loadMore,
   logs,
   showControls,
@@ -327,7 +326,7 @@ const LogListComponent = ({
       wrapLogMessage,
     ]
   );
-  const styles = useStyles2(getStyles, dimensions, displayedFields, { unwrappedColumns }, listHeight);
+  const styles = useStyles2(getStyles, dimensions, displayedFields, { unwrappedColumns });
   const otelLogsFormattingEnabled = useBooleanFlagValue('otelLogsFormatting', false);
   const widthContainer = wrapperRef.current ?? containerElement;
   const {
@@ -466,16 +465,14 @@ const LogListComponent = ({
         // Event handled by the parent.
         return;
       }
-      const modifierKeyPressed = e.ctrlKey || e.metaKey || e.shiftKey;
-
-      toggleDetails(log, modifierKeyPressed);
+      toggleDetails(log);
     },
     [handleTextSelection, toggleDetails]
   );
 
   const focusLogLine = useCallback(
     (log: LogListModel, align: Align = 'start') => {
-      const index = filteredLogs.findIndex((filteredLog) => filteredLog.uniqueKey === log.uniqueKey);
+      const index = filteredLogs.findIndex((filteredLog) => filteredLog.uid === log.uid);
       if (index >= 0) {
         debouncedScrollToItem(index, align);
       }
@@ -551,7 +548,7 @@ const LogListComponent = ({
           displayedFields={displayedFields}
           handleOverflow={handleOverflow}
           infiniteScrollMode={infiniteScrollMode}
-          loadingState={loadingState}
+          loading={loading}
           logs={filteredLogs}
           loadMore={loadMore}
           onClick={handleLogLineClick}
@@ -601,8 +598,7 @@ function getStyles(
   theme: GrafanaTheme2,
   dimensions: LogFieldDimension[],
   displayedFields: string[] = [],
-  { unwrappedColumns }: { unwrappedColumns: boolean },
-  listHeight: number
+  { unwrappedColumns }: { unwrappedColumns: boolean }
 ) {
   return {
     logList: css({
@@ -617,8 +613,6 @@ function getStyles(
     logListContainer: css({
       display: 'flex',
       flexDirection: 'row-reverse',
-      // A definite height is required, otherwise the tallest child sets it and the controls never overflow.
-      height: listHeight,
       // Minimum width to prevent rendering issues and a sausage-like logs panel.
       minWidth: theme.spacing(35),
     }),

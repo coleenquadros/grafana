@@ -16,7 +16,6 @@ import (
 	"github.com/grafana/grafana/apps/provisioning/pkg/quotas"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/apps/provisioning/pkg/safepath"
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/cmd/grafana-cli/logger"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
@@ -67,7 +66,8 @@ func FullSync(
 			// the pull job output and stop cleanly: no children can be
 			// placed under an unclaimed root, but failing the whole job
 			// hides the actual cause.
-			if _, ok := errors.AsType[*resources.ResourceUnmanagedConflictError](err); ok {
+			var unmanagedErr *resources.ResourceUnmanagedConflictError
+			if errors.As(err, &unmanagedErr) {
 				progress.Record(ctx, jobs.NewFolderResult("").
 					WithName(rootFolder).
 					WithAction(repository.FileActionCreated).
@@ -95,7 +95,7 @@ func FullSync(
 		return tracing.Error(span, fmt.Errorf("compare changes: %w", err))
 	}
 
-	if len(missingFolderMetadata) > 0 {
+	if folderMetadataEnabled && len(missingFolderMetadata) > 0 {
 		logging.FromContext(ctx).Info("missing folder metadata detected", "count", len(missingFolderMetadata))
 		changeActions := make(map[string]repository.FileAction, len(changes))
 		for _, c := range changes {
@@ -113,7 +113,7 @@ func FullSync(
 		}
 	}
 
-	if len(invalidFolderMetadata) > 0 {
+	if folderMetadataEnabled && len(invalidFolderMetadata) > 0 {
 		logging.FromContext(ctx).Info("invalid folder metadata detected", "count", len(invalidFolderMetadata))
 		for _, invalid := range invalidFolderMetadata {
 			action := invalid.Action
@@ -184,7 +184,6 @@ func shouldSkipChange(ctx context.Context, change ResourceFileChange, progress j
 }
 
 // applyChange applies a single resource or folder change, handling delete/create/update and recording progress.
-// A file create blocked by quota returns true without recording a result, so it can be retried after other writes finish.
 // folderMoves lists the stable-UID folder relocations in this batch so the
 // folder-path ensure can tolerate the same UID temporarily existing at both its
 // old and new path — but only for the current folder and its relocating ancestors
@@ -200,22 +199,13 @@ func applyChange(
 	quotaTracker quotas.QuotaTracker,
 	folderMetadataEnabled bool,
 	folderMoves []folderMove,
-) bool {
+) {
 	if ctx.Err() != nil {
-		return false
+		return
 	}
 
 	if shouldSkipChange(ctx, change, progress, tracer) {
-		return false
-	}
-
-	// A file that cannot be synced: nothing to write, only the warning to report.
-	if change.Action == repository.FileActionIgnored && change.Warning != nil {
-		progress.Record(ctx, jobs.NewPathOnlyResult(change.Path).
-			WithAction(change.Action).
-			WithWarning(change.Warning).
-			Build())
-		return false
+		return
 	}
 
 	if change.Action == repository.FileActionDeleted {
@@ -227,7 +217,7 @@ func applyChange(
 			progress.Record(deleteCtx, result)
 			deleteSpan.RecordError(result.Error())
 			deleteSpan.End()
-			return false
+			return
 		}
 
 		versionlessGVR := schema.GroupVersionResource{
@@ -244,7 +234,7 @@ func applyChange(
 				WithKind(versionlessGVR.Resource) // could not find a kind
 			progress.Record(deleteCtx, resultBuilder.Build())
 			deleteSpan.End()
-			return false
+			return
 		}
 
 		resultBuilder.WithName(change.Existing.Name).
@@ -254,20 +244,18 @@ func applyChange(
 			resultBuilder.WithError(fmt.Errorf("deleting resource %s/%s %s: %w", change.Existing.Group, gvk.Kind, change.Existing.Name, err))
 		} else {
 			quotaTracker.Release()
-			if change.Warning != nil {
-				resultBuilder.WithWarning(change.Warning)
-			}
-			// Clear the deleted folder's stale in-memory entry so the same
+			// Keep this tree mutation scoped to folder metadata for now.
+			// It clears the deleted folder's stale in-memory entry so the same
 			// full sync can recreate that folder at a new path when _folder.json
 			// preserves the UID.
-			if safepath.IsDir(change.Path) {
+			if folderMetadataEnabled && safepath.IsDir(change.Path) {
 				logging.FromContext(deleteCtx).Debug("folder tree entry removed after delete", "path", change.Path, "uid", change.Existing.Name)
 				repositoryResources.RemoveFolderFromTree(change.Existing.Name)
 			}
 		}
 		progress.Record(deleteCtx, resultBuilder.Build())
 		deleteSpan.End()
-		return false
+		return
 	}
 
 	// Handle folders based on action type
@@ -301,27 +289,27 @@ func applyChange(
 			ensureFolderSpan.End()
 			progress.Record(ctx, resultBuilder.Build())
 
-			return false
+			return
 		}
 
 		resultBuilder.WithName(folder)
 		progress.Record(ensureFolderCtx, resultBuilder.Build())
 		ensureFolderSpan.End()
-		return false
+		return
 	}
 
 	if change.Action == repository.FileActionCreated && !quotaTracker.TryAcquire() {
-		return true
+		progress.Record(ctx, jobs.NewPathOnlyResult(change.Path).
+			WithAction(change.Action).
+			WithError(quotas.NewQuotaExceededError(fmt.Errorf("resource quota exceeded, skipping creation of %s", change.Path))).
+			AsSkipped().
+			Build())
+		return
 	}
-
-	// Create the result builder before the write so its duration reflects the
-	// write itself; name and GVK are filled in from the result below.
-	resultBuilder := jobs.NewResourceResult().WithAction(change.Action).WithPath(change.Path)
 
 	writeCtx, writeSpan := tracer.Start(ctx, "provisioning.sync.full.apply_changes.write_resource_from_file")
 	var name string
 	var gvk schema.GroupVersionKind
-	var size int
 	var err error
 
 	// Pass the existing resource's content hash so the write can skip strict
@@ -339,22 +327,18 @@ func applyChange(
 			Group:    change.Existing.Group,
 			Resource: change.Existing.Resource,
 		}
-		name, gvk, size, err = repositoryResources.ReplaceResourceFromFile(writeCtx, change.Path, currentRef, change.Existing.Name, oldGVR, writeOpts...)
+		name, gvk, err = repositoryResources.ReplaceResourceFromFile(writeCtx, change.Path, currentRef, change.Existing.Name, oldGVR, writeOpts...)
 	} else {
-		name, gvk, size, err = repositoryResources.WriteResourceFromFile(writeCtx, change.Path, currentRef, writeOpts...)
+		name, gvk, err = repositoryResources.WriteResourceFromFile(writeCtx, change.Path, currentRef, writeOpts...)
 	}
-	resultBuilder.WithName(name).WithGVK(gvk).WithBytes(size)
+	resultBuilder := jobs.NewGVKResult(name, gvk).WithAction(change.Action).WithPath(change.Path)
 	if err != nil {
-		if change.Action == repository.FileActionCreated && utils.IsForbiddenManagerKindChangeError(err) {
-			quotaTracker.Release()
-		}
 		writeSpan.RecordError(err)
 		resultBuilder.WithError(fmt.Errorf("writing resource from file %s: %w", change.Path, err))
 	}
 
 	progress.Record(writeCtx, resultBuilder.Build())
 	writeSpan.End()
-	return false
 }
 
 // instrumentedFullSyncPhase records timing metrics around a full-sync phase.
@@ -715,56 +699,41 @@ func applyResourcesInParallel(
 
 	sem := make(chan struct{}, maxSyncWorkers)
 	var wg sync.WaitGroup
-	quotaBlocked := make([]bool, len(resources))
 
 loop:
-	for i, change := range resources {
-		if progress.TooManyErrors() != nil || ctx.Err() != nil {
+	for _, change := range resources {
+		if err := progress.TooManyErrors(); err != nil {
 			break
 		}
+		if ctx.Err() != nil {
+			break
+		}
+
+		// Acquire semaphore slot (blocks if max workers reached)
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
 			break loop
 		}
-		wg.Go(func() {
-			defer func() { <-sem }()
-			// A previous worker may have failed while this task waited for a slot.
-			if progress.TooManyErrors() == nil && ctx.Err() == nil {
-				wrapWithTimeout(ctx, resourceTimeout, func(timeoutCtx context.Context) {
-					quotaBlocked[i] = applyChange(timeoutCtx, change, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, folderMetadataEnabled, nil)
-				})
-			}
-		})
-	}
-	wg.Wait()
 
-	// These files were blocked by quota before any write was attempted. Recheck
-	// quota after active writes finish; if capacity is available, attempt the first
-	// write. Keep this pass ordered so a manager-kind rejection can free capacity
-	// for the next file. Files still blocked receive a quota warning without I/O.
-	for i, blocked := range quotaBlocked {
-		if !blocked {
-			continue
-		}
-		if progress.TooManyErrors() != nil || ctx.Err() != nil {
-			break
-		}
-		change := resources[i]
-		wrapWithTimeout(ctx, resourceTimeout, func(timeoutCtx context.Context) {
-			blocked = applyChange(timeoutCtx, change, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, folderMetadataEnabled, nil)
-		})
-		if blocked {
-			progress.Record(ctx, jobs.NewPathOnlyResult(change.Path).
-				WithError(quotas.NewQuotaExceededError(fmt.Errorf("resource quota exceeded, skipping creation of %s", change.Path))).
-				AsSkipped().
-				Build())
-		}
+		wg.Add(1)
+		go func(change ResourceFileChange) {
+			defer wg.Done()
+			defer func() { <-sem }()
+
+			wrapWithTimeout(ctx, resourceTimeout, func(timeoutCtx context.Context) {
+				// Non-folder changes never ensure a folder path, so no relocating set is needed.
+				applyChange(timeoutCtx, change, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, folderMetadataEnabled, nil)
+			})
+		}(change)
 	}
+
+	wg.Wait()
 
 	if err := progress.TooManyErrors(); err != nil {
 		return err
 	}
+
 	return ctx.Err()
 }
 

@@ -44,18 +44,9 @@
             }
           },
           {
-            "name": "limit",
+            "name": "plugin",
             "in": "query",
-            "description": "Maximum number of connections to return; zero means no limit (server side maximum applies)",
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          },
-          {
-            "name": "continue",
-            "in": "query",
-            "description": "Continuation token from the previous page",
+            "description": "plugin identifier",
             "schema": {
               "type": "string"
             }
@@ -76,7 +67,9 @@
                     },
                     "items": {
                       "type": "array",
-                      "items": {}
+                      "items": {
+                        "default": {}
+                      }
                     },
                     "kind": {
                       "description": "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
@@ -159,7 +152,9 @@
                     "sqlSchemas": {
                       "description": "SchemaInfo for each requested query by refID",
                       "type": "object",
-                      "additionalProperties": {}
+                      "additionalProperties": {
+                        "default": {}
+                      }
                     }
                   }
                 }
@@ -217,7 +212,9 @@
           "results": {
             "description": "Responses is a map of RefIDs (Unique Query ID) to *DataResponse.",
             "type": "object",
-            "additionalProperties": {}
+            "additionalProperties": {
+              "default": {}
+            }
           }
         }
       },

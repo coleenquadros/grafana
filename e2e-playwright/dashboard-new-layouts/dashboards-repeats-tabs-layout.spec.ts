@@ -1,13 +1,21 @@
-import { Components, type DashboardPage, type E2ESelectorGroups } from '@grafana/plugin-e2e';
+import { test, expect } from '@grafana/plugin-e2e';
 
 import V2DashWithTabRepeats from '../dashboards/V2DashWithTabRepeats.json';
 
-import { test, expect } from './fixtures';
-import { expectRepeatedTabTitlesToBe, expectDashboardChangesToContain, flows, moveTab, getTabBox } from './helpers';
+import {
+  verifyChanges,
+  saveDashboard,
+  importTestDashboard,
+  goToEmbeddedPanel,
+  checkRepeatedTabTitles,
+  groupIntoTab,
+  moveTab,
+  getTabPosition,
+} from './utils';
 
-const REPEAT_TITLE_BASE = 'Tab - ';
-const NEW_TITLE_BASE = 'edited tab rep - ';
-const REPEAT_OPTIONS = [1, 2, 3, 4];
+const repeatTitleBase = 'Tab - ';
+const newTitleBase = 'edited tab rep - ';
+const repeatOptions = [1, 2, 3, 4];
 
 test.use({
   featureToggles: {
@@ -26,214 +34,265 @@ test.describe(
     tag: ['@dashboards'],
   },
   () => {
-    test('can enable tab repeats', async ({ selectors, page, controls, sidebar, tabs, canvas }) => {
-      await flows.dashboards.importTestDashboard(page, selectors, 'Tabs layout repeats - add repeats');
+    test('can enable tab repeats', async ({ dashboardPage, selectors, page }) => {
+      await importTestDashboard(page, selectors, 'Tabs layout repeats - add repeats');
 
-      await controls.enterEditMode();
+      await dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.editButton).click();
 
-      await canvas.groupPanels('tab');
+      await groupIntoTab(page, dashboardPage, selectors);
 
-      await sidebar.tabOptions.setTitle(`${REPEAT_TITLE_BASE}$c1`);
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.PanelEditor.ElementEditPane.TabsLayout.titleInput)
+        .fill(`${repeatTitleBase}$c1`);
 
-      await expect(tabs.getTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.join(' + ')}`)).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(
+          selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.join(' + ')}`)
+        )
+      ).toBeVisible();
 
-      await sidebar.tabOptions.repeatOptions.repeatByVariable('c1');
+      const repeatOptionsGroup = dashboardPage.getByGrafanaSelector(
+        selectors.components.OptionsGroup.group('repeat-options')
+      );
+      // expand repeat options dropdown
+      await repeatOptionsGroup.getByRole('button').first().click();
+      // find repeat variable dropdown
+      await repeatOptionsGroup.getByRole('combobox').click();
+      await page.getByRole('option', { name: 'c1' }).click();
 
-      await expectRepeatedTabTitlesToBe(tabs, REPEAT_TITLE_BASE, REPEAT_OPTIONS);
+      await checkRepeatedTabTitles(dashboardPage, selectors, repeatTitleBase, repeatOptions);
 
-      await flows.dashboards.saveDashboard(page, controls);
+      await saveDashboard(dashboardPage, page, selectors);
+      await page.reload();
 
-      await expectRepeatedTabTitlesToBe(tabs, REPEAT_TITLE_BASE, REPEAT_OPTIONS);
+      await checkRepeatedTabTitles(dashboardPage, selectors, repeatTitleBase, repeatOptions);
     });
 
-    test('can update tab repeats with variable change', async ({ selectors, page, controls, tabs }) => {
-      await flows.dashboards.importTestDashboard(
+    test('can update tab repeats with variable change', async ({ dashboardPage, selectors, page }) => {
+      await importTestDashboard(
         page,
         selectors,
         'Tabs layout repeats - update on variable change',
         JSON.stringify(V2DashWithTabRepeats)
       );
 
+      const c1Var = dashboardPage.getByGrafanaSelector(selectors.pages.Dashboard.SubMenu.submenuItemLabels('c1'));
+      await c1Var
+        .locator('..')
+        .getByTestId(selectors.pages.Dashboard.SubMenu.submenuItemValueDropDownValueLinkTexts(repeatOptions.join(',')))
+        .click();
       // deselect last variable option
-      await controls.variables.deselectOption('c1', `${REPEAT_OPTIONS.at(-1)}`);
+      await dashboardPage
+        .getByGrafanaSelector(
+          selectors.pages.Dashboard.SubMenu.submenuItemValueDropDownOptionTexts(`${repeatOptions.at(-1)}`)
+        )
+        .click();
       await page.locator('body').click({ position: { x: 0, y: 0 } }); // blur select
 
       // verify that repeats are present for first 3 values
-      await expectRepeatedTabTitlesToBe(tabs, REPEAT_TITLE_BASE, REPEAT_OPTIONS.slice(0, -1));
-
+      await checkRepeatedTabTitles(dashboardPage, selectors, repeatTitleBase, repeatOptions.slice(0, -1));
       // verify there is no repeat with last value
-      await expect(tabs.getTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(-1)}`)).toBeHidden();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(-1)}`))
+      ).toBeHidden();
     });
-
-    test('can update repeats in sidebar', async ({ selectors, page, controls, sidebar, tabs }) => {
-      await flows.dashboards.importTestDashboard(
+    test('can update repeats in edit pane', async ({ dashboardPage, selectors, page }) => {
+      await importTestDashboard(
         page,
         selectors,
-        'Tabs layout repeats - update through sidebar',
+        'Tabs layout repeats - update through edit pane',
         JSON.stringify(V2DashWithTabRepeats)
       );
 
-      await controls.enterEditMode();
+      await dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.editButton).click();
+      // select first/original repeat tab to activate edit pane
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(0)}`))
+        .click();
 
-      // select first/original repeat tab to activate sidebar
-      await tabs.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+      const titleInput = dashboardPage.getByGrafanaSelector(
+        selectors.components.PanelEditor.ElementEditPane.TabsLayout.titleInput
+      );
+      await titleInput.fill(`${newTitleBase}$c1`);
+      await titleInput.blur();
 
-      await sidebar.tabOptions.setTitle(`${NEW_TITLE_BASE}$c1`);
+      await checkRepeatedTabTitles(dashboardPage, selectors, newTitleBase, repeatOptions);
 
-      await expectRepeatedTabTitlesToBe(tabs, NEW_TITLE_BASE, REPEAT_OPTIONS);
+      await saveDashboard(dashboardPage, page, selectors);
+      await page.reload();
 
-      await flows.dashboards.saveDashboard(page, controls);
-
-      await expectRepeatedTabTitlesToBe(tabs, NEW_TITLE_BASE, REPEAT_OPTIONS);
+      await checkRepeatedTabTitles(dashboardPage, selectors, newTitleBase, repeatOptions);
     });
 
-    test('can update repeats after panel change', async ({ selectors, page, controls, sidebar, panels, tabs }) => {
-      await flows.dashboards.importTestDashboard(
+    test('can update repeats after panel change', async ({ dashboardPage, selectors, page }) => {
+      await importTestDashboard(
         page,
         selectors,
         'Tabs layout repeats - update repeats after panel change',
         JSON.stringify(V2DashWithTabRepeats)
       );
 
-      await controls.enterEditMode();
+      await dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.editButton).click();
 
-      await panels.selectByIndex(0);
+      await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.headerContainer).first().click();
 
-      await sidebar.panelOptions.setTitle('New edited panel');
+      const panelTitleInput = dashboardPage.getByGrafanaSelector(
+        selectors.components.PanelEditor.OptionsPane.fieldInput('Title')
+      );
+      await panelTitleInput.fill('New edited panel');
+      await panelTitleInput.blur();
 
-      await tabs.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(1)}`);
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(1)}`))
+        .click();
 
       // intermediate step to verify tab switch happened
-      await expect(panels.getPanel('Tab 2 - Row 1 - Panel repeat 1')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 2 - Row 1 - Panel repeat 1'))
+      ).toBeVisible();
 
       // verify edited panel title updated in repeated tab
-      await expect(panels.getPanel('New edited panel')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('New edited panel'))
+      ).toBeVisible();
 
-      await flows.dashboards.saveDashboard(page, controls);
+      await saveDashboard(dashboardPage, page, selectors);
+      await page.reload();
 
-      await expect(panels.getPanel('New edited panel')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('New edited panel'))
+      ).toBeVisible();
     });
 
-    test('can update repeats after panel change in editor', async ({
-      dashboardPage,
-      selectors,
-      page,
-      controls,
-      sidebar,
-      panels,
-      tabs,
-      canvas,
-    }) => {
-      await flows.dashboards.importTestDashboard(
+    test('can update repeats after panel change in editor', async ({ dashboardPage, selectors, page }) => {
+      await importTestDashboard(
         page,
         selectors,
         'Tabs layout repeats - update repeats after panel change in editor',
         JSON.stringify(V2DashWithTabRepeats)
       );
 
-      await panels.getPanel('New panel').hover();
+      const panel = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('New panel')).first();
+      await panel.hover();
       await page.keyboard.press('e');
 
-      await expect(canvas.getContainer()).toBeHidden(); // verifying that panel editor loaded
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.DashboardEditPaneSplitter.primaryBody)
+      ).toBeHidden(); // verifying that panel editor loaded
 
-      await sidebar.panelOptions.setTitle('New edited panel');
+      const panelTitleInput = dashboardPage.getByGrafanaSelector(
+        selectors.components.PanelEditor.OptionsPane.fieldInput('Title')
+      );
+      await panelTitleInput.fill('New edited panel');
+      await panelTitleInput.blur();
 
       // playwright too fast, verifying JSON diff that changes landed
-      await expectDashboardChangesToContain(dashboardPage, page, selectors, 'New edited panel');
+      await verifyChanges(dashboardPage, page, selectors, 'New edited panel');
 
       // verify panel title change in panel editor UI
-      await expect(panels.getPanel('New edited panel')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title(`New edited panel`))
+      ).toBeVisible();
 
-      await controls.goBackToDashboard();
-      await expect(canvas.getContainer()).toBeVisible(); // verifying that dashboard loaded
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.backToDashboardButton)
+        .click();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.DashboardEditPaneSplitter.primaryBody)
+      ).toBeVisible(); // verifying that dashboard loaded
 
-      await tabs.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(1)}`);
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(1)}`))
+        .click();
 
       // intermediate step to verify tab switch happened
-      await expect(panels.getPanel('Tab 2 - Row 1 - Panel repeat 1')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 2 - Row 1 - Panel repeat 1'))
+      ).toBeVisible();
 
       // verify edited panel title updated in repeated tab
-      await expect(panels.getPanel('New edited panel')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('New edited panel'))
+      ).toBeVisible();
 
-      await flows.dashboards.saveDashboard(page, controls);
+      await saveDashboard(dashboardPage, page, selectors);
+      await page.reload();
 
       // verify edited panel title updated in repeated tab
-      await expect(panels.getPanel('New edited panel')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('New edited panel'))
+      ).toBeVisible();
     });
 
-    test('can hide canvas grid add row action in repeats', async ({
-      dashboardPage,
-      selectors,
-      page,
-      controls,
-      tabs,
-      canvas,
-    }) => {
-      await flows.dashboards.importTestDashboard(
+    test('can hide canvas grid add row action in repeats', async ({ dashboardPage, selectors, page }) => {
+      await importTestDashboard(
         page,
         selectors,
         'Tabs layout repeats - hide canvas add action in repeats',
         JSON.stringify(V2DashWithTabRepeats)
       );
 
-      await controls.enterEditMode();
+      await dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.editButton).click();
 
-      await expect(canvas.getAddRowButton()).toBeVisible();
+      await expect(dashboardPage.getByGrafanaSelector(selectors.components.CanvasGridAddActions.addRow)).toBeVisible();
 
-      await tabs.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(1)}`);
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(1)}`))
+        .click();
 
-      await expect(canvas.getAddRowButton()).toBeHidden();
+      await expect(dashboardPage.getByGrafanaSelector(selectors.components.CanvasGridAddActions.addRow)).toBeHidden();
     });
 
-    test('can move repeated tabs', async ({ selectors, page, controls, tabs }) => {
-      await flows.dashboards.importTestDashboard(
+    test('can move repeated tabs', async ({ dashboardPage, selectors, page }) => {
+      await importTestDashboard(
         page,
         selectors,
         'Tabs layout repeats - move repeated tabs',
         JSON.stringify(V2DashWithTabRepeats)
       );
-      await controls.enterEditMode();
+      await dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.editButton).click();
+      await moveTab(dashboardPage, page, selectors, `${repeatTitleBase}${repeatOptions.at(0)}`, 'New tab');
 
-      await moveTab(page, tabs, `${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`, 'New tab');
+      // playwright too fast - adding intermediate step so that UI has time to update
+      await dashboardPage.getByGrafanaSelector(selectors.components.Tab.title('New tab')).click();
 
-      // The tab order is only updated after the drop animation finishes (onDragEnd),
-      // so retry the position check until the reorder has been applied
-      await expect(async () => {
-        // note: -1 (the last repeated tab) because we have to wait for the whole repeated group to move ;)
-        const repeatedTab = await getTabBox(tabs, `${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(-1)}`);
-        const normalTab = await getTabBox(tabs, 'New tab');
-        expect(normalTab.x).toBeLessThan(repeatedTab.x);
-      }).toPass();
+      // verify move by tab position
+      const repeatedTab = await getTabPosition(dashboardPage, selectors, `${repeatTitleBase}${repeatOptions.at(0)}`);
+      const normalTab = await getTabPosition(dashboardPage, selectors, 'New tab');
+      expect(normalTab?.x).toBeLessThan(repeatedTab?.x || 0);
+      await saveDashboard(dashboardPage, page, selectors);
+      await page.reload();
 
-      await flows.dashboards.saveDashboard(page, controls);
-
-      const repeatedTab2 = await getTabBox(tabs, `${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
-      const normalTab2 = await getTabBox(tabs, 'New tab');
-      expect(normalTab2.x).toBeLessThan(repeatedTab2.x);
+      const repeatedTab2 = await getTabPosition(dashboardPage, selectors, `${repeatTitleBase}${repeatOptions.at(0)}`);
+      const normalTab2 = await getTabPosition(dashboardPage, selectors, 'New tab');
+      expect(normalTab2?.x).toBeLessThan(repeatedTab2?.x || 0);
     });
 
-    test('can load into repeated tab', async ({ selectors, page, tabs }) => {
-      await flows.dashboards.importTestDashboard(
+    test('can load into repeated tab', async ({ dashboardPage, selectors, page }) => {
+      await importTestDashboard(
         page,
         selectors,
         'Tabs layout repeats - can load into repeated tab',
         JSON.stringify(V2DashWithTabRepeats)
       );
 
-      await tabs.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(2)}`);
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(2)}`))
+        .click();
 
       await page.reload();
 
       await expect(page.locator('[data-testid="uplot-main-div"]').first()).toBeVisible();
 
-      await expect(tabs.getTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(2)}`)).toHaveAttribute(
-        'aria-selected',
-        'true'
-      );
+      expect(
+        await dashboardPage
+          .getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(2)}`))
+          .getAttribute('aria-selected')
+      ).toBe('true');
     });
 
-    test('can view panels in repeated tab', async ({ selectors, page, panels, rows, tabs }) => {
-      await flows.dashboards.importTestDashboard(
+    test('can view panels in repeated tab', async ({ dashboardPage, selectors, page }) => {
+      await importTestDashboard(
         page,
         selectors,
         'Tabs layout repeats - view panels in repeated tabs',
@@ -241,47 +300,74 @@ test.describe(
       );
 
       // non repeated panel in repeated tab
-      await panels.getPanel('New panel').hover();
+      await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('New panel')).first().hover();
       await page.keyboard.press('v');
-
-      await expect(panels.getPanel('Tab 1 - Row 1 - Panel repeat 1')).toBeHidden();
-      await expect(panels.getPanel('New panel')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 1 - Row 1 - Panel repeat 1'))
+      ).toBeHidden();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('New panel'))
+      ).toBeVisible();
 
       await page.reload();
 
-      await expect(panels.getPanel('New panel')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('New panel'))
+      ).toBeVisible();
 
       await page.keyboard.press('Escape');
 
       // repeated panel in original tab repeat
-      await rows.getTitle('Row 2').scrollIntoViewIfNeeded();
-      await panels.getPanel('Tab 1 - Row 2 - Panel repeat 2').hover();
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.DashboardRow.title('Row 2'))
+        .scrollIntoViewIfNeeded();
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 1 - Row 2 - Panel repeat 2'))
+        .hover();
       await page.keyboard.press('v');
-      await expect(panels.getPanel('Tab 1 - Row 1 - Panel repeat 1')).toBeHidden();
-      await expect(panels.getPanel('Tab 1 - Row 2 - Panel repeat 2')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 1 - Row 1 - Panel repeat 1'))
+      ).toBeHidden();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 1 - Row 2 - Panel repeat 2'))
+      ).toBeVisible();
 
       await page.reload();
 
-      await expect(panels.getPanel('Tab 1 - Row 2 - Panel repeat 2')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 1 - Row 2 - Panel repeat 2'))
+      ).toBeVisible();
 
       await page.keyboard.press('Escape');
 
       // repeated panel in repeated tab
-      await tabs.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(2)}`);
-      await rows.getTitle('Row 2').scrollIntoViewIfNeeded();
-      await panels.getPanel('Tab 3 - Row 2 - Panel repeat 2').hover();
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(2)}`))
+        .click();
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.DashboardRow.title('Row 2'))
+        .scrollIntoViewIfNeeded();
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 3 - Row 2 - Panel repeat 2'))
+        .hover();
       await page.keyboard.press('v');
-      await expect(panels.getPanel('Tab 3 - Row 1 - Panel repeat 1')).toBeHidden();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 3 - Row 1 - Panel repeat 1'))
+      ).toBeHidden();
 
-      await expect(panels.getPanel('Tab 3 - Row 2 - Panel repeat 2')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 3 - Row 2 - Panel repeat 2'))
+      ).toBeVisible();
 
       await page.reload();
 
-      await expect(panels.getPanel('Tab 3 - Row 2 - Panel repeat 2')).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 3 - Row 2 - Panel repeat 2'))
+      ).toBeVisible();
     });
 
-    test('can view embedded panels in repeated tab', async ({ selectors, page, panels, rows, tabs }) => {
-      await flows.dashboards.importTestDashboard(
+    test('can view embedded panels in repeated tab', async ({ dashboardPage, selectors, page }) => {
+      await importTestDashboard(
         page,
         selectors,
         'Tabs layout repeats - view embedded panels in repeated tabs',
@@ -291,33 +377,47 @@ test.describe(
       const dashUrl = page.url();
 
       // non repeated panel in repeated tab
-      await panels.getPanel('New panel').hover();
+      await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('New panel')).first().hover();
       await page.keyboard.press('p+e');
-      await flows.navigation.goToEmbeddedPanel(page);
-      await expect(panels.getPanel('New panel')).toBeVisible();
+      await goToEmbeddedPanel(page);
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('New panel'))
+      ).toBeVisible();
       await page.goto(dashUrl);
 
       // repeated panel in original tab repeat
-      await rows.getTitle('Row 2').scrollIntoViewIfNeeded();
-      await panels.getPanel('Tab 1 - Row 2 - Panel repeat 2').hover();
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.DashboardRow.title('Row 2'))
+        .scrollIntoViewIfNeeded();
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 1 - Row 2 - Panel repeat 2'))
+        .hover();
       await page.keyboard.press('p+e');
-
-      await flows.navigation.goToEmbeddedPanel(page);
-      await expect(panels.getPanel('Tab 1 - Row 2 - Panel repeat 2')).toBeVisible();
+      await goToEmbeddedPanel(page);
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 1 - Row 2 - Panel repeat 2'))
+      ).toBeVisible();
       await page.goto(dashUrl);
 
       // repeated panel in repeated tab
-      await tabs.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(2)}`);
-      await rows.getTitle('Row 2').scrollIntoViewIfNeeded();
-      await panels.getPanel('Tab 3 - Row 2 - Panel repeat 2').hover();
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(2)}`))
+        .click();
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.DashboardRow.title('Row 2'))
+        .scrollIntoViewIfNeeded();
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 3 - Row 2 - Panel repeat 2'))
+        .hover();
       await page.keyboard.press('p+e');
-
-      await flows.navigation.goToEmbeddedPanel(page);
-      await expect(panels.getPanel('Tab 3 - Row 2 - Panel repeat 2')).toBeVisible();
+      await goToEmbeddedPanel(page);
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title('Tab 3 - Row 2 - Panel repeat 2'))
+      ).toBeVisible();
     });
 
-    test('can remove repeats', async ({ selectors, page, controls, sidebar, tabs }) => {
-      await flows.dashboards.importTestDashboard(
+    test('can remove repeats', async ({ dashboardPage, selectors, page }) => {
+      await importTestDashboard(
         page,
         selectors,
         'Tabs layout repeats - remove repeats',
@@ -325,28 +425,58 @@ test.describe(
       );
 
       // verify 5 tabs are present (4 repeats and 1 normal)
-      await expectRepeatedTabTitlesToBe(tabs, REPEAT_TITLE_BASE, REPEAT_OPTIONS);
-      await expect(tabs.getTitle('New tab')).toBeVisible();
+      await checkRepeatedTabTitles(dashboardPage, selectors, repeatTitleBase, repeatOptions);
+      await expect(dashboardPage.getByGrafanaSelector(selectors.components.Tab.title('New tab'))).toBeVisible();
 
-      await controls.enterEditMode();
+      await dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.editButton).click();
 
-      await tabs.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+      await dashboardPage
+        .getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(0)}`))
+        .click();
 
-      await sidebar.tabOptions.repeatOptions.disableRepeatByVariable();
+      const repeatOptionsGroup = dashboardPage.getByGrafanaSelector(
+        selectors.components.OptionsGroup.group('repeat-options')
+      );
+      // expand repeat options dropdown
+      await repeatOptionsGroup.getByRole('button').first().click();
+      // find repeat variable dropdown
+      await repeatOptionsGroup.getByRole('combobox').click();
+      await page.getByRole('option', { name: 'Disable repeating' }).click();
 
-      await expect(tabs.getTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.join(' + ')}`)).toBeVisible();
-      await expect(tabs.getTitle('New tab')).toBeVisible();
-      await expect(tabs.getTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(1)}`)).toBeHidden();
-      await expect(tabs.getTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(2)}`)).toBeHidden();
-      await expect(tabs.getTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(3)}`)).toBeHidden();
+      await expect(
+        dashboardPage.getByGrafanaSelector(
+          selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.join(' + ')}`)
+        )
+      ).toBeVisible();
+      await expect(dashboardPage.getByGrafanaSelector(selectors.components.Tab.title('New tab'))).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(1)}`))
+      ).toBeHidden();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(2)}`))
+      ).toBeHidden();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(3)}`))
+      ).toBeHidden();
 
-      await flows.dashboards.saveDashboard(page, controls);
+      await saveDashboard(dashboardPage, page, selectors);
+      await page.reload();
 
-      await expect(tabs.getTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.join(' + ')}`)).toBeVisible();
-      await expect(tabs.getTitle('New tab')).toBeVisible();
-      await expect(tabs.getTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(1)}`)).toBeHidden();
-      await expect(tabs.getTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(2)}`)).toBeHidden();
-      await expect(tabs.getTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(3)}`)).toBeHidden();
+      await expect(
+        dashboardPage.getByGrafanaSelector(
+          selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.join(' + ')}`)
+        )
+      ).toBeVisible();
+      await expect(dashboardPage.getByGrafanaSelector(selectors.components.Tab.title('New tab'))).toBeVisible();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(1)}`))
+      ).toBeHidden();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(2)}`))
+      ).toBeHidden();
+      await expect(
+        dashboardPage.getByGrafanaSelector(selectors.components.Tab.title(`${repeatTitleBase}${repeatOptions.at(3)}`))
+      ).toBeHidden();
     });
   }
 );

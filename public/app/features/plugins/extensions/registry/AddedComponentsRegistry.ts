@@ -3,8 +3,7 @@ import { type ReplaySubject } from 'rxjs';
 import { type AppPluginConfig, type PluginExtensionAddedComponentConfig } from '@grafana/data';
 
 import * as errors from '../errors';
-import { isGrafanaDevMode } from '../isGrafanaDevMode';
-import { wrapWithPluginContext } from '../utils';
+import { isGrafanaDevMode, wrapWithPluginContext } from '../utils';
 import { isAddedComponentMetaInfoMissing } from '../validators';
 
 import { type PluginExtensionConfigs, Registry, type RegistryType } from './Registry';
@@ -36,7 +35,7 @@ export class AddedComponentsRegistry extends Registry<
     registry: RegistryType<AddedComponentRegistryItem[]>,
     item: PluginExtensionConfigs<PluginExtensionAddedComponentConfig>
   ): RegistryType<AddedComponentRegistryItem[]> {
-    const { pluginId, configs, pluginMeta } = item;
+    const { pluginId, configs } = item;
 
     for (const config of configs) {
       const configLog = this.logger.child({
@@ -69,7 +68,6 @@ export class AddedComponentsRegistry extends Registry<
             extensionTitle: config.title,
             Component: config.component,
             log: pointIdLog,
-            pluginMeta,
           }),
           description: config.description,
           title: config.title,

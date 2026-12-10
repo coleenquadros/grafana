@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/data"
-
 	"github.com/grafana/grafana/pkg/expr/mathexp"
 	"github.com/grafana/grafana/pkg/expr/metrics"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -157,14 +155,10 @@ func UnmarshalThresholdCommand(rn *rawNode) (Command, error) {
 		}
 		unloading.Invert = true
 		var d Fingerprints
-		if firstCondition.LoadedFingerprints != nil {
-			d = make(Fingerprints, len(firstCondition.LoadedFingerprints))
-			for _, value := range firstCondition.LoadedFingerprints {
-				fp, err := strconv.ParseUint(value, 10, 64)
-				if err != nil {
-					return nil, fmt.Errorf("failed to parse loaded fingerprint %q: %w", value, err)
-				}
-				d[data.Fingerprint(fp)] = struct{}{}
+		if firstCondition.LoadedDimensions != nil {
+			d, err = FingerprintsFromFrame(firstCondition.LoadedDimensions)
+			if err != nil {
+				return nil, fmt.Errorf("failed to parse loaded dimensions: %w", err)
 			}
 		}
 		return NewHysteresisCommand(rn.RefID, referenceVar, *threshold, *unloading, d)
@@ -241,11 +235,9 @@ type ThresholdCommandConfig struct {
 }
 
 type ThresholdConditionJSON struct {
-	Evaluator       ConditionEvalJSON  `json:"evaluator"`
-	UnloadEvaluator *ConditionEvalJSON `json:"unloadEvaluator,omitempty"`
-
-	// Fingerprints of the series that are already firing, encoded as decimal strings to preserve their full uint64 precision through untyped JSON decoding.
-	LoadedFingerprints []string `json:"loadedFingerprints,omitempty"`
+	Evaluator        ConditionEvalJSON  `json:"evaluator"`
+	UnloadEvaluator  *ConditionEvalJSON `json:"unloadEvaluator,omitempty"`
+	LoadedDimensions *data.Frame        `json:"loadedDimensions,omitempty"`
 }
 
 // IsHysteresisExpression returns true if the raw model describes a hysteresis command:
@@ -260,8 +252,7 @@ func IsHysteresisExpression(query map[string]any) bool {
 	return c != nil
 }
 
-// SetLoadedDimensionsToHysteresisCommand mutates the input map and sets field
-// "conditions[0].loadedFingerprints" to the provided fingerprints.
+// SetLoadedDimensionsToHysteresisCommand mutates the input map and sets field "conditions[0].loadedMetrics" with the data frame created from the provided fingerprints.
 func SetLoadedDimensionsToHysteresisCommand(query map[string]any, fingerprints Fingerprints) error {
 	condition, err := getConditionForHysteresisCommand(query)
 	if err != nil {
@@ -270,11 +261,8 @@ func SetLoadedDimensionsToHysteresisCommand(query map[string]any, fingerprints F
 	if condition == nil {
 		return errors.New("not a hysteresis command")
 	}
-	fp := make([]string, 0, len(fingerprints))
-	for fingerprint := range fingerprints {
-		fp = append(fp, strconv.FormatUint(uint64(fingerprint), 10))
-	}
-	condition["loadedFingerprints"] = fp
+	fr := FingerprintsToFrame(fingerprints)
+	condition["loadedDimensions"] = fr
 	return nil
 }
 
@@ -306,10 +294,8 @@ func getConditionForHysteresisCommand(query map[string]any) (map[string]any, err
 	default:
 		return nil, errors.New("invalid threshold command: field \"condition\" expected to be an array of objects")
 	}
-	// A null unloadEvaluator must be treated as absent: UnmarshalThresholdCommand decodes it to a nil
-	// pointer and builds a plain threshold, so detection here has to agree or we patch a command that
-	// never reads the loaded dimensions.
-	if u, ok := condition["unloadEvaluator"]; !ok || u == nil {
+	_, ok = condition["unloadEvaluator"]
+	if !ok {
 		return nil, nil
 	}
 	return condition, nil

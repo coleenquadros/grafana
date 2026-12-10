@@ -4,12 +4,12 @@ import { type Field, type GrafanaTheme2 } from '@grafana/data';
 import { InstantQueryRefIdIndex } from '@grafana/prometheus';
 import { useStyles2 } from '@grafana/ui';
 
-import { getRawListItemColumnWidth } from './RawListItem';
+import { rawListItemColumnWidth } from './RawListItem';
 
-const getItemLabelsStyles = (theme: GrafanaTheme2, expanded: boolean, totalNumberOfValues: number) => {
+const getItemLabelsStyles = (theme: GrafanaTheme2, expanded: boolean) => {
   return {
     valueNavigation: css({
-      width: getRawListItemColumnWidth(totalNumberOfValues),
+      width: rawListItemColumnWidth,
       fontWeight: 'bold',
     }),
     valueNavigationWrapper: css({
@@ -30,7 +30,7 @@ export const formatValueName = (name: string): string => {
 };
 
 export const ItemLabels = ({ valueLabels, expanded }: { valueLabels: Field[]; expanded: boolean }) => {
-  const styles = useStyles2(getItemLabelsStyles, expanded, valueLabels.length);
+  const styles = useStyles2(getItemLabelsStyles, expanded);
 
   return (
     <div className={styles.itemLabelsWrap}>

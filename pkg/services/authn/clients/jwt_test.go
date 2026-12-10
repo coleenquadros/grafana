@@ -36,7 +36,7 @@ func TestAuthenticateJWT(t *testing.T) {
 		{
 			name: "Valid Use case with group path",
 			wantID: &authn.Identity{
-				OrgID:           1,
+				OrgID:           0,
 				OrgName:         "",
 				OrgRoles:        map[int64]identity.RoleType{1: identity.RoleAdmin},
 				ExternalGroups:  []string{"foo", "bar"},
@@ -47,6 +47,7 @@ func TestAuthenticateJWT(t *testing.T) {
 				AuthenticatedBy: login.JWTModule,
 				AuthID:          "1234567890",
 				IsDisabled:      false,
+				HelpFlags1:      0,
 				ClientParams: authn.ClientParams{
 					SyncUser:        true,
 					AllowSignUp:     true,
@@ -87,7 +88,7 @@ func TestAuthenticateJWT(t *testing.T) {
 		{
 			name: "Valid Use case without group path",
 			wantID: &authn.Identity{
-				OrgID:           1,
+				OrgID:           0,
 				OrgName:         "",
 				OrgRoles:        map[int64]identity.RoleType{1: identity.RoleAdmin},
 				Login:           "eai-doe",
@@ -98,6 +99,7 @@ func TestAuthenticateJWT(t *testing.T) {
 				AuthenticatedBy: login.JWTModule,
 				AuthID:          "1234567890",
 				IsDisabled:      false,
+				HelpFlags1:      0,
 				ClientParams: authn.ClientParams{
 					SyncUser:        true,
 					AllowSignUp:     true,
@@ -137,7 +139,7 @@ func TestAuthenticateJWT(t *testing.T) {
 		{
 			name: "Valid Use case with org_mapping",
 			wantID: &authn.Identity{
-				OrgID:           1,
+				OrgID:           0,
 				OrgName:         "",
 				OrgRoles:        map[int64]identity.RoleType{4: identity.RoleEditor, 5: identity.RoleViewer},
 				Login:           "eai-doe",
@@ -148,6 +150,7 @@ func TestAuthenticateJWT(t *testing.T) {
 				AuthenticatedBy: login.JWTModule,
 				AuthID:          "1234567890",
 				IsDisabled:      false,
+				HelpFlags1:      0,
 				ClientParams: authn.ClientParams{
 					SyncUser:        true,
 					AllowSignUp:     true,
@@ -191,7 +194,7 @@ func TestAuthenticateJWT(t *testing.T) {
 		{
 			name: "Invalid Use case with org_mapping and invalid roles",
 			wantID: &authn.Identity{
-				OrgID:           1,
+				OrgID:           0,
 				OrgName:         "",
 				OrgRoles:        map[int64]identity.RoleType{4: identity.RoleEditor, 5: identity.RoleViewer},
 				Login:           "eai-doe",
@@ -202,6 +205,7 @@ func TestAuthenticateJWT(t *testing.T) {
 				AuthenticatedBy: login.JWTModule,
 				AuthID:          "1234567890",
 				IsDisabled:      false,
+				HelpFlags1:      0,
 				ClientParams: authn.ClientParams{
 					SyncUser:        true,
 					AllowSignUp:     true,
@@ -245,6 +249,7 @@ func TestAuthenticateJWT(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
+		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			jwtService := &jwt.FakeJWTService{
@@ -252,7 +257,7 @@ func TestAuthenticateJWT(t *testing.T) {
 			}
 
 			jwtClient := ProvideJWT(jwtService,
-				connectors.ProvideOrgRoleMapper(testConfigProvider(t, tc.cfg),
+				connectors.ProvideOrgRoleMapper(tc.cfg,
 					&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
 				tc.cfg, tracing.InitializeTracerForTest())
 			validHTTPReq := &http.Request{
@@ -340,6 +345,7 @@ func TestJWTClaimConfig(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
+		tc := tc
 		t.Run(tc.desc, func(t *testing.T) {
 			t.Parallel()
 			cfg := &setting.Cfg{
@@ -369,7 +375,7 @@ func TestJWTClaimConfig(t *testing.T) {
 				Header: map[string][]string{
 					jwtHeaderName: {token}},
 			}
-			jwtClient := ProvideJWT(jwtService, connectors.ProvideOrgRoleMapper(testConfigProvider(t, cfg),
+			jwtClient := ProvideJWT(jwtService, connectors.ProvideOrgRoleMapper(cfg,
 				&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
 				cfg, tracing.InitializeTracerForTest())
 			_, err := jwtClient.Authenticate(context.Background(), &authn.Request{
@@ -468,6 +474,7 @@ func TestJWTTest(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
+		tc := tc
 		t.Run(tc.desc, func(t *testing.T) {
 			t.Parallel()
 			cfg := &setting.Cfg{
@@ -481,7 +488,7 @@ func TestJWTTest(t *testing.T) {
 				},
 			}
 			jwtClient := ProvideJWT(jwtService,
-				connectors.ProvideOrgRoleMapper(testConfigProvider(t, cfg),
+				connectors.ProvideOrgRoleMapper(cfg,
 					&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
 				cfg, tracing.InitializeTracerForTest())
 			httpReq := &http.Request{
@@ -537,7 +544,7 @@ func TestJWTStripParam(t *testing.T) {
 		URL: &url.URL{RawQuery: "auth_token=" + token + "&other_param=other_value"},
 	}
 	jwtClient := ProvideJWT(jwtService,
-		connectors.ProvideOrgRoleMapper(testConfigProvider(t, cfg),
+		connectors.ProvideOrgRoleMapper(cfg,
 			&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
 		cfg, tracing.InitializeTracerForTest())
 	_, err := jwtClient.Authenticate(context.Background(), &authn.Request{
@@ -596,7 +603,7 @@ func TestJWTSubClaimsConfig(t *testing.T) {
 	}
 
 	jwtClient := ProvideJWT(jwtService,
-		connectors.ProvideOrgRoleMapper(testConfigProvider(t, cfg),
+		connectors.ProvideOrgRoleMapper(cfg,
 			&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
 		cfg, tracing.InitializeTracerForTest())
 	identity, err := jwtClient.Authenticate(context.Background(), &authn.Request{

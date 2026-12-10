@@ -26,7 +26,7 @@ type LocalInlineSecureValueService struct {
 	accessChecker      authlib.AccessChecker
 }
 
-var _ contracts.InlineSecureValueSupport = (*LocalInlineSecureValueService)(nil)
+var _ contracts.InlineSecureValueSupport = &LocalInlineSecureValueService{}
 
 func NewLocalInlineSecureValueService(
 	tracer trace.Tracer,

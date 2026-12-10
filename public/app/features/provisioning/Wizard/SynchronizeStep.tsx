@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect } from 'react';
 import { useFormContext } from 'react-hook-form';
 
 import { Trans, t } from '@grafana/i18n';
-import { useFlagProvisioningExport } from '@grafana/runtime/internal';
+import { config } from '@grafana/runtime';
 import { Box, Button, Checkbox, Field, LoadingPlaceholder, Stack, Text } from '@grafana/ui';
 
 import { JobStatus } from '../Job/JobStatus';
@@ -28,7 +28,6 @@ export const SynchronizeStep = memo(function SynchronizeStep({
 }: SynchronizeStepProps) {
   const { watch, register } = useFormContext<WizardFormData>();
   const { setStepStatusInfo } = useStepStatus();
-  const isExportEnabled = useFlagProvisioningExport();
   const [repoName = '', syncTarget, migrateResources] = watch([
     'repositoryName',
     'repository.sync.target',
@@ -79,8 +78,8 @@ export const SynchronizeStep = memo(function SynchronizeStep({
   const isButtonDisabled = hasError || !isHealthy;
 
   const startSynchronization = useCallback(async () => {
-    await startJob(requiresMigration, { syncTarget });
-  }, [startJob, requiresMigration, syncTarget]);
+    await startJob(requiresMigration);
+  }, [startJob, requiresMigration]);
 
   const retryJob = useCallback(() => {
     setJob(undefined);
@@ -125,7 +124,7 @@ export const SynchronizeStep = memo(function SynchronizeStep({
         </Trans>
       </Text>
       {isHealthy && <GitSyncLimitationsAlert syncTarget={syncTarget} />}
-      {isExportEnabled && (
+      {config.featureToggles.provisioningExport && (
         <>
           <Text element="h3">
             <Trans i18nKey="provisioning.synchronize-step.options">Options</Trans>

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -157,7 +156,9 @@ func (rs *RenderingService) doRequest(ctx context.Context, u *url.URL, headers m
 	req.Header.Set(authTokenHeader, rs.Cfg.RendererAuthToken)
 	req.Header.Set(rateLimiterHeader, rs.domain)
 	req.Header.Set("User-Agent", fmt.Sprintf("Grafana/%s", rs.Cfg.BuildVersion))
-	maps.Copy(req.Header, headers)
+	for k, v := range headers {
+		req.Header[k] = v
+	}
 
 	logger.Debug("calling remote rendering service", "url", u)
 
@@ -165,7 +166,8 @@ func (rs *RenderingService) doRequest(ctx context.Context, u *url.URL, headers m
 	resp, err := rs.netClient.Do(req)
 	if err != nil {
 		logger.Error("Failed to send request to remote rendering service", "error", err)
-		if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
 			if urlErr.Timeout() {
 				return nil, ErrServerTimeout
 			}
@@ -227,7 +229,7 @@ func (rs *RenderingService) writeResponseToFile(ctx context.Context, resp *http.
 func (rs *RenderingService) getRemotePluginVersionWithRetry(callback func(string, error)) {
 	go func() {
 		var err error
-		for try := range remoteVersionFetchRetries {
+		for try := uint(0); try < remoteVersionFetchRetries; try++ {
 			version, err := rs.getRemotePluginVersion()
 			if err == nil {
 				callback(version, err)

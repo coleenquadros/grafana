@@ -3,46 +3,48 @@ import { map } from 'rxjs/operators';
 
 import { MutableDataFrame } from '../../dataframe/MutableDataFrame';
 import { type DataFrame, type Field } from '../../types/dataFrame';
-import { type DataTransformerInfo } from '../../types/transformations';
+import { type DataTransformerInfo, TransformationApplicabilityLevels } from '../../types/transformations';
 
 import { DataTransformerID } from './ids';
-import { applyStaticRefId, getTransformationDynamicRefId } from './utils';
 
 interface ValuePointer {
   key: string;
   index: number;
 }
 
-export interface MergeTransformerOptions {
-  refId?: string;
-}
+export interface MergeTransformerOptions {}
 
 export const mergeTransformer: DataTransformerInfo<MergeTransformerOptions> = {
   id: DataTransformerID.merge,
   name: 'Merge series/tables',
   description: 'Merges multiple series/tables into a single serie/table',
   defaultOptions: {},
-  // No isApplicable gate on purpose: merging a single frame is a no-op rather than an
-  // error, so the transformation stays pickable for inputs that are temporarily down to
-  // one frame (a failing or hidden query).
+  isApplicable: (data: DataFrame[]) => {
+    return data.length > 1
+      ? TransformationApplicabilityLevels.Applicable
+      : TransformationApplicabilityLevels.NotApplicable;
+  },
+  isApplicableDescription: (data: DataFrame[]) => {
+    return `The merge transformation requires at least 2 data series to work. There is currently ${data.length} data series.`;
+  },
   operator: (options) => (source) =>
     source.pipe(
       map((dataFrames) => {
         if (!Array.isArray(dataFrames) || dataFrames.length <= 1) {
-          return applyStaticRefId(dataFrames, options.refId);
+          return dataFrames;
         }
 
         const data = dataFrames.filter((frame) => frame.fields.length > 0);
 
         if (data.length === 0) {
-          return applyStaticRefId([dataFrames[0]], options.refId);
+          return [dataFrames[0]];
         }
 
         const fieldNames = new Set<string>();
         const fieldIndexByName: Record<string, Record<number, number>> = {};
         const fieldNamesForKey: string[] = [];
         const dataFrame = new MutableDataFrame({
-          refId: options.refId ?? getTransformationDynamicRefId(DataTransformerID.merge, data),
+          refId: `${DataTransformerID.merge}-${data.map((frame) => frame.refId).join('-')}`,
           fields: [],
         });
 
@@ -120,7 +122,6 @@ export const mergeTransformer: DataTransformerInfo<MergeTransformerOptions> = {
         return [dataFrame];
       })
     ),
-  usesDynamicRefId: true,
 };
 
 const copyFieldStructure = (field: Field): Field => {

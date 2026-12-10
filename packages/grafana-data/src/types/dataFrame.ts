@@ -72,8 +72,7 @@ export interface FieldConfig<TOptions = any> {
   writeable?: boolean;
 
   /**
-   * Enables viewers to update dashboard filters by interacting with this field in supported visualizations.
-   * Corresponds to the "Filter from values" option in the panel editor. Requires data source support for dashboard filters.
+   * True if data source field supports ad-hoc filters
    */
   filterable?: boolean;
 
@@ -142,8 +141,7 @@ export interface ValueLinkConfig {
   valueRowIndex?: number;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export interface Field<T = any, C = any> {
+export interface Field<T = any> {
   /**
    * Name of the field (column)
    */
@@ -155,7 +153,7 @@ export interface Field<T = any, C = any> {
   /**
    *  Meta info about how field and how to display it
    */
-  config: FieldConfig<C>;
+  config: FieldConfig;
 
   /**
    * The raw field values
@@ -260,10 +258,9 @@ export interface NumericRange {
   delta: number;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export interface DataFrame<V = any, C = any> extends QueryResultBase {
+export interface DataFrame extends QueryResultBase {
   name?: string;
-  fields: Array<Field<V, C>>; // All fields of equal length
+  fields: Field[]; // All fields of equal length
 
   // The number of rows
   length: number;

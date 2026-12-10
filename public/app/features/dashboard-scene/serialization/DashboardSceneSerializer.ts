@@ -16,12 +16,11 @@ import { type DashboardJson } from 'app/features/manage-dashboards/types';
 import { type DashboardMeta, type SaveDashboardResponseDTO } from 'app/types/dashboard';
 
 import { getRawDashboardChanges, getRawDashboardV2Changes } from '../saving/getDashboardChanges';
-import { type DashboardChangeInfo, isNewDashboard } from '../saving/shared';
+import { type DashboardChangeInfo } from '../saving/shared';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { makeExportableV1, makeExportableV2 } from '../scene/export/exporters';
 import { getVariablesCompatibility } from '../utils/getVariablesCompatibility';
-import { hasPredefinedVariablesAnnotationChanges } from '../utils/predefinedVariablesMetadata';
-import { getVizPanelKeyForPanelId } from '../utils/utils-panels';
+import { getVizPanelKeyForPanelId } from '../utils/utils';
 
 import { transformSceneToSaveModel } from './transformSceneToSaveModel';
 import { transformSceneToSaveModelSchemaV2 } from './transformSceneToSaveModelSchemaV2';
@@ -61,8 +60,6 @@ export interface DashboardSceneSerializerLike<T, M, I = T, E = T | { error: unkn
   getDSReferencesMapping: () => DSReferencesMapping;
   makeExportableExternally: (s: DashboardScene) => Promise<E | { error: unknown }>;
   getK8SMetadata: () => Partial<ObjectMeta> | undefined;
-  /** Replace k8s annotations on the serializer metadata (V1 nests under meta.k8s; V2 is ObjectMeta). */
-  setK8SAnnotations: (annotations: Record<string, string>) => void;
 }
 
 export interface DashboardTrackingInfo {
@@ -71,7 +68,7 @@ export interface DashboardTrackingInfo {
   schemaVersion: number;
   panels_count: number;
   rowCount?: number;
-  settings_nowdelay?: string;
+  settings_nowdelay?: number;
   settings_livenow?: boolean;
 }
 
@@ -207,14 +204,11 @@ export class V1DashboardSerializer
     );
 
     const hasFolderChanges = scene.getInitialState()?.meta.folderUid !== scene.state.meta.folderUid;
-    const hasPredefinedVariablesChanges = hasPredefinedVariablesAnnotationChanges(scene);
 
     return {
       ...changeInfo,
       hasFolderChanges,
-      hasPredefinedVariablesChanges,
-      hasChanges: changeInfo.hasChanges || hasFolderChanges || hasPredefinedVariablesChanges,
-      isNew: isNewDashboard(scene.state),
+      hasChanges: changeInfo.hasChanges || hasFolderChanges,
       hasMigratedToV2: false,
     };
   }
@@ -236,16 +230,6 @@ export class V1DashboardSerializer
 
   getK8SMetadata() {
     return this.metadata?.k8s;
-  }
-
-  setK8SAnnotations(annotations: Record<string, string>) {
-    this.metadata = {
-      ...this.metadata,
-      k8s: {
-        ...this.metadata?.k8s,
-        annotations,
-      },
-    };
   }
 
   getTrackingInformation(): DashboardTrackingInfo | undefined {
@@ -443,14 +427,13 @@ export class V2DashboardSerializer
     );
 
     const hasFolderChanges = scene.getInitialState()?.meta.folderUid !== scene.state.meta.folderUid;
-    const hasPredefinedVariablesChanges = hasPredefinedVariablesAnnotationChanges(scene);
+    const isNew = !Boolean(scene.getInitialState()?.uid);
 
     return {
       ...changeInfo,
       hasFolderChanges,
-      hasPredefinedVariablesChanges,
-      hasChanges: changeInfo.hasChanges || hasFolderChanges || hasPredefinedVariablesChanges,
-      isNew: isNewDashboard(scene.state),
+      hasChanges: changeInfo.hasChanges || hasFolderChanges,
+      isNew,
       hasMigratedToV2: !!changeInfo.hasMigratedToV2,
     };
   }
@@ -462,9 +445,6 @@ export class V2DashboardSerializer
     if (this.metadata) {
       this.metadata = {
         ...this.metadata,
-        // Save As create returns a new name; keep serializer metadata in sync so a follow-up
-        // save cannot accidentally PUT the source dashboard.
-        name: result.uid,
         generation: result.version,
       };
     }
@@ -472,17 +452,6 @@ export class V2DashboardSerializer
 
   getK8SMetadata() {
     return this.metadata;
-  }
-
-  setK8SAnnotations(annotations: Record<string, string>) {
-    this.metadata = {
-      ...(this.metadata ?? {
-        name: '',
-        resourceVersion: '',
-        creationTimestamp: '',
-      }),
-      annotations,
-    };
   }
 
   getTrackingInformation(s: DashboardScene): DashboardTrackingInfo | undefined {

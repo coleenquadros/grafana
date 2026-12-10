@@ -1,27 +1,31 @@
 import { useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
+import { useNavigate } from 'react-router-dom-v5-compat';
 
 import { Trans, t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { Button, Stack } from '@grafana/ui';
-import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import {
+  type Job,
+  type RepositoryView,
+  useDeleteRepositoryFilesWithPathMutation,
+} from 'app/api/clients/provisioning/v0alpha1';
 import { AffectedFolderContents } from 'app/features/browse-dashboards/components/BrowseActions/AffectedFolderContents';
+import { JobStatus } from 'app/features/provisioning/Job/JobStatus';
+import { type StepStatusInfo } from 'app/features/provisioning/Wizard/types';
 import { type FolderDTO } from 'app/types/folders';
 
 import { ProvisioningAlert } from '../../Shared/ProvisioningAlert';
 import { useCommitMessageTemplate } from '../../hooks/useCommitMessageTemplate';
-import { useCommitTarget } from '../../hooks/useCommitTarget';
-import { useGetResourceRepositoryView } from '../../hooks/useGetResourceRepositoryView';
 import { useProvisionedFolderFormData } from '../../hooks/useProvisionedFolderFormData';
-import { useResourceJob } from '../../hooks/useResourceJob';
+import { type ProvisionedOperationInfo, useProvisionedRequestHandler } from '../../hooks/useProvisionedRequestHandler';
 import { type BaseProvisionedFormData } from '../../types/form';
-import { type DeleteJobSpec } from '../../types/job';
 import { type CommitTemplateVars } from '../../utils/commitMessage';
 import { getCurrentCommitUser } from '../../utils/currentUser';
-import { getRequestRef } from '../../utils/workflow';
+import { buildResourceBranchRedirectUrl } from '../../utils/redirect';
+import { useBulkActionJob } from '../BulkActions/useBulkActionJob';
 import { ProvisionedFormGate } from '../ProvisionedFormGate';
 import { ResourceEditFormSharedFields } from '../Shared/ResourceEditFormSharedFields';
-import { ResourceJobStatus } from '../Shared/ResourceJobStatus';
 import { getProvisionedRequestError } from '../utils/errors';
 
 interface FormProps extends DeleteProvisionedFolderFormProps {
@@ -38,10 +42,18 @@ interface DeleteProvisionedFolderFormProps {
 function FormContent({ initialValues, parentFolder, repository, canPushToConfiguredBranch, onDismiss }: FormProps) {
   const resourceId = parentFolder?.uid || '';
 
+  // state
+  const [hasSubmitted, setHasSubmitted] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
+  const [job, setJob] = useState<Job>();
+
+  // hooks
+  const { createBulkJob, isLoading } = useBulkActionJob();
+  const [deleteRepoFile, request] = useDeleteRepositoryFilesWithPathMutation();
+  const navigate = useNavigate();
   const methods = useForm<BaseProvisionedFormData>({ defaultValues: initialValues });
   const { handleSubmit, watch } = methods;
-  const ref = watch('ref') ?? '';
+  const [ref, workflow] = watch(['ref', 'workflow']);
 
   const templateVars: CommitTemplateVars = {
     action: 'delete',
@@ -58,30 +70,45 @@ function FormContent({ initialValues, parentFolder, repository, canPushToConfigu
     setComment: (value) => methods.setValue('comment', value, { shouldDirty: false }),
   });
 
-  const { workflow, isResolving, lockBranch, prTitle } = useCommitTarget({
-    repository,
-    vars: templateVars,
-    ref,
-    isRefDirty: Boolean(methods.formState.dirtyFields.ref),
-    setRef: (value) => methods.setValue('ref', value, { shouldDirty: false }),
-  });
-
-  const { submitted, submit, isCreating, handleSuccess } = useResourceJob({
-    repository,
-    prTitle,
-    onBeforeLeave: onDismiss,
-  });
-
   const showError = (error: unknown) => {
     setError(
       getProvisionedRequestError(
         error,
+        'folder',
         t('browse-dashboards.delete-provisioned-folder-form.api-error', 'Failed to delete folder')
       )
     );
   };
 
-  const handleSubmitForm = async ({ repo }: BaseProvisionedFormData) => {
+  const onBranchSuccess = ({ urls }: { urls?: Record<string, string> }, info: ProvisionedOperationInfo) => {
+    const prUrl = urls?.newPullRequestURL;
+    if (prUrl) {
+      const url = buildResourceBranchRedirectUrl({
+        paramName: 'new_pull_request_url',
+        paramValue: prUrl,
+        repoType: info.repoType,
+        action: 'delete',
+      });
+      navigate(url);
+    }
+  };
+
+  const { handleSuccess } = useProvisionedRequestHandler({
+    workflow,
+    resourceType: 'folder',
+    repository,
+    selectedBranch: ref,
+    successMessage: t(
+      'browse-dashboards.delete-provisioned-folder-form.success-message',
+      'Folder deleted successfully'
+    ),
+    handlers: {
+      onDismiss,
+      onBranchSuccess,
+    },
+  });
+
+  const handleSubmitForm = async ({ repo, path }: BaseProvisionedFormData) => {
     setError(undefined);
     if (!repo || !repository) {
       showError(t('browse-dashboards.delete-provisioned-folder-form.missing-info', 'Missing required fields'));
@@ -91,29 +118,70 @@ function FormContent({ initialValues, parentFolder, repository, canPushToConfigu
     reportInteraction('grafana_provisioning_folder_delete_submitted', {
       workflow,
       repositoryName: repo,
-      repositoryType: repository.type ?? 'unknown',
+      repositoryType: repository?.type ?? 'unknown',
     });
 
-    const jobSpec: DeleteJobSpec = {
-      action: 'delete',
+    // Branch workflow: use /files API for direct file operations
+    if (workflow === 'branch') {
+      const branchRef = ref;
+
+      try {
+        const data = await deleteRepoFile({
+          name: repo,
+          path,
+          ref: branchRef,
+          message,
+        }).unwrap();
+        handleSuccess(data);
+      } catch (error) {
+        showError(error);
+      }
+      return;
+    }
+
+    // Write workflow: use Job API
+    const jobSpec = {
+      action: 'delete' as const,
       message,
       delete: {
-        ref: getRequestRef(repository, ref),
-        resources: [{ name: resourceId, group: 'folder.grafana.app', kind: 'Folder' }],
+        ref: undefined,
+        resources: [
+          {
+            name: resourceId,
+            group: 'folder.grafana.app' as const,
+            kind: 'Folder' as const,
+          },
+        ],
       },
     };
 
     try {
-      await submit(jobSpec);
+      const result = await createBulkJob(repository, jobSpec);
+      if (!result.success) {
+        showError(result.error);
+        return;
+      }
+
+      if (result.job) {
+        setJob(result.job);
+        setHasSubmitted(true);
+      }
     } catch (error) {
       showError(error);
     }
   };
 
+  const handleJobStatusChange = (statusInfo: StepStatusInfo) => {
+    if (statusInfo.status === 'success') {
+      onDismiss?.();
+      navigate('/dashboards');
+    }
+  };
+
   return (
     <>
-      {submitted ? (
-        <ResourceJobStatus job={submitted.job} jobType="delete" onSuccess={handleSuccess} />
+      {hasSubmitted && job ? (
+        <JobStatus watch={job} jobType="delete" onStatusChange={handleJobStatusChange} />
       ) : (
         <FormProvider {...methods}>
           <form onSubmit={handleSubmit(handleSubmitForm)}>
@@ -131,7 +199,7 @@ function FormContent({ initialValues, parentFolder, repository, canPushToConfigu
                 )}
                 nonEmptyMessage={t(
                   'browse-dashboards.delete-provisioned-folder-form.folder-not-empty',
-                  'Selected folder contains resources that will be deleted'
+                  'Selected folder contains other resources that will be deleted'
                 )}
               />
 
@@ -142,7 +210,6 @@ function FormContent({ initialValues, parentFolder, repository, canPushToConfigu
                 repository={repository}
                 lockComment={locked}
                 commitMessage={message}
-                lockBranch={lockBranch}
               />
 
               {error && <ProvisioningAlert error={error} />}
@@ -151,8 +218,8 @@ function FormContent({ initialValues, parentFolder, repository, canPushToConfigu
                 <Button variant="secondary" fill="outline" onClick={onDismiss}>
                   <Trans i18nKey="browse-dashboards.delete-provisioned-folder-form.button-cancel">Cancel</Trans>
                 </Button>
-                <Button type="submit" disabled={isCreating || isResolving} variant="destructive">
-                  {isCreating
+                <Button type="submit" disabled={isLoading || request.isLoading} variant="destructive">
+                  {isLoading || request.isLoading
                     ? t('browse-dashboards.delete-provisioned-folder-form.button-deleting', 'Deleting...')
                     : t('browse-dashboards.delete-provisioned-folder-form.button-delete', 'Delete')}
                 </Button>
@@ -166,10 +233,9 @@ function FormContent({ initialValues, parentFolder, repository, canPushToConfigu
 }
 
 export function DeleteProvisionedFolderForm({ parentFolder, onDismiss }: DeleteProvisionedFolderFormProps) {
-  const view = useGetResourceRepositoryView({ folderName: parentFolder?.uid });
   const { canPushToConfiguredBranch, repository, initialValues, isReadOnlyRepo, isMissingRepo, isLoading } =
     useProvisionedFolderFormData({
-      view,
+      folderUid: parentFolder?.uid,
       title: parentFolder?.title,
     });
 

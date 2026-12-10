@@ -65,8 +65,8 @@
         "yyy (folder)",
         null,
         null,
-        2,
-        0,
+        null,
+        null,
         321,
         null
       ],
@@ -75,8 +75,7 @@
         "apiVersion": "folder.grafana.app",
         "metadata": {
           "name": "yyy",
-          "namespace": "ns",
-          "resourceVersion": "2"
+          "namespace": "ns"
         }
       }
     },
@@ -86,8 +85,8 @@
         "zzz (folder)",
         null,
         null,
-        1,
-        0,
+        null,
+        null,
         123,
         "repo"
       ],
@@ -96,8 +95,7 @@
         "apiVersion": "folder.grafana.app",
         "metadata": {
           "name": "zzz",
-          "namespace": "ns",
-          "resourceVersion": "1"
+          "namespace": "ns"
         }
       }
     }

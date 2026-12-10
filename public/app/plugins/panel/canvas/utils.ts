@@ -9,7 +9,6 @@ import {
   type SelectableValue,
 } from '@grafana/data';
 import { config } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type ConnectionDirection } from '@grafana/schema';
 import { appEvents } from 'app/core/app_events';
 import { hasAlphaPanels } from 'app/core/config';
@@ -378,7 +377,7 @@ const getLineStyle = (lineStyle?: LineStyle) => {
 };
 
 export const getParentBoundingClientRect = (scene: Scene) => {
-  if (getFeatureFlagClient().getBooleanValue(FlagKeys.CanvasPanelPanZoom, false)) {
+  if (config.featureToggles.canvasPanelPanZoom) {
     return scene.viewportDiv?.getBoundingClientRect();
   }
 

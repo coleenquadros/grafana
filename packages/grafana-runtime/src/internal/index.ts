@@ -10,13 +10,11 @@
  *
  */
 
-export { LegacyDataSourcePicker, setDataSourcePicker } from '../components/DataSourcePicker';
 export { setPanelDataErrorView } from '../components/PanelDataErrorView';
 export { setPanelRenderer } from '../components/PanelRenderer';
 export { type PageInfoItem, setPluginPage } from '../components/PluginPage';
 
-export { type LegacyFeatureToggleMode } from '../utils/legacyFeatureToggles';
-export { ExpressionDatasourceRef } from '../utils/expressionRef';
+export { ExpressionDatasourceRef } from '../utils/DataSourceWithBackend';
 export { standardStreamOptionsProvider, toStreamingDataResponse } from '../utils/DataSourceWithBackend';
 
 export {
@@ -30,21 +28,10 @@ export {
 
 export { UserStorage, useUserStorage } from '../utils/userStorage';
 
-export {
-  initOpenFeature,
-  getFeatureFlagClient,
-  getLocalStorageProvider,
-  getOFREPWebProvider,
-} from '../internal/openFeature';
+export { initOpenFeature, getFeatureFlagClient } from '../internal/openFeature';
 export * from '../internal/openFeature/openfeature.gen';
 
-export {
-  clearAppPluginMetas,
-  getAppPluginMeta,
-  getAppPluginMetas,
-  getAppPluginMetasSync,
-  setAppPluginMetas,
-} from '../services/pluginMeta/apps';
+export { getAppPluginMeta, getAppPluginMetas, setAppPluginMetas } from '../services/pluginMeta/apps';
 export {
   getDatasourcePluginMeta,
   getDatasourcePluginMetas,
@@ -71,7 +58,6 @@ export {
   replaceCachedPromise,
   getCacheKeyFromPromise,
 } from '../utils/getCachedPromise';
-export { type JourneyStartOptions, setJourneyTracker, setJourneyRegistry } from '../services/JourneyTracker';
 export {
   getListedPanelPluginMetas,
   getPanelPluginMeta,
@@ -88,16 +74,12 @@ export { invalidatePluginSettingsCache } from '../services/pluginSettings/invali
 
 export {
   initDataSourceInstanceSettings,
-  setDataSourceInstanceSettings,
   syncDataSourceInstanceSettings,
+  getDataSourceInstanceSettingsList,
 } from '../services/dataSource/settings';
 export { setDataSourcePluginImporter } from '../services/dataSource/dataSource';
-export { getRuntimePlugin } from '../services/dataSource/pluginCache';
-// Exported so test helpers can assert a suite never resolved through the legacy fallback.
-// Delete along with the fallbacks themselves once `DataSourceSrv` is gone.
-export {
-  FALLBACK_TO_LEGACY_INSTANCE_WARNING,
-  FALLBACK_TO_LEGACY_LIST_WARNING,
-  FALLBACK_TO_LEGACY_SETTINGS_WARNING,
-} from '../services/dataSource/constants';
 export { setExpressionDataSourceInstance } from '../services/dataSource/expressionDs';
+export {
+  useDataSourceInstanceSettingsList,
+  type UseDataSourceInstanceSettingsListResult,
+} from '../services/dataSource/hooks';

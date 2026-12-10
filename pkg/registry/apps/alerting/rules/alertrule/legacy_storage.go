@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
@@ -13,8 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apiserver/pkg/registry/rest"
 
-	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
-	"github.com/grafana/grafana/apps/alerting/rules/pkg/app/convert"
+	model "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/registry/apps/alerting/rules/common"
@@ -62,20 +62,6 @@ func onlyAlertingRules(rules []*ngmodels.AlertRule) []*ngmodels.AlertRule {
 var (
 	_ grafanarest.Storage = (*legacyStorage)(nil)
 )
-
-// toAPIError classifies errors from the alert rule service into the matching apierrors status.
-func toAPIError(name string, err error) error {
-	switch {
-	case errors.Is(err, ngmodels.ErrAlertRuleFailedValidation):
-		return k8serrors.NewBadRequest(err.Error())
-	case errors.Is(err, ngmodels.ErrQuotaReached):
-		return k8serrors.NewForbidden(ResourceInfo.GroupResource(), name, err)
-	case errors.Is(err, ngmodels.ErrAlertRuleNotFound):
-		return k8serrors.NewNotFound(ResourceInfo.GroupResource(), name)
-	default:
-		return err
-	}
-}
 
 type legacyStorage struct {
 	service        provisioning.AlertRuleService
@@ -151,13 +137,13 @@ func (s *legacyStorage) List(ctx context.Context, opts *internalversion.ListOpti
 		return out, err
 	}
 
-	groupFilter, err := common.ParseLabelSelectorFilter(opts.LabelSelector, v1beta1.GroupLabelKey)
+	groupFilter, err := common.ParseLabelSelectorFilter(opts.LabelSelector, model.GroupLabelKey)
 	if err != nil {
-		return nil, k8serrors.NewBadRequest(fmt.Sprintf("invalid label selector for %s: %s", v1beta1.GroupLabelKey, err))
+		return nil, k8serrors.NewBadRequest(fmt.Sprintf("invalid label selector for %s: %s", model.GroupLabelKey, err))
 	}
-	folderFilter, err := common.ParseLabelSelectorFilter(opts.LabelSelector, v1beta1.FolderLabelKey)
+	folderFilter, err := common.ParseLabelSelectorFilter(opts.LabelSelector, model.FolderLabelKey)
 	if err != nil {
-		return nil, k8serrors.NewBadRequest(fmt.Sprintf("invalid label selector for %s: %s", v1beta1.FolderLabelKey, err))
+		return nil, k8serrors.NewBadRequest(fmt.Sprintf("invalid label selector for %s: %s", model.FolderLabelKey, err))
 	}
 
 	var (
@@ -216,7 +202,7 @@ func (s *legacyStorage) List(ctx context.Context, opts *internalversion.ListOpti
 		}
 	}
 
-	rules, managerPropsMap, continueToken, err := s.service.ListAlertRules(ctx, user, provisioning.ListAlertRulesOptions{
+	rules, provenanceMap, continueToken, err := s.service.ListAlertRules(ctx, user, provisioning.ListAlertRulesOptions{
 		RuleType:               ngmodels.RuleTypeFilterAlerting,
 		Limit:                  opts.Limit,
 		ContinueToken:          opts.Continue,
@@ -233,7 +219,7 @@ func (s *legacyStorage) List(ctx context.Context, opts *internalversion.ListOpti
 	if err != nil {
 		return nil, err
 	}
-	return convertToK8sResources(info.OrgID, rules, managerPropsMap, s.namespacer, continueToken)
+	return convertToK8sResources(info.OrgID, rules, provenanceMap, s.namespacer, continueToken)
 }
 
 func (s *legacyStorage) Get(ctx context.Context, name string, _ *metav1.GetOptions) (runtime.Object, error) {
@@ -246,7 +232,7 @@ func (s *legacyStorage) Get(ctx context.Context, name string, _ *metav1.GetOptio
 		return nil, err
 	}
 
-	rule, managerProps, err := s.service.GetAlertRule(ctx, user, name)
+	rule, provenance, err := s.service.GetAlertRule(ctx, user, name)
 	if err != nil {
 		if errors.Is(err, ngmodels.ErrAlertRuleNotFound) {
 			return nil, k8serrors.NewNotFound(ResourceInfo.GroupResource(), name)
@@ -254,7 +240,7 @@ func (s *legacyStorage) Get(ctx context.Context, name string, _ *metav1.GetOptio
 		return nil, err
 	}
 
-	obj, err := convertToK8sResource(info.OrgID, &rule, managerProps, s.namespacer)
+	obj, err := convertToK8sResource(info.OrgID, &rule, provenance, s.namespacer)
 	if err != nil && errors.Is(err, errInvalidRule) {
 		return nil, k8serrors.NewNotFound(ResourceInfo.GroupResource(), name)
 	}
@@ -278,26 +264,25 @@ func (s *legacyStorage) Create(ctx context.Context, obj runtime.Object, createVa
 		}
 	}
 
-	// The dual writer can pass the object in the version of the request.
-	p, err := convert.Hub[*v1beta1.AlertRule](obj)
-	if err != nil {
+	p, ok := obj.(*model.AlertRule)
+	if !ok {
 		return nil, k8serrors.NewBadRequest("expected valid alert rule object")
 	}
 
 	if p.GenerateName != "" {
 		return nil, fmt.Errorf("generate-name is not supported in legacy storage mode")
 	}
-	domainModel, managerProps, err := convertToDomainModel(info.OrgID, p)
+	model, provenance, err := convertToDomainModel(info.OrgID, p)
 	if err != nil {
 		return nil, err
 	}
 
-	created, err := s.service.CreateAlertRule(ctx, user, *domainModel, managerProps)
+	created, err := s.service.CreateAlertRule(ctx, user, *model, provenance)
 	if err != nil {
-		return nil, toAPIError(p.GetName(), err)
+		return nil, err
 	}
 
-	return convertToK8sResource(info.OrgID, &created, managerProps, s.namespacer)
+	return convertToK8sResource(info.OrgID, &created, provenance, s.namespacer)
 }
 
 func (s *legacyStorage) Update(ctx context.Context, name string, objInfo rest.UpdatedObjectInfo, createValidation rest.ValidateObjectFunc, updateValidation rest.ValidateObjectUpdateFunc, forceAllowCreate bool, options *metav1.UpdateOptions) (runtime.Object, bool, error) {
@@ -326,27 +311,28 @@ func (s *legacyStorage) Update(ctx context.Context, name string, objInfo rest.Up
 		}
 	}
 
-	new, err := convert.Hub[*v1beta1.AlertRule](obj)
-	if err != nil {
+	new, ok := obj.(*model.AlertRule)
+	if !ok {
 		return nil, false, k8serrors.NewBadRequest("expected valid alert rule object")
 	}
 
-	domainModel, managerProps, err := convertToDomainModel(info.OrgID, new)
+	model, provenance, err := convertToDomainModel(info.OrgID, new)
 	if err != nil {
 		return old, false, err
 	}
 
-	_, err = s.service.UpdateAlertRule(ctx, user, *domainModel, managerProps)
-	if err != nil {
-		return nil, false, toAPIError(name, err)
-	}
-
-	updated, managerProps, err := s.service.GetAlertRule(ctx, user, name)
+	// ignore returned rule as it doesn't contain the updated version
+	_, err = s.service.UpdateAlertRule(ctx, user, *model, provenance)
 	if err != nil {
 		return nil, false, err
 	}
 
-	rule, err := convertToK8sResource(info.OrgID, &updated, managerProps, s.namespacer)
+	updated, provenance, err := s.service.GetAlertRule(ctx, user, name)
+	if err != nil {
+		return nil, false, err
+	}
+
+	rule, err := convertToK8sResource(info.OrgID, &updated, provenance, s.namespacer)
 	if err != nil {
 		return nil, false, err
 	}
@@ -355,11 +341,6 @@ func (s *legacyStorage) Update(ctx context.Context, name string, objInfo rest.Up
 }
 
 func (s *legacyStorage) Delete(ctx context.Context, name string, deleteValidation rest.ValidateObjectFunc, opts *metav1.DeleteOptions) (runtime.Object, bool, error) {
-	info, err := request.NamespaceInfoFrom(ctx, true)
-	if err != nil {
-		return nil, false, err
-	}
-
 	user, err := identity.GetRequester(ctx)
 	if err != nil {
 		return nil, false, err
@@ -374,20 +355,18 @@ func (s *legacyStorage) Delete(ctx context.Context, name string, deleteValidatio
 			return nil, false, err
 		}
 	}
-	p, err := convert.Hub[*v1beta1.AlertRule](old)
-	if err != nil {
-		return nil, false, k8serrors.NewBadRequest("expected valid alert rule object")
+	p, ok := old.(*model.AlertRule)
+	if !ok {
+		return nil, false, k8serrors.NewBadRequest("expected valid recording rule object")
 	}
 
-	// Derive manager properties the same way create/update do, so a resource managed
-	// by a specific manager (e.g. Terraform) is deleted with the matching manager and
-	// not the coarser provenance-derived equivalent.
-	_, managerProps, err := convertToDomainModel(info.OrgID, p)
-	if err != nil {
-		return nil, false, err
+	sourceProv := p.GetProvenanceStatus()
+	if !slices.Contains(model.AcceptedProvenanceStatuses, sourceProv) {
+		return nil, false, fmt.Errorf("invalid provenance status: %s", sourceProv)
 	}
+	provenance := ngmodels.Provenance(sourceProv)
 
-	err = s.service.DeleteAlertRule(ctx, user, name, managerProps)
+	err = s.service.DeleteAlertRule(ctx, user, name, provenance)
 	if err != nil {
 		return old, false, err
 	}

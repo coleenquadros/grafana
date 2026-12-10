@@ -18,7 +18,7 @@ func AddOrphanedMigrations(mg *migrator.Migrator) {
 	mg.AddMigration(orphanedServiceAccountsPermissions, &orphanedServiceAccountPermissions{})
 }
 
-var _ migrator.CodeMigration = (*alertingScopeRemovalMigrator)(nil)
+var _ migrator.CodeMigration = new(alertingScopeRemovalMigrator)
 
 type orphanedServiceAccountPermissions struct {
 	migrator.MigrationBase

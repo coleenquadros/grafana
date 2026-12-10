@@ -1,5 +1,7 @@
-import { test, expect } from './fixtures';
-import { flows } from './helpers';
+import { test, expect } from '@grafana/plugin-e2e';
+
+import { Controls, Panel, Sidebar } from './page-objects';
+import { importTestDashboard, saveDashboard } from './utils';
 
 test.use({
   featureToggles: {
@@ -15,25 +17,31 @@ test.describe(
     tag: ['@dashboards'],
   },
   () => {
-    test('can duplicate a panel', async ({ selectors, page, controls, sidebar, panels }) => {
-      await flows.dashboards.importTestDashboard(page, selectors, 'Paste tab');
+    test('can duplicate a panel', async ({ dashboardPage, selectors, page }) => {
+      await importTestDashboard(page, selectors, 'Paste tab');
+
+      const controls = new Controls(page, dashboardPage, selectors);
+      const panel = new Panel(page, dashboardPage, selectors);
+      const sidebar = new Sidebar(page, dashboardPage, selectors);
+
       await controls.enterEditMode();
 
       const oldPanelTitle = 'New panel';
       const panelTitle = 'Unique';
 
-      await panels.selectByTitle(oldPanelTitle);
+      await panel.selectByTitle(oldPanelTitle);
       await sidebar.panelOptions.setTitle(panelTitle);
 
-      await expect(panels.getPanels(panelTitle)).toHaveCount(1);
+      await expect(panel.getContainerByTitle(panelTitle)).toHaveCount(1);
 
-      await panels.selectMenuItem(panelTitle, ['More...', 'Duplicate']);
+      await panel.clickMenuItem(panelTitle, ['More...', 'Duplicate']);
 
-      await expect(panels.getPanels(panelTitle)).toHaveCount(2);
+      await expect(panel.getContainerByTitle(panelTitle)).toHaveCount(2);
 
-      await flows.dashboards.saveDashboard(page, controls);
+      await saveDashboard(dashboardPage, page, selectors);
+      await page.reload();
 
-      await expect(panels.getPanels(panelTitle)).toHaveCount(2);
+      await expect(panel.getContainerByTitle(panelTitle)).toHaveCount(2);
     });
   }
 );

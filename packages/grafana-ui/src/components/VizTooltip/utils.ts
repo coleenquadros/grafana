@@ -6,7 +6,7 @@ import {
   getFieldColorModeForField,
   type LinkModel,
 } from '@grafana/data';
-import { SortOrder, type TimeCompareColorMode, TooltipDisplayMode } from '@grafana/schema';
+import { SortOrder, TooltipDisplayMode } from '@grafana/schema';
 
 /** @alpha */
 export interface TooltipScrollableOptions {
@@ -15,7 +15,7 @@ export interface TooltipScrollableOptions {
 }
 
 import { type ColorIndicatorStyles } from './VizTooltipColorIndicator';
-import { VizTooltipColorIndicator, VizTooltipColorPlacement, type VizTooltipDelta, type VizTooltipItem } from './types';
+import { VizTooltipColorIndicator, VizTooltipColorPlacement, type VizTooltipItem } from './types';
 
 export const calculateTooltipPosition = (
   xPos = 0,
@@ -143,8 +143,6 @@ export const getTooltipDisplayValue = (
  * @param fieldFilter - Optional predicate to exclude specific fields. Defaults to including all fields.
  * @param hideZeros - When `true`, rows whose value is exactly `0` are omitted. Defaults to `false`.
  * @param extraFields - Additional fields appended after the main rows as supplementary context (e.g. fields not shown in the visualization). These rows have `isHiddenFromViz: true` and are not sorted.
- * @param compareFieldIdx - Index of the field paired with the hovered series (its time-comparison counterpart). That row is annotated with a `delta` from the hovered series.
- * @param deltaColorMode - How that `delta` should be colored. Defaults to `TimeCompareColorMode.Standard`.
  */
 export const getFieldDisplayItems = (
   fields: Field[],
@@ -153,11 +151,9 @@ export const getFieldDisplayItems = (
   seriesIdx: number | null | undefined,
   mode: TooltipDisplayMode,
   sortOrder: SortOrder,
-  fieldFilter = (field: Field, i: number) => true,
+  fieldFilter = (field: Field) => true,
   hideZeros = false,
-  extraFields?: Field[],
-  compareFieldIdx?: number,
-  deltaColorMode?: TimeCompareColorMode
+  extraFields?: Field[]
 ): VizTooltipItem[] => {
   let rows: VizTooltipItem[] = [];
 
@@ -170,7 +166,7 @@ export const getFieldDisplayItems = (
       field === xField ||
       field.type === FieldType.time ||
       isFrameValuedField(field) ||
-      !fieldFilter(field, i) ||
+      !fieldFilter(field) ||
       field.config.custom?.hideFrom?.tooltip
     ) {
       continue;
@@ -209,21 +205,6 @@ export const getFieldDisplayItems = (
 
     const { colorIndicator, colorPlacement } = getIndicatorAndPlacement(field);
 
-    let delta: VizTooltipDelta | undefined;
-
-    // the paired row carries the difference from the hovered series, which is its baseline
-    if (i === compareFieldIdx && seriesIdx != null) {
-      const hoveredIdx = dataIdxs[seriesIdx];
-      const hoveredVal = hoveredIdx == null ? null : fields[seriesIdx].values[hoveredIdx];
-
-      // only show a delta if both values exist
-      if (v != null && hoveredVal != null) {
-        // text comes from the field's display processor, so it keeps the field's unit and decimals
-        const { text, numeric } = getTooltipDisplayValue(v - hoveredVal, field);
-        delta = { text, numeric, colorMode: deltaColorMode };
-      }
-    }
-
     rows.push({
       label: field.state?.displayName ?? field.name,
       value: display.text,
@@ -233,7 +214,6 @@ export const getFieldDisplayItems = (
       isActive: mode === TooltipDisplayMode.Multi && seriesIdx === i,
       numeric,
       lineStyle: field.config.custom?.lineStyle,
-      delta,
     });
   }
 

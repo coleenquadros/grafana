@@ -22,31 +22,33 @@ func TestTokenRateLimiter(t *testing.T) {
 	defer cancelFunc()
 
 	var (
-		v  atomic.Int64
+		v  int64
 		wg sync.WaitGroup
 	)
 
 	testScreenshotFunc := func(ctx context.Context, opts ScreenshotOptions) (*Screenshot, error) {
 		// v should be 1 to show that no other goroutines acquired the token
-		v.Add(1)
-		assert.Equal(t, int64(1), v.Load())
+		atomic.AddInt64(&v, 1)
+		assert.Equal(t, int64(1), atomic.LoadInt64(&v))
 
 		// interrupt so other goroutines can attempt to acquire the token
 		<-time.After(time.Microsecond)
 
 		// v should be 0
-		v.Add(-1)
-		assert.Equal(t, int64(0), v.Load())
+		atomic.AddInt64(&v, -1)
+		assert.Equal(t, int64(0), atomic.LoadInt64(&v))
 
 		return &Screenshot{}, nil
 	}
 
-	for range 10 {
-		wg.Go(func() {
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
 			screenshot, err := r.Do(ctx, ScreenshotOptions{}, testScreenshotFunc)
 			require.NoError(t, err)
 			assert.NotNil(t, screenshot)
-		})
+		}()
 	}
 	wg.Wait()
 }

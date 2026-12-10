@@ -2,7 +2,6 @@ package clients
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -22,7 +21,7 @@ import (
 
 const authQueryParamName = "auth_token"
 
-var _ authn.ContextAwareClient = (*JWT)(nil)
+var _ authn.ContextAwareClient = new(JWT)
 
 var (
 	errJWTInvalid = errutil.Unauthorized(
@@ -78,7 +77,6 @@ func (s *JWT) Authenticate(ctx context.Context, r *authn.Request) (*authn.Identi
 	id := &authn.Identity{
 		AuthenticatedBy: login.JWTModule,
 		AuthID:          sub,
-		OrgID:           r.OrgID,
 		OrgRoles:        map[int64]org.RoleType{},
 		ClientParams: authn.ClientParams{
 			SyncUser:        true,
@@ -130,14 +128,11 @@ func (s *JWT) Authenticate(ctx context.Context, r *authn.Request) (*authn.Identi
 
 		externalOrgs, err := s.extractOrgs(claims)
 		if err != nil {
-			s.log.FromContext(ctx).Warn("Failed to extract orgs", "err", err)
+			s.log.Warn("Failed to extract orgs", "err", err)
 			return nil, err
 		}
 
-		id.OrgRoles, err = s.orgRoleMapper.MapOrgRolesContext(ctx, s.orgMappingCfg, externalOrgs, role)
-		if err != nil {
-			return nil, fmt.Errorf("map organization roles: %w", err)
-		}
+		id.OrgRoles = s.orgRoleMapper.MapOrgRoles(s.orgMappingCfg, externalOrgs, role)
 		if s.cfg.JWTAuth.RoleAttributeStrict && len(id.OrgRoles) == 0 {
 			return nil, errJWTInvalidRole.Errorf("could not evaluate any valid roles using IdP provided data")
 		}
@@ -152,7 +147,7 @@ func (s *JWT) Authenticate(ctx context.Context, r *authn.Request) (*authn.Identi
 	return id, nil
 }
 
-func (s *JWT) IsEnabled(context.Context) bool {
+func (s *JWT) IsEnabled() bool {
 	return s.cfg.JWTAuth.Enabled
 }
 

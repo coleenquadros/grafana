@@ -3,9 +3,8 @@ import { type UseFormReturn } from 'react-hook-form';
 
 import { t } from '@grafana/i18n';
 import { isFetchError } from '@grafana/runtime';
-import { type RepositorySpec } from 'app/api/clients/provisioning/v0alpha1';
+import { type InlineSecureValue, type RepositorySpec } from 'app/api/clients/provisioning/v0alpha1';
 
-import { type RepositorySecureChanges } from '../../hooks/useCreateOrUpdateRepository';
 import { dataToSpec, deriveSigningKeySecret } from '../../utils/data';
 import { extractFormErrors, getFormErrors } from '../../utils/getFormErrors';
 import { type Step } from '../Stepper';
@@ -17,8 +16,9 @@ export interface UseWizardSubmissionParams {
   methods: UseFormReturn<WizardFormData>;
   submitData: (
     spec: RepositorySpec,
-    secureChanges?: RepositorySecureChanges
-  ) => Promise<{ data?: { metadata?: { name?: string }; spec?: RepositorySpec }; error?: unknown }>;
+    token?: string,
+    signingKeySecret?: InlineSecureValue
+  ) => Promise<{ data?: { metadata?: { name?: string } }; error?: unknown }>;
   setStepStatusInfo: (info: StepStatusInfo) => void;
   onSuccess: () => void;
 }
@@ -67,16 +67,14 @@ export function useWizardSubmission({
 
       setIsSubmitting(true);
       try {
-        const connectionName = formData.githubAuthType !== 'pat' ? formData.githubApp?.connectionName : undefined;
+        const connectionName =
+          formData.githubAuthType === 'github-app' ? formData.githubApp?.connectionName : undefined;
         const spec = dataToSpec(formData.repository, connectionName);
         const token = formData.githubAuthType === 'pat' ? formData.repository.token : undefined;
         // Wizard only creates repositories, so there is never an existing key to remove.
         const signingKeySecret = deriveSigningKeySecret(formData.repository, false);
 
-        const rsp = await submitData(spec, {
-          token: token ? { create: token } : undefined,
-          commitSigningKey: signingKeySecret,
-        });
+        const rsp = await submitData(spec, token, signingKeySecret);
         if (rsp.error) {
           if (isFetchError(rsp.error)) {
             setStepStatusInfo({
@@ -93,11 +91,6 @@ export function useWizardSubmission({
             });
           }
           return;
-        }
-
-        const savedGitUrl = rsp.data?.spec?.git?.url;
-        if (savedGitUrl && savedGitUrl !== formData.repository.url) {
-          setValue('repository.url', savedGitUrl);
         }
 
         const name = rsp.data?.metadata?.name;

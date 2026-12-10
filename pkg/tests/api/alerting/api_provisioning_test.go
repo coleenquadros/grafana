@@ -24,7 +24,6 @@ import (
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/expr"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -32,34 +31,6 @@ import (
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
-
-func TestIntegrationProvisioning(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationProvisioning)
-}
-
-func TestIntegrationProvisioningRules(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationProvisioningRules)
-}
-
-func TestMuteTimings(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testMuteTimings)
-}
-
-func TestIntegrationExportFileProvision(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationExportFileProvision)
-}
-
-func TestIntegrationExportFileProvisionMixed(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationExportFileProvisionMixed)
-}
-
-func TestIntegrationExportFileProvisionContactPoints(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationExportFileProvisionContactPoints)
-}
-
-func TestIntegrationFullpath(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationFullpath)
-}
 
 func createRuleWithNotificationSettings(t *testing.T, client apiClient, folder string, nfSettings *definitions.AlertRuleNotificationSettings) (definitions.PostableRuleGroupConfig, string) {
 	t.Helper()
@@ -105,7 +76,7 @@ func createRuleWithNotificationSettings(t *testing.T, client apiClient, folder s
 	return rules, resp.Created[0]
 }
 
-func testIntegrationProvisioning(t *testing.T) {
+func TestIntegrationProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -589,7 +560,7 @@ func testIntegrationProvisioning(t *testing.T) {
 	})
 }
 
-func testIntegrationProvisioningRules(t *testing.T) {
+func TestIntegrationProvisioningRules(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -739,7 +710,7 @@ func testIntegrationProvisioningRules(t *testing.T) {
 	})
 }
 
-func testMuteTimings(t *testing.T) {
+func TestMuteTimings(t *testing.T) {
 	dir, path := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
 		DisableLegacyAlerting: true,
 		EnableUnifiedAlerting: true,
@@ -1012,7 +983,7 @@ func createTestRequest(method string, url string, user string, body string) *htt
 	return req
 }
 
-func testIntegrationExportFileProvision(t *testing.T) {
+func TestIntegrationExportFileProvision(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	dir, p := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
@@ -1111,7 +1082,7 @@ func testIntegrationExportFileProvision(t *testing.T) {
 	})
 }
 
-func testIntegrationExportFileProvisionMixed(t *testing.T) {
+func TestIntegrationExportFileProvisionMixed(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	dir, p := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
@@ -1159,7 +1130,7 @@ func testIntegrationExportFileProvisionMixed(t *testing.T) {
 	})
 }
 
-func testIntegrationExportFileProvisionContactPoints(t *testing.T) {
+func TestIntegrationExportFileProvisionContactPoints(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	dir, p := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
@@ -1218,7 +1189,7 @@ func testIntegrationExportFileProvisionContactPoints(t *testing.T) {
 	})
 }
 
-func testIntegrationFullpath(t *testing.T) {
+func TestIntegrationFullpath(t *testing.T) {
 	dir, p := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
 		DisableAuthZClientCache: true,
 		DisableLegacyAlerting:   true,
@@ -1340,6 +1311,6 @@ func testIntegrationFullpath(t *testing.T) {
 		var export definitions.AlertingFileExport
 		require.NoError(t, json.Unmarshal([]byte(response), &export))
 		require.Len(t, export.Groups, 1)
-		assert.Equal(t, "my-namespace/my-other-namespace containing multiple \\/\\/", export.Groups[0].Folder)
+		assert.Equal(t, "my-namespace/my-other-namespace containing multiple //", export.Groups[0].Folder)
 	})
 }

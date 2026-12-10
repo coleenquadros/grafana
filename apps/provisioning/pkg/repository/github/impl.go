@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/go-github/v82/github"
 	"github.com/grafana/grafana-app-sdk/logging"
-	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	repo "github.com/grafana/grafana/apps/provisioning/pkg/repository"
 )
 
@@ -43,8 +42,8 @@ func translateGitHubError(err error) error {
 	statusCode := ghErr.Response.StatusCode
 
 	// Map to common repository errors
-	switch {
-	case statusCode == http.StatusUnauthorized:
+	switch statusCode {
+	case http.StatusUnauthorized:
 		// 401 - Authentication failed
 		// Special case: "expired" is cryptic, so add helpful context
 		if strings.Contains(strings.ToLower(ghMessage), "expired") {
@@ -52,27 +51,21 @@ func translateGitHubError(err error) error {
 		}
 		return repo.ErrUnauthorized
 
-	case statusCode == http.StatusForbidden:
+	case http.StatusForbidden:
 		// 403 - Permission denied
 		// Special case: rate limit gets additional context
 		if strings.Contains(strings.ToLower(ghMessage), "rate limit") {
-			return fmt.Errorf("API rate limit exceeded: %w", repo.ErrTooManyRequests)
+			return fmt.Errorf("API rate limit exceeded: %w", repo.ErrPermissionDenied)
 		}
 		return repo.ErrPermissionDenied
 
-	case statusCode == http.StatusNotFound:
+	case http.StatusNotFound:
 		// 404 - Resource not found
 		return repo.ErrFileNotFound
 
-	case statusCode == http.StatusServiceUnavailable, statusCode == http.StatusBadGateway, statusCode == http.StatusGatewayTimeout:
+	case http.StatusServiceUnavailable, http.StatusBadGateway, http.StatusGatewayTimeout:
 		// 503, 502, 504 - Service unavailable
 		return repo.ErrServerUnavailable
-
-	case statusCode >= 500 && statusCode < 600:
-		if details := formatGitHubErrorDetails(ghErr.Errors); details != "" {
-			return fmt.Errorf("GitHub API error (HTTP %d: %s: %s): %w", statusCode, ghMessage, details, repo.ErrServerUnavailable)
-		}
-		return fmt.Errorf("GitHub API error (HTTP %d: %s): %w", statusCode, ghMessage, repo.ErrServerUnavailable)
 
 	default:
 		// Other errors - return with GitHub message context
@@ -121,10 +114,9 @@ func formatGitHubErrorDetails(errs []github.Error) string {
 }
 
 const (
-	maxCommits      = 1000 // Maximum number of commits to fetch
-	maxWebhooks     = 100  // Maximum number of webhooks allowed per repository
-	maxPRFiles      = 1000 // Maximum number of files allowed in a pull request
-	maxRepositories = 1000 // Maximum number of repositories returned by a listing
+	maxCommits  = 1000 // Maximum number of commits to fetch
+	maxWebhooks = 100  // Maximum number of webhooks allowed per repository
+	maxPRFiles  = 1000 // Maximum number of files allowed in a pull request
 )
 
 func (r *githubClient) GetBranchProtection(ctx context.Context, branch string) (*BranchProtection, error) {
@@ -136,7 +128,8 @@ func (r *githubClient) GetBranchProtection(ctx context.Context, branch string) (
 		}
 
 		// Return custom errors for common cases
-		if ghErr, ok := errors.AsType[*github.ErrorResponse](err); ok {
+		var ghErr *github.ErrorResponse
+		if errors.As(err, &ghErr) {
 			switch ghErr.Response.StatusCode {
 			case http.StatusUnauthorized:
 				return nil, repo.ErrUnauthorized
@@ -171,15 +164,15 @@ func (r *githubClient) GetRulesets(ctx context.Context, branch string) (*Ruleset
 	logger := logging.FromContext(ctx).With(
 		slog.String("owner", r.owner),
 		slog.String("repository", r.repo),
-		slog.String("branch", branch),
-	)
+		slog.String("branch", branch))
 
 	// Get all active rules that apply to this specific branch
 	// This API returns only active rules (no disabled/evaluate enforcement)
 	branchRules, _, err := r.gh.Repositories.GetRulesForBranch(ctx, r.owner, r.repo, branch, nil)
 	if err != nil {
 		// Handle common error cases
-		if ghErr, ok := errors.AsType[*github.ErrorResponse](err); ok {
+		var ghErr *github.ErrorResponse
+		if errors.As(err, &ghErr) {
 			switch ghErr.Response.StatusCode {
 			case http.StatusUnauthorized:
 				return nil, repo.ErrUnauthorized
@@ -231,7 +224,7 @@ func (r *githubClient) GetRulesets(ctx context.Context, branch string) (*Ruleset
 	}
 
 	for rulesetID := range rulesetIDs {
-		ruleset, _, err := r.gh.Repositories.GetRuleset(ctx, r.owner, r.repo, rulesetID, true)
+		ruleset, _, err := r.gh.Repositories.GetRuleset(ctx, r.owner, r.repo, rulesetID, false)
 		if err != nil {
 			// Fail-closed: a silent false negative would let the Repository save and
 			// then fail every subsequent sync push with a 403. Surfacing a block at
@@ -273,41 +266,6 @@ func (r *githubClient) GetRepository(ctx context.Context) (Repository, error) {
 		Name:          repo.GetName(),
 		DefaultBranch: repo.GetDefaultBranch(),
 	}, nil
-}
-
-// ListRepositories returns the repositories accessible to the authenticated
-// user, up to maxRepositories.
-func (r *githubClient) ListRepositories(ctx context.Context) ([]provisioning.ExternalRepository, error) {
-	opts := &github.RepositoryListByAuthenticatedUserOptions{
-		ListOptions: github.ListOptions{PerPage: 100},
-	}
-
-	var result []provisioning.ExternalRepository
-	for {
-		repos, resp, err := r.gh.Repositories.ListByAuthenticatedUser(ctx, opts)
-		if err != nil {
-			return nil, translateGitHubError(err)
-		}
-
-		for _, repo := range repos {
-			result = append(result, provisioning.ExternalRepository{
-				Name:  repo.GetName(),
-				Owner: repo.GetOwner().GetLogin(),
-				URL:   repo.GetHTMLURL(),
-			})
-		}
-
-		if len(result) >= maxRepositories {
-			return result[:maxRepositories], nil
-		}
-
-		if resp.NextPage == 0 {
-			break
-		}
-		opts.Page = resp.NextPage
-	}
-
-	return result, nil
 }
 
 // Commits returns a list of commits for a given repository and branch.
@@ -369,13 +327,46 @@ func (r *githubClient) Commits(ctx context.Context, path, branch string) ([]Comm
 	return ret, nil
 }
 
-func (r *githubClient) CreateWebhook(ctx context.Context, url string, events []string, secret string) (repo.WebhookConfig, error) {
-	cfg := webhookConfig{
-		URL:         url,
-		Events:      events,
-		Secret:      secret,
-		Active:      true,
-		ContentType: "json",
+func (r *githubClient) ListWebhooks(ctx context.Context) ([]WebhookConfig, error) {
+	listFn := func(ctx context.Context, opts *github.ListOptions) ([]*github.Hook, *github.Response, error) {
+		return r.gh.Repositories.ListHooks(ctx, r.owner, r.repo, opts)
+	}
+
+	hooks, err := paginatedList(
+		ctx,
+		listFn,
+		defaultListOptions(maxWebhooks),
+	)
+	if errors.Is(err, repo.ErrTooManyItems) {
+		return nil, fmt.Errorf("too many webhooks configured (more than %d)", maxWebhooks)
+	}
+	if err != nil {
+		return nil, translateGitHubError(err)
+	}
+
+	// Pre-allocate the result slice
+	ret := make([]WebhookConfig, 0, len(hooks))
+	for _, h := range hooks {
+		contentType := h.GetConfig().GetContentType()
+		if contentType == "" {
+			contentType = "form"
+		}
+
+		ret = append(ret, WebhookConfig{
+			ID:          h.GetID(),
+			Events:      h.Events,
+			Active:      h.GetActive(),
+			URL:         h.GetConfig().GetURL(),
+			ContentType: contentType,
+			// Intentionally not setting Secret.
+		})
+	}
+	return ret, nil
+}
+
+func (r *githubClient) CreateWebhook(ctx context.Context, cfg WebhookConfig) (WebhookConfig, error) {
+	if cfg.ContentType == "" {
+		cfg.ContentType = "form"
 	}
 
 	hook := &github.Hook{
@@ -400,10 +391,10 @@ func (r *githubClient) CreateWebhook(ctx context.Context, url string, events []s
 		if errors.As(err, &ghErr) && isWebhookAlreadyExists(ghErr) {
 			return r.adoptExistingWebhook(ctx, cfg)
 		}
-		return nil, translateGitHubError(err)
+		return WebhookConfig{}, translateGitHubError(err)
 	}
 
-	return &webhookConfig{
+	return WebhookConfig{
 		ID: createdHook.GetID(),
 		// events is not returned by GitHub.
 		Events:      cfg.Events,
@@ -421,12 +412,12 @@ func (r *githubClient) CreateWebhook(ctx context.Context, url string, events []s
 // The stored secret is never returned by GitHub, so the matched hook is edited to
 // use cfg's secret and events, leaving a fully-owned webhook whose ID the caller
 // can persist to Status.Webhook.
-func (r *githubClient) adoptExistingWebhook(ctx context.Context, cfg webhookConfig) (repo.WebhookConfig, error) {
+func (r *githubClient) adoptExistingWebhook(ctx context.Context, cfg WebhookConfig) (WebhookConfig, error) {
 	opts := &github.ListOptions{PerPage: 100}
 	for {
 		hooks, resp, err := r.gh.Repositories.ListHooks(ctx, r.owner, r.repo, opts)
 		if err != nil {
-			return nil, fmt.Errorf("list webhooks to adopt existing: %w", translateGitHubError(err))
+			return WebhookConfig{}, fmt.Errorf("list webhooks to adopt existing: %w", translateGitHubError(err))
 		}
 
 		for _, h := range hooks {
@@ -445,11 +436,11 @@ func (r *githubClient) adoptExistingWebhook(ctx context.Context, cfg webhookConf
 				},
 			}
 			if _, _, err := r.gh.Repositories.EditHook(ctx, r.owner, r.repo, h.GetID(), edit); err != nil {
-				return nil, fmt.Errorf("adopt existing webhook %d: %w", h.GetID(), translateGitHubError(err))
+				return WebhookConfig{}, fmt.Errorf("adopt existing webhook %d: %w", h.GetID(), translateGitHubError(err))
 			}
 
 			logging.FromContext(ctx).Info("adopted existing webhook", "url", cfg.URL, "id", h.GetID())
-			return &webhookConfig{
+			return WebhookConfig{
 				ID:          h.GetID(),
 				Events:      cfg.Events,
 				Active:      true,
@@ -470,13 +461,13 @@ func (r *githubClient) adoptExistingWebhook(ctx context.Context, cfg webhookConf
 		"GitHub said webhook exists but no hook with URL exists when queried",
 		slog.String("url", cfg.URL),
 	)
-	return nil, ErrWebhookAlreadyExists
+	return WebhookConfig{}, ErrWebhookAlreadyExists
 }
 
-func (r *githubClient) GetWebhook(ctx context.Context, webhookID repo.WebhookID) (repo.WebhookConfig, error) {
-	hook, _, err := r.gh.Repositories.GetHook(ctx, r.owner, r.repo, webhookID.ID)
+func (r *githubClient) GetWebhook(ctx context.Context, webhookID int64) (WebhookConfig, error) {
+	hook, _, err := r.gh.Repositories.GetHook(ctx, r.owner, r.repo, webhookID)
 	if err != nil {
-		return nil, translateGitHubError(err)
+		return WebhookConfig{}, translateGitHubError(err)
 	}
 
 	contentType := hook.GetConfig().GetContentType()
@@ -486,7 +477,7 @@ func (r *githubClient) GetWebhook(ctx context.Context, webhookID repo.WebhookID)
 		contentType = "json"
 	}
 
-	return &webhookConfig{
+	return WebhookConfig{
 		ID:          hook.GetID(),
 		Events:      hook.Events,
 		Active:      hook.GetActive(),
@@ -496,25 +487,20 @@ func (r *githubClient) GetWebhook(ctx context.Context, webhookID repo.WebhookID)
 	}, nil
 }
 
-func (r *githubClient) DeleteWebhook(ctx context.Context, webhookID repo.WebhookID) error {
-	_, err := r.gh.Repositories.DeleteHook(ctx, r.owner, r.repo, webhookID.ID)
+func (r *githubClient) DeleteWebhook(ctx context.Context, webhookID int64) error {
+	_, err := r.gh.Repositories.DeleteHook(ctx, r.owner, r.repo, webhookID)
 	if err != nil {
 		return translateGitHubError(err)
 	}
 	return nil
 }
 
-func (r *githubClient) EditWebhook(ctx context.Context, hook repo.WebhookConfig) error {
-	cfg, ok := hook.(*webhookConfig)
-	if !ok {
-		return fmt.Errorf("unexpected webhook type %T", hook)
-	}
-
+func (r *githubClient) EditWebhook(ctx context.Context, cfg WebhookConfig) error {
 	if cfg.ContentType == "" {
 		cfg.ContentType = "form"
 	}
 
-	ghHook := &github.Hook{
+	hook := &github.Hook{
 		URL:    &cfg.URL,
 		Events: cfg.Events,
 		Active: &cfg.Active,
@@ -524,7 +510,7 @@ func (r *githubClient) EditWebhook(ctx context.Context, hook repo.WebhookConfig)
 			URL:         &cfg.URL,
 		},
 	}
-	_, _, err := r.gh.Repositories.EditHook(ctx, r.owner, r.repo, cfg.ID, ghHook)
+	_, _, err := r.gh.Repositories.EditHook(ctx, r.owner, r.repo, cfg.ID, hook)
 	if err != nil {
 		return translateGitHubError(err)
 	}
@@ -555,20 +541,6 @@ func (r *githubClient) ListPullRequestFiles(ctx context.Context, number int) ([]
 	}
 
 	return ret, nil
-}
-
-func (r *githubClient) MergeBase(ctx context.Context, base, head string) (string, error) {
-	cmp, _, err := r.gh.Repositories.CompareCommits(ctx, r.owner, r.repo, base, head, &github.ListOptions{PerPage: 1})
-	if err != nil {
-		return "", translateGitHubError(err)
-	}
-
-	sha := cmp.GetMergeBaseCommit().GetSHA()
-	if sha == "" {
-		return "", fmt.Errorf("no merge base found between %q and %q", base, head)
-	}
-
-	return sha, nil
 }
 
 func (r *githubClient) CreatePullRequestComment(ctx context.Context, number int, body string) error {

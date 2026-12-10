@@ -14,10 +14,10 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"uuid"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/google/uuid"
 	"github.com/prometheus/alertmanager/pkg/labels"
 	"github.com/prometheus/common/model"
 	"github.com/stretchr/testify/assert"
@@ -33,7 +33,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	ngstore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
+	ngstore "github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
@@ -46,94 +46,6 @@ import (
 var testData embed.FS
 
 func TestIntegrationAlertRulePermissions(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationAlertRulePermissions)
-}
-
-func TestIntegrationAlertRuleNestedPermissions(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationAlertRuleNestedPermissions)
-}
-
-func TestIntegrationAlertRulePostExport(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationAlertRulePostExport)
-}
-
-func TestIntegrationAlertRuleEditorSettings(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationAlertRuleEditorSettings)
-}
-
-func TestIntegrationAlertRuleConflictingTitle(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationAlertRuleConflictingTitle)
-}
-
-func TestIntegrationRulerRulesFilterByDashboard(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationRulerRulesFilterByDashboard)
-}
-
-func TestIntegrationRuleGroupSequence(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationRuleGroupSequence)
-}
-
-func TestIntegrationRuleCreate(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationRuleCreate)
-}
-
-func TestIntegrationRuleUpdate(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationRuleUpdate)
-}
-
-func TestIntegrationAlertAndGroupsQuery(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationAlertAndGroupsQuery)
-}
-
-func TestIntegrationRulerAccess(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationRulerAccess)
-}
-
-func TestIntegrationEval(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationEval)
-}
-
-func TestIntegrationQuota(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationQuota)
-}
-
-func TestIntegrationDeleteFolderWithRules(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationDeleteFolderWithRules)
-}
-
-func TestIntegrationAlertRuleCRUD(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationAlertRuleCRUD)
-}
-
-func TestIntegrationRulePause(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationRulePause)
-}
-
-func TestIntegrationHysteresisRule(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationHysteresisRule)
-}
-
-func TestIntegrationRuleNotificationSettings(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationRuleNotificationSettings)
-}
-
-func TestIntegrationRuleUpdateAllDatabases(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationRuleUpdateAllDatabases)
-}
-
-func TestIntegrationRuleVersions(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationRuleVersions)
-}
-
-func TestIntegrationRuleSoftDelete(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationRuleSoftDelete)
-}
-
-func TestIntegrationRulePermanentlyDelete(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationRulePermanentlyDelete)
-}
-
-func testIntegrationAlertRulePermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Setup Grafana and its Database
@@ -441,7 +353,7 @@ func testIntegrationAlertRulePermissions(t *testing.T) {
 	})
 }
 
-func testIntegrationAlertRuleNestedPermissions(t *testing.T) {
+func TestIntegrationAlertRuleNestedPermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Setup Grafana and its Database
@@ -801,16 +713,21 @@ func testIntegrationAlertRuleNestedPermissions(t *testing.T) {
 	})
 }
 
-func testIntegrationAlertRulePostExport(t *testing.T) {
+func TestIntegrationAlertRulePostExport(t *testing.T) {
 	testinfra.SQLiteIntegrationTest(t)
 
-	dir, configPath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
+	// Setup Grafana and its Database
+	dir, p := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
+		DisableLegacyAlerting: true,
 		EnableUnifiedAlerting: true,
 		DisableAnonymous:      true,
 		AppModeProduction:     true,
 	})
-	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, configPath)
+
+	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, p)
 	permissionsStore := resourcepermissions.NewStore(env.Cfg, env.SQLStore, featuremgmt.WithFeatures())
+
+	// Create a user to make authenticated requests
 	userID := createUser(t, env.SQLStore, env.Cfg, user.CreateUserCommand{
 		DefaultOrgRole: string(org.RoleEditor),
 		Password:       "password",
@@ -819,9 +736,8 @@ func testIntegrationAlertRulePostExport(t *testing.T) {
 
 	apiClient := newAlertingApiClient(grafanaListedAddr, "grafana", "password")
 
-	folderUID := util.GenerateShortUID()
-	apiClient.CreateFolder(t, folderUID, folderUID)
-	t.Cleanup(func() { deleteFolder(t, grafanaListedAddr, folderUID) })
+	// Create the namespace we'll save our alerts to.
+	apiClient.CreateFolder(t, "folder1", "folder1")
 
 	var group1 apimodels.PostableRuleGroupConfig
 
@@ -835,7 +751,7 @@ func testIntegrationAlertRulePostExport(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, json.Unmarshal(getGroup1Raw, &expected))
 
-		status, actualRaw := apiClient.PostRulesExportWithStatus(t, folderUID, &group1, &apimodels.ExportQueryParams{
+		status, actualRaw := apiClient.PostRulesExportWithStatus(t, "folder1", &group1, &apimodels.ExportQueryParams{
 			Download: false,
 			Format:   "json",
 		})
@@ -860,14 +776,14 @@ func testIntegrationAlertRulePostExport(t *testing.T) {
 
 		require.Empty(t, diff)
 
-		require.Equal(t, actual.Groups[0].Folder, folderUID)
+		require.Equal(t, actual.Groups[0].Folder, "folder1")
 	})
 
 	t.Run("should return 403 when no access to folder", func(t *testing.T) {
-		removeFolderPermission(t, permissionsStore, 1, userID, org.RoleEditor, folderUID)
+		removeFolderPermission(t, permissionsStore, 1, userID, org.RoleEditor, "folder1")
 		apiClient.ReloadCachedPermissions(t)
 
-		status, _ := apiClient.PostRulesExportWithStatus(t, folderUID, &group1, &apimodels.ExportQueryParams{
+		status, _ := apiClient.PostRulesExportWithStatus(t, "folder1", &group1, &apimodels.ExportQueryParams{
 			Download: false,
 			Format:   "json",
 		})
@@ -875,7 +791,7 @@ func testIntegrationAlertRulePostExport(t *testing.T) {
 	})
 }
 
-func testIntegrationAlertRuleEditorSettings(t *testing.T) {
+func TestIntegrationAlertRuleEditorSettings(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -1049,7 +965,7 @@ func testIntegrationAlertRuleEditorSettings(t *testing.T) {
 	})
 }
 
-func testIntegrationAlertRuleConflictingTitle(t *testing.T) {
+func TestIntegrationAlertRuleConflictingTitle(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Setup Grafana and its Database
@@ -1132,7 +1048,7 @@ func testIntegrationAlertRuleConflictingTitle(t *testing.T) {
 	})
 }
 
-func testIntegrationRulerRulesFilterByDashboard(t *testing.T) {
+func TestIntegrationRulerRulesFilterByDashboard(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -1507,7 +1423,7 @@ func testIntegrationRulerRulesFilterByDashboard(t *testing.T) {
 	}
 }
 
-func testIntegrationRuleGroupSequence(t *testing.T) {
+func TestIntegrationRuleGroupSequence(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Setup Grafana and its Database
@@ -1617,7 +1533,7 @@ func testIntegrationRuleGroupSequence(t *testing.T) {
 	})
 }
 
-func testIntegrationRuleCreate(t *testing.T) {
+func TestIntegrationRuleCreate(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -1754,7 +1670,7 @@ func testIntegrationRuleCreate(t *testing.T) {
 	}
 }
 
-func testIntegrationRuleUpdate(t *testing.T) {
+func TestIntegrationRuleUpdate(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Setup Grafana and its Database
@@ -1965,7 +1881,7 @@ func testIntegrationRuleUpdate(t *testing.T) {
 			require.Equal(t, http.StatusAccepted, status)
 			group := convertGettableRuleGroupToPostable(getGroup.GettableRuleGroupConfig)
 
-			group.Rules[0].GrafanaManagedAlert.Title = uuid.NewV4().String()
+			group.Rules[0].GrafanaManagedAlert.Title = uuid.NewString()
 			resp, status, body := client.PostRulesGroupWithStatus(t, folderUID, &group, false)
 
 			if status == http.StatusAccepted {
@@ -2031,7 +1947,7 @@ func testIntegrationRuleUpdate(t *testing.T) {
 	})
 }
 
-func testIntegrationAlertAndGroupsQuery(t *testing.T) {
+func TestIntegrationAlertAndGroupsQuery(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -2192,7 +2108,7 @@ func testIntegrationAlertAndGroupsQuery(t *testing.T) {
 	}
 }
 
-func testIntegrationRulerAccess(t *testing.T) {
+func TestIntegrationRulerAccess(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Setup Grafana and its Database
@@ -2307,7 +2223,7 @@ func testIntegrationRulerAccess(t *testing.T) {
 	}
 }
 
-func testIntegrationEval(t *testing.T) {
+func TestIntegrationEval(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Setup Grafana and its Database
@@ -2590,7 +2506,7 @@ func testIntegrationEval(t *testing.T) {
 	}
 }
 
-func testIntegrationQuota(t *testing.T) {
+func TestIntegrationQuota(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Setup Grafana and its Database
@@ -2805,7 +2721,7 @@ func testIntegrationQuota(t *testing.T) {
 	})
 }
 
-func testIntegrationDeleteFolderWithRules(t *testing.T) {
+func TestIntegrationDeleteFolderWithRules(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -2974,7 +2890,7 @@ func testIntegrationDeleteFolderWithRules(t *testing.T) {
 	// TODO(@leonorfmartins): write tests for uni store when we are able to support it
 }
 
-func testIntegrationAlertRuleCRUD(t *testing.T) {
+func TestIntegrationAlertRuleCRUD(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Setup Grafana and its Database
@@ -4260,12 +4176,12 @@ func testIntegrationAlertRuleCRUD(t *testing.T) {
 			require.NoError(t, err)
 
 			require.Equal(t, http.StatusAccepted, resp.StatusCode)
-			require.JSONEq(t, `{"deleted":1,"message":"rules deleted","skipped":0}`, string(b))
+			require.JSONEq(t, `{"message":"rules deleted"}`, string(b))
 		})
 	}
 }
 
-func testIntegrationRulePause(t *testing.T) {
+func TestIntegrationRulePause(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Setup Grafana and its Database
@@ -4398,7 +4314,7 @@ func testIntegrationRulePause(t *testing.T) {
 	}
 }
 
-func testIntegrationHysteresisRule(t *testing.T) {
+func TestIntegrationHysteresisRule(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Setup Grafana and its Database. Scheduler is set to evaluate every 1 second
@@ -4475,7 +4391,7 @@ func testIntegrationHysteresisRule(t *testing.T) {
 	assert.EqualValuesf(t, 1, d.Values["B"], body)
 }
 
-func testIntegrationRuleNotificationSettings(t *testing.T) {
+func TestIntegrationRuleNotificationSettings(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -4745,7 +4661,7 @@ func testIntegrationRuleNotificationSettings(t *testing.T) {
 	})
 }
 
-func testIntegrationRuleUpdateAllDatabases(t *testing.T) {
+func TestIntegrationRuleUpdateAllDatabases(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	dir, path := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
@@ -4798,7 +4714,7 @@ func testIntegrationRuleUpdateAllDatabases(t *testing.T) {
 	})
 }
 
-func testIntegrationRuleVersions(t *testing.T) {
+func TestIntegrationRuleVersions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -4889,7 +4805,7 @@ func testIntegrationRuleVersions(t *testing.T) {
 	})
 }
 
-func testIntegrationRuleSoftDelete(t *testing.T) {
+func TestIntegrationRuleSoftDelete(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -4900,6 +4816,7 @@ func testIntegrationRuleSoftDelete(t *testing.T) {
 		EnableQuota:           true,
 		DisableAnonymous:      true,
 		AppModeProduction:     true,
+		EnableFeatureToggles:  []string{featuremgmt.FlagAlertRuleRestore},
 	})
 
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, p)
@@ -5000,7 +4917,7 @@ func testIntegrationRuleSoftDelete(t *testing.T) {
 	})
 }
 
-func testIntegrationRulePermanentlyDelete(t *testing.T) {
+func TestIntegrationRulePermanentlyDelete(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -5011,6 +4928,7 @@ func testIntegrationRulePermanentlyDelete(t *testing.T) {
 		EnableQuota:           true,
 		DisableAnonymous:      true,
 		AppModeProduction:     true,
+		EnableFeatureToggles:  []string{featuremgmt.FlagAlertRuleRestore},
 	})
 
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, p)

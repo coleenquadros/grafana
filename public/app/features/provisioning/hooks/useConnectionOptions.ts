@@ -5,33 +5,21 @@ import { useAsync } from 'react-use';
 import { t } from '@grafana/i18n';
 import { useLazyGetConnectionRepositoriesQuery } from 'app/api/clients/provisioning/v0alpha1';
 
-import { type GitHubBasedConnectionType } from '../Wizard/types';
-import { type ExternalRepository, type OAuthConnectionType } from '../types';
-import { canListRepositories } from '../utils/connectionOAuth';
+import { type ExternalRepository } from '../types';
 import { isConnectionReady } from '../utils/connectionStatus';
 import { formatRepoUrl } from '../utils/git';
 
 import { useConnectionList } from './useConnectionList';
 
-export function useConnectionOptions(
-  enabled: boolean,
-  connectionTypes: Array<GitHubBasedConnectionType | OAuthConnectionType>
-) {
+export function useConnectionOptions(enabled: boolean) {
   const [connections, connectionsLoading, error, refetch] = useConnectionList(enabled ? {} : skipToken);
-  // Key on contents, not array identity: an unstable array would re-run the memo
-  // every render and cascade into useAsync refetching repos.
-  const typesKey = connectionTypes.join('|');
-  const githubConnections = useMemo(
-    () => connections?.filter((c) => c.spec?.type && connectionTypes.includes(c.spec.type)) ?? [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [connections, typesKey]
-  );
+  const githubConnections = useMemo(() => connections?.filter((c) => c.spec?.type === 'github') ?? [], [connections]);
 
   // Only fetch repos for ready connections
   const connectionNames = useMemo(
     () =>
       githubConnections
-        .filter((c) => isConnectionReady(c.status) && canListRepositories(c.spec?.type))
+        .filter((c) => isConnectionReady(c.status))
         .map((conn) => conn.metadata?.name)
         .filter((name): name is string => Boolean(name)),
     [githubConnections]
@@ -82,10 +70,6 @@ export function useConnectionOptions(
         descriptionParts.push(connDescription);
       }
 
-      if (!canListRepositories(conn.spec?.type)) {
-        return { value: name, label: title, description: descriptionParts.join(' · ') };
-      }
-
       if (reposLoading || !reposByConnection) {
         descriptionParts.push(t('provisioning.connection-options.loading', 'Loading...'));
       } else if (!repos || repos.length === 0) {
@@ -96,10 +80,12 @@ export function useConnectionOptions(
         const remaining = repos.length - maxToShow;
         const repoText =
           remaining > 0
-            ? t('provisioning.connection-options.repos-truncated', '{{shown}} +{{remaining}} more', {
+            ? t('provisioning.connection-options.repos-truncated', '', {
                 shown,
-                remaining,
+                count: remaining,
                 interpolation: { escapeValue: false },
+                defaultValue_one: '{{shown}} +{{count}} more',
+                defaultValue_other: '{{shown}} +{{count}} more',
               })
             : shown;
         descriptionParts.push(repoText);

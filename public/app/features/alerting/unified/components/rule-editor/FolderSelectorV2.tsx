@@ -1,7 +1,6 @@
 import { useCallback } from 'react';
 import { Controller, useFormContext } from 'react-hook-form';
 
-import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { Field, Icon, Label, Stack, Tooltip } from '@grafana/ui';
 import { NestedFolderPicker } from 'app/core/components/NestedFolderPicker/NestedFolderPicker';
@@ -54,7 +53,7 @@ export function FolderSelectorV2() {
             </Label>
           }
           error={errors.folder?.message}
-          data-testid={selectors.components.AlertRules.folderPicker}
+          data-testid="folder-picker"
         >
           <Stack direction="column" alignItems="flex-start" gap={1}>
             <Controller

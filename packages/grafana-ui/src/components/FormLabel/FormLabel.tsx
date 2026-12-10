@@ -1,4 +1,4 @@
-import classNames from 'clsx';
+import classNames from 'classnames';
 import { type ReactNode } from 'react';
 
 import { Icon } from '../Icon/Icon';

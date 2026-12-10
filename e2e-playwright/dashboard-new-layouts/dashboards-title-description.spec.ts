@@ -1,4 +1,6 @@
-import { test, expect } from './fixtures';
+import { test, expect } from '@grafana/plugin-e2e';
+
+import { Controls, Sidebar } from './page-objects';
 
 test.use({
   featureToggles: {
@@ -14,8 +16,12 @@ test.describe(
     tag: ['@dashboards'],
   },
   () => {
-    test('can change dashboard description and title', async ({ gotoDashboardPage, selectors, controls, sidebar }) => {
+    test('can change dashboard description and title', async ({ gotoDashboardPage, selectors, page }) => {
       const dashboardPage = await gotoDashboardPage({ uid: 'ed155665/annotation-filtering' });
+
+      const controls = new Controls(page, dashboardPage, selectors);
+      const sidebar = new Sidebar(page, dashboardPage, selectors);
+
       await controls.enterEditMode();
       await sidebar.toolbar.clickButton('Options');
 

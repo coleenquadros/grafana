@@ -26,17 +26,16 @@ import {
   type TimeRange,
 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
-import { reportInteraction, getDataSourceInstance } from '@grafana/runtime';
+import { getDataSourceSrv, reportInteraction } from '@grafana/runtime';
 import { type DataQuery, type TimeZone } from '@grafana/schema';
 import { Button, Collapse, Combobox, type ComboboxOption, InlineLabel, Modal, Stack, useTheme2 } from '@grafana/ui';
 import { splitOpen } from 'app/features/explore/state/main';
-import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
 import { useDispatch } from 'app/types/store';
 
 import { dataFrameToLogsModel } from '../../logsModel';
 import { sortLogRows } from '../../utils';
+import { ScrollDirection } from '../InfiniteScroll';
 import { LoadingIndicator } from '../LoadingIndicator';
-import { ScrollDirection } from '../infiniteScrollUtils';
 
 import { LogLineDetailsLog } from './LogLineDetailsLog';
 import { type LogLineMenuCustomItem } from './LogLineMenu';
@@ -56,7 +55,6 @@ interface LogLineContextProps {
     options?: LogRowContextOptions,
     cacheFilters?: boolean
   ) => Promise<DataQuery | null>;
-  getFieldLinks?: GetFieldLinksFn;
   sortOrder?: LogsSortOrder;
   runContextQuery?: () => void;
   getLogRowContextUi?: DataSourceWithLogsContextSupport['getLogRowContextUi'];
@@ -70,20 +68,6 @@ interface LogLineContextProps {
 export const PAGE_SIZE = 100;
 export const DEFAULT_TIME_WINDOW = 7200000;
 
-// Merge the above/below context request states into one for InfiniteScroll, preserving Streaming/Error.
-export function combineLoadingStates(...states: LoadingState[]): LoadingState {
-  if (states.includes(LoadingState.Streaming)) {
-    return LoadingState.Streaming;
-  }
-  if (states.includes(LoadingState.Loading)) {
-    return LoadingState.Loading;
-  }
-  if (states.includes(LoadingState.Error)) {
-    return LoadingState.Error;
-  }
-  return LoadingState.Done;
-}
-
 export const LogLineContext = memo(
   ({
     log,
@@ -95,7 +79,6 @@ export const LogLineContext = memo(
     timeZone,
     getLogRowContextUi,
     getRowContextQuery,
-    getFieldLinks,
     onClose,
     getRowContext,
     displayedFields: displayedFieldsProp = [],
@@ -339,31 +322,29 @@ export const LogLineContext = memo(
       ? store.getBool(`${logOptionsStorageKey}.syntaxHighlighting`, true)
       : true;
 
-    // @todo: Remove when legacy LogRows are fully deleted
+    // @todo: Remove when the LogRows are deprecated
     const logListModel = useMemo(
       () =>
         log instanceof LogListModel
           ? log
-          : new LogListModel(
-              log,
-              {
-                escape: false,
-                otelLogsFormattingEnabled,
-                timeZone,
-                wrapLogMessage,
-              },
-              0
-            ),
+          : new LogListModel(log, {
+              escape: false,
+              otelLogsFormattingEnabled,
+              timeZone,
+              wrapLogMessage,
+            }),
       [log, otelLogsFormattingEnabled, timeZone, wrapLogMessage]
     );
 
     useEffect(() => {
       if (log.datasourceUid) {
-        getDataSourceInstance({ uid: log.datasourceUid }).then((ds) => {
-          if (hasLogsContextSupport(ds)) {
-            setDatasourceInstance(ds);
-          }
-        });
+        getDataSourceSrv()
+          .get({ uid: log.datasourceUid })
+          .then((ds) => {
+            if (hasLogsContextSupport(ds)) {
+              setDatasourceInstance(ds);
+            }
+          });
       }
     }, [log.datasourceUid]);
 
@@ -465,13 +446,12 @@ export const LogLineContext = memo(
                 displayedFields={displayedFields}
                 enableLogDetails={true}
                 eventBus={eventBusRef.current}
-                getFieldLinks={getFieldLinks}
                 infiniteScrollMode="unlimited"
                 loadMore={handleLoadMore}
                 logLineMenuCustomItems={logLineMenuCustomItems}
                 logOptionsStorageKey={logOptionsStorageKey}
                 logs={allLogs}
-                loadingState={combineLoadingStates(aboveState, belowState)}
+                loading={aboveState === LoadingState.Loading || belowState === LoadingState.Loading}
                 permalinkedLogId={log.uid}
                 onPermalinkClick={onPermalinkClick}
                 onLogOptionsChange={onLogOptionsChange}
@@ -529,7 +509,6 @@ const getStyles = (theme: GrafanaTheme2) => {
       flex: 0,
     }),
     wrapper: css({
-      background: theme.colors.background.primary,
       border: `1px solid ${theme.colors.border.weak}`,
       padding: theme.spacing(0, 1, 1, 0),
       flex: '1 1 auto',

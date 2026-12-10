@@ -1,10 +1,15 @@
 import { css } from '@emotion/css';
 import { type FeatureLike } from 'ol/Feature';
 import { useCallback, useMemo } from 'react';
+import { useObservable } from 'react-use';
 import { type Observable } from 'rxjs';
 
-import { type GrafanaTheme2, type SelectableValue, type StandardEditorProps } from '@grafana/data';
-import { useObservable } from '@grafana/data/unstable';
+import {
+  type GrafanaTheme2,
+  type SelectableValue,
+  type StandardEditorProps,
+  type StandardEditorsRegistryItem,
+} from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { ComparisonOperation } from '@grafana/schema';
 import { Button, InlineField, InlineFieldRow, Select, useStyles2 } from '@grafana/ui';
@@ -24,10 +29,7 @@ export interface StyleRuleEditorSettings {
   layerInfo: Observable<LayerContentInfo>;
 }
 
-type EditorProps = StandardEditorProps<FeatureStyleConfig, StyleRuleEditorSettings, unknown>;
-type Props = Omit<EditorProps, 'item'> & {
-  item: Pick<EditorProps['item'], 'settings'>;
-};
+type Props = StandardEditorProps<FeatureStyleConfig, StyleRuleEditorSettings, unknown>;
 
 export const StyleRuleEditor = ({ value, onChange, item, context }: Props) => {
   const settings = item.settings;
@@ -193,12 +195,14 @@ export const StyleRuleEditor = ({ value, onChange, item, context }: Props) => {
           value={value.style ?? defaultStyleConfig}
           context={context}
           onChange={onChangeStyle}
-          item={{
-            settings: {
-              simpleFixedValues: true,
-              layerInfo,
-            },
-          }}
+          item={
+            {
+              settings: {
+                simpleFixedValues: true,
+                layerInfo,
+              },
+            } as StandardEditorsRegistryItem
+          }
         />
       </div>
     </div>

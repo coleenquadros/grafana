@@ -9,7 +9,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 )
 
-var _ accesscontrol.PermissionsService = (*MockPermissionsService)(nil)
+var _ accesscontrol.PermissionsService = new(MockPermissionsService)
 
 func NewMockedPermissionsService() *MockPermissionsService {
 	return &MockPermissionsService{}

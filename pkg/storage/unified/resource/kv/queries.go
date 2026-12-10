@@ -119,22 +119,16 @@ func (qb *queryBuilder) buildBatchGetQuery(keyPaths []string) (string, []interfa
 	argIdx := 1
 
 	for i, kp := range keyPaths {
-		idxPlaceholder := qb.dialect.Placeholder(argIdx)
-		if qb.dialect.Name() == "postgres" {
-			// PostgreSQL otherwise infers the untyped UNION column as text, which
-			// makes the requested indexes sort lexicographically.
-			idxPlaceholder = fmt.Sprintf("CAST(%s AS BIGINT)", idxPlaceholder)
-		}
 		if i == 0 {
 			unionParts = append(unionParts, fmt.Sprintf(
 				"SELECT %s AS idx, %s AS key_path",
-				idxPlaceholder,
+				qb.dialect.Placeholder(argIdx),
 				qb.dialect.Placeholder(argIdx+1),
 			))
 		} else {
 			unionParts = append(unionParts, fmt.Sprintf(
 				"UNION ALL SELECT %s, %s",
-				idxPlaceholder,
+				qb.dialect.Placeholder(argIdx),
 				qb.dialect.Placeholder(argIdx+1),
 			))
 		}

@@ -357,7 +357,7 @@ func (f fsPathSeparatorFiles) Files() ([]string, error) {
 		return nil, err
 	}
 	const osSepStr = string(filepath.Separator)
-	for i := range files {
+	for i := 0; i < len(files); i++ {
 		files[i] = strings.ReplaceAll(files[i], osSepStr, f.separator)
 	}
 	return files, nil

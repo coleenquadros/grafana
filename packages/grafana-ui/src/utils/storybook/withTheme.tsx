@@ -11,10 +11,7 @@ interface ThemeableStoryProps {
   handleSassThemeChange: SassThemeChangeHandler;
 }
 const ThemeableStory = ({ children, handleSassThemeChange, themeId }: React.PropsWithChildren<ThemeableStoryProps>) => {
-  let theme = getThemeById(themeId);
-  if (theme.name === 'Visual Refresh (Light)' || theme.name === 'Visual Refresh (Dark)') {
-    theme.flags.visualDesignRefresh = true;
-  }
+  const theme = getThemeById(themeId);
 
   handleSassThemeChange(theme);
 
@@ -24,7 +21,7 @@ const ThemeableStory = ({ children, handleSassThemeChange, themeId }: React.Prop
   }
 
   body {
-    background: ${theme.colors.background.page};
+    background: ${theme.colors.background.primary};
   }
   `;
 

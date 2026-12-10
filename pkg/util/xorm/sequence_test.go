@@ -88,12 +88,12 @@ func TestConcurrentSequenceAccess(t *testing.T) {
 
 	ctx := context.Background()
 
-	for i := range numRoutines {
+	for i := 0; i < numRoutines; i++ {
 		wg.Add(1)
 		go func(routineID int) {
 			defer wg.Done()
 
-			for j := range valuesPerRoutine {
+			for j := 0; j < valuesPerRoutine; j++ {
 				val, err := sg.Next(ctx, "test", "concurrent")
 				require.NoError(t, err)
 

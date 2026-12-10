@@ -1,5 +1,6 @@
 import { capitalize } from 'lodash';
 import { useId, useMemo } from 'react';
+import { useObservable } from 'react-use';
 import { type Observable, of } from 'rxjs';
 
 import {
@@ -8,7 +9,6 @@ import {
   type StandardEditorsRegistryItem,
   type FrameMatcher,
 } from '@grafana/data';
-import { useObservable } from '@grafana/data/unstable';
 import { t } from '@grafana/i18n';
 import {
   type ScaleDimensionConfig,
@@ -47,10 +47,7 @@ interface StyleEditorOptions {
   frameMatcher?: FrameMatcher;
 }
 
-type EditorProps = StandardEditorProps<StyleConfig, StyleEditorOptions>;
-type Props = Omit<EditorProps, 'item'> & {
-  item: Pick<EditorProps['item'], 'settings'>;
-};
+type Props = StandardEditorProps<StyleConfig, StyleEditorOptions>;
 
 export const StyleEditor = (props: Props) => {
   const { value, onChange, item } = props;

@@ -1,7 +1,17 @@
 import { type performanceUtils } from '@grafana/scenes';
 
 import { registerPerformanceObserver } from './performanceUtils';
-import { sendRenderComplete } from './sendRenderComplete';
+
+interface MessageEventPayloadMap {
+  REPORT_RENDER_COMPLETE: { success: boolean };
+}
+
+type MessageEventType = keyof MessageEventPayloadMap;
+
+interface RenderBindingMessage<T extends MessageEventType> {
+  type: T;
+  data: MessageEventPayloadMap[T];
+}
 
 /**
  * Performance observer that signals to the grafana-image-renderer when a dashboard
@@ -17,7 +27,7 @@ import { sendRenderComplete } from './sendRenderComplete';
 export class ReportRenderReadinessObserver implements performanceUtils.ScenePerformanceObserver {
   onDashboardInteractionComplete = (data: performanceUtils.DashboardInteractionCompleteData): void => {
     if (data.interactionType === 'dashboard_view') {
-      sendRenderComplete(true);
+      sendMessageEvent('REPORT_RENDER_COMPLETE', { success: true });
     }
   };
 }
@@ -30,3 +40,20 @@ export function initializeReportRenderReadinessObserver(): void {
     registerPerformanceObserver(instance, 'RRO');
   }
 }
+
+const createMessageEvent = <T extends MessageEventType>(
+  eventType: T,
+  data: MessageEventPayloadMap[T]
+): RenderBindingMessage<T> => {
+  return {
+    type: eventType,
+    data,
+  };
+};
+
+const sendMessageEvent = <T extends MessageEventType>(eventType: T, data: MessageEventPayloadMap[T]) => {
+  // check if chromedp binding exists. It only takes a string argument.
+  if (window.__grafanaImageRendererMessageChannel) {
+    window.__grafanaImageRendererMessageChannel(JSON.stringify(createMessageEvent(eventType, data)));
+  }
+};

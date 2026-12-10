@@ -19,22 +19,18 @@ func TestExportedResourceCollector(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("captures successfully exported resources", func(t *testing.T) {
-		// Build each result once and use it for both the expectation and the call:
-		// the result carries a construction timestamp, so a freshly rebuilt copy
-		// would not compare equal.
-		dash1 := jobs.NewGVKResult("dash-1", dashboardGVK).
-			WithAction(repository.FileActionCreated).Build()
-		dash2 := jobs.NewGVKResult("dash-2", dashboardGVK).
-			WithAction(repository.FileActionCreated).Build()
-
 		inner := jobs.NewMockJobProgressRecorder(t)
-		inner.EXPECT().Record(ctx, dash1)
-		inner.EXPECT().Record(ctx, dash2)
+		inner.EXPECT().Record(ctx, jobs.NewGVKResult("dash-1", dashboardGVK).
+			WithAction(repository.FileActionCreated).Build())
+		inner.EXPECT().Record(ctx, jobs.NewGVKResult("dash-2", dashboardGVK).
+			WithAction(repository.FileActionCreated).Build())
 
 		collector := newExportedResourceCollector(inner)
 
-		collector.Record(ctx, dash1)
-		collector.Record(ctx, dash2)
+		collector.Record(ctx, jobs.NewGVKResult("dash-1", dashboardGVK).
+			WithAction(repository.FileActionCreated).Build())
+		collector.Record(ctx, jobs.NewGVKResult("dash-2", dashboardGVK).
+			WithAction(repository.FileActionCreated).Build())
 
 		allowlist := collector.ExportedResources()
 		require.NotNil(t, allowlist)
@@ -44,46 +40,44 @@ func TestExportedResourceCollector(t *testing.T) {
 	})
 
 	t.Run("ignores failed exports", func(t *testing.T) {
-		dash1 := jobs.NewGVKResult("dash-1", dashboardGVK).
-			WithAction(repository.FileActionIgnored).
-			WithError(assert.AnError).Build()
-
 		inner := jobs.NewMockJobProgressRecorder(t)
-		inner.EXPECT().Record(ctx, dash1)
+		inner.EXPECT().Record(ctx, jobs.NewGVKResult("dash-1", dashboardGVK).
+			WithAction(repository.FileActionIgnored).
+			WithError(assert.AnError).Build())
 
 		collector := newExportedResourceCollector(inner)
 
-		collector.Record(ctx, dash1)
+		collector.Record(ctx, jobs.NewGVKResult("dash-1", dashboardGVK).
+			WithAction(repository.FileActionIgnored).
+			WithError(assert.AnError).Build())
 
 		allowlist := collector.ExportedResources()
 		assert.False(t, allowlist.Contains(resources.ResourceIdentifier{Name: "dash-1", Group: "dashboard.grafana.app", Kind: "Dashboard"}))
 	})
 
 	t.Run("ignores ignored resources", func(t *testing.T) {
-		dash1 := jobs.NewGVKResult("dash-1", dashboardGVK).
-			WithAction(repository.FileActionIgnored).Build()
-
 		inner := jobs.NewMockJobProgressRecorder(t)
-		inner.EXPECT().Record(ctx, dash1)
+		inner.EXPECT().Record(ctx, jobs.NewGVKResult("dash-1", dashboardGVK).
+			WithAction(repository.FileActionIgnored).Build())
 
 		collector := newExportedResourceCollector(inner)
 
-		collector.Record(ctx, dash1)
+		collector.Record(ctx, jobs.NewGVKResult("dash-1", dashboardGVK).
+			WithAction(repository.FileActionIgnored).Build())
 
 		allowlist := collector.ExportedResources()
 		assert.False(t, allowlist.Contains(resources.ResourceIdentifier{Name: "dash-1", Group: "dashboard.grafana.app", Kind: "Dashboard"}))
 	})
 
 	t.Run("ignores results without a name", func(t *testing.T) {
-		noName := jobs.NewResourceResult().
-			WithAction(repository.FileActionCreated).Build()
-
 		inner := jobs.NewMockJobProgressRecorder(t)
-		inner.EXPECT().Record(ctx, noName)
+		inner.EXPECT().Record(ctx, jobs.NewResourceResult().
+			WithAction(repository.FileActionCreated).Build())
 
 		collector := newExportedResourceCollector(inner)
 
-		collector.Record(ctx, noName)
+		collector.Record(ctx, jobs.NewResourceResult().
+			WithAction(repository.FileActionCreated).Build())
 
 		allowlist := collector.ExportedResources()
 		assert.False(t, allowlist.Contains(resources.ResourceIdentifier{Name: "", Group: "", Kind: ""}))

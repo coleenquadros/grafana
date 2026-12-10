@@ -1,8 +1,7 @@
 import { lazy, Suspense, useMemo } from 'react';
 
 import { applyFieldOverrides, type PrometheusQueryResultsV1Props } from '@grafana/data';
-import { getTemplateSrv } from '@grafana/runtime';
-import { useTheme2 } from '@grafana/ui';
+import { config, getTemplateSrv } from '@grafana/runtime';
 
 const RawPrometheusContainerPureLazy = lazy(() =>
   import('./RawPrometheusContainerPure').then((m) => ({ default: m.RawPrometheusContainerPure }))
@@ -36,7 +35,6 @@ const RawPrometheusContainerPureLazy = lazy(() =>
 export const PrometheusQueryResultsContainer = (props: PrometheusQueryResultsV1Props) => {
   const width = props.width ?? 800;
   const timeZone = props.timeZone ?? 'browser';
-  const theme = useTheme2();
 
   // Memoize applyFieldOverrides to avoid expensive operations on every render
   const processedData = useMemo(() => {
@@ -45,14 +43,14 @@ export const PrometheusQueryResultsContainer = (props: PrometheusQueryResultsV1P
       return applyFieldOverrides({
         data: tableResult,
         timeZone,
-        theme,
+        theme: config.theme2,
         replaceVariables: getTemplateSrv().replace.bind(getTemplateSrv()),
         fieldConfig: { defaults: {}, overrides: [] },
         dataLinkPostProcessor: props.dataLinkPostProcessor,
       });
     }
     return tableResult;
-  }, [props.tableResult, timeZone, props.dataLinkPostProcessor, theme]);
+  }, [props.tableResult, timeZone, props.dataLinkPostProcessor]);
 
   return (
     <Suspense fallback={null}>

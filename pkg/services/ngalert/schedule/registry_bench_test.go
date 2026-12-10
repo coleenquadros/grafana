@@ -5,7 +5,8 @@ import (
 	"io"
 	"math/rand"
 	"testing"
-	"uuid"
+
+	"github.com/google/uuid"
 
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
@@ -18,7 +19,7 @@ func BenchmarkRuleWithFolderFingerprint(b *testing.B) {
 			rule.Data = append(rule.Data, gen.GenerateQuery())
 		}
 	}).GenerateManyRef(b.N)
-	folder := uuid.NewV4().String()
+	folder := uuid.NewString()
 	b.ReportAllocs()
 	b.ResetTimer()
 	var f fingerprint

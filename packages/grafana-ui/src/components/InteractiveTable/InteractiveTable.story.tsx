@@ -1,4 +1,4 @@
-import { type Meta, type StoryFn, type StoryObj } from '@storybook/react';
+import { type Meta, type StoryFn, type StoryObj } from '@storybook/react-webpack5';
 import { useCallback, useMemo, useState } from 'react';
 import { type CellProps } from 'react-table';
 
@@ -272,8 +272,6 @@ export const WithHeaderTooltips: TableStoryObj = {
   },
 };
 
-const collator = new Intl.Collator();
-
 export const WithControlledSort: StoryFn<typeof InteractiveTable> = (args) => {
   const [data, setData] = useState(pageableData);
 
@@ -291,9 +289,9 @@ export const WithControlledSort: StoryFn<typeof InteractiveTable> = (args) => {
         // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
         const bData = b[sort.id as keyof Omit<CarData, 'age' | 'car'>];
         if (sort.desc) {
-          return collator.compare(bData, aData);
+          return bData.localeCompare(aData);
         }
-        return collator.compare(aData, bData);
+        return aData.localeCompare(bData);
       });
       setData(newData);
     }, 300);

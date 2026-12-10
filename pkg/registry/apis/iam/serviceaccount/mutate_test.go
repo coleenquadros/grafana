@@ -9,7 +9,7 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 )
 
-func TestMutateOnCreateAndUpdate(t *testing.T) {
+func TestMutateOnCreate(t *testing.T) {
 	ctx := request.WithNamespace(context.Background(), "default")
 
 	testCases := []struct {
@@ -61,7 +61,7 @@ func TestMutateOnCreateAndUpdate(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := MutateOnCreateAndUpdate(ctx, tc.inputSA)
+			err := MutateOnCreate(ctx, tc.inputSA)
 			require.NoError(t, err)
 			require.Equal(t, tc.expectedRole, tc.inputSA.Spec.Role)
 		})

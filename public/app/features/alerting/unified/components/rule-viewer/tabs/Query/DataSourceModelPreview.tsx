@@ -1,11 +1,10 @@
 import { dump } from 'js-yaml';
 import * as React from 'react';
 
-import { isSupportedExternalPrometheusFlavoredRulesSourceType } from '@grafana/alerting/internal';
-import { type DataSourceInstanceListItem } from '@grafana/data';
+import { type DataSourceInstanceSettings } from '@grafana/data';
 import { type AlertDataQuery } from 'app/types/unified-alerting-dto';
 
-import { DataSourceType } from '../../../../utils/datasource';
+import { DataSourceType, isSupportedExternalPrometheusFlavoredRulesSourceType } from '../../../../utils/datasource';
 import { isPromOrLokiQuery } from '../../../../utils/rule-form';
 
 import { SQLQueryPreview, isSQLLikeQuery } from './SQLQueryPreview';
@@ -15,7 +14,7 @@ const LokiQueryPreview = React.lazy(() => import('./LokiQueryPreview'));
 
 interface DatasourceModelPreviewProps {
   model: AlertDataQuery;
-  dataSource: DataSourceInstanceListItem;
+  dataSource: DataSourceInstanceSettings;
 }
 
 function DatasourceModelPreview({ model, dataSource: datasource }: DatasourceModelPreviewProps): React.ReactNode {

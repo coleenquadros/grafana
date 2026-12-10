@@ -416,14 +416,14 @@ describe('InlineField', () => {
   });
 
   describe('FileDropzone', () => {
-    it('associates with the field label correctly when no id is set', async () => {
+    it('associates with the field label correctly when no id is set', () => {
       render(
         <InlineField label="My label">
           <FileDropzone />
         </InlineField>
       );
 
-      expect(await screen.findByLabelText('My label')).toBeInTheDocument();
+      expect(screen.getByLabelText('My label')).toBeInTheDocument();
     });
   });
 

@@ -105,15 +105,16 @@ func createGitRepoWithSyncEnabled(
 	initialFiles map[string][]byte,
 ) (*gittest.RemoteRepository, *gittest.LocalRepo) {
 	t.Helper()
+	ctx := context.Background()
 
 	gitServer := h.GitServer()
-	user, err := gitServer.CreateUser(t.Context())
+	user, err := gitServer.CreateUser(ctx)
 	require.NoError(t, err, "failed to create git user")
 
-	remote, err := gitServer.CreateRepo(t.Context(), repoName, user)
+	remote, err := gitServer.CreateRepo(ctx, repoName, user)
 	require.NoError(t, err, "failed to create git remote repository")
 
-	local, err := gittest.NewLocalRepo(t.Context())
+	local, err := gittest.NewLocalRepo(ctx)
 	require.NoError(t, err, "failed to create git local repository")
 	t.Cleanup(func() {
 		if err := local.Cleanup(); err != nil {
@@ -150,7 +151,7 @@ func createGitRepoWithSyncEnabled(
 		"WorkflowsJSON":       `[]`,
 	})
 
-	_, err = h.Repositories.Resource.Create(t.Context(), repoObj, metav1.CreateOptions{})
+	_, err = h.Repositories.Resource.Create(ctx, repoObj, metav1.CreateOptions{})
 	require.NoError(t, err, "failed to create repository")
 
 	h.WaitForHealthyRepository(t, repoName)

@@ -368,11 +368,7 @@ func (hs *HTTPServer) applyUserInvite(ctx context.Context, usr *user.User, invit
 }
 
 // swagger:response SMTPNotEnabledError
-type SMTPNotEnabledError struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type SMTPNotEnabledError PreconditionFailedError
 
 // swagger:parameters addOrgInvite
 type AddInviteParams struct {

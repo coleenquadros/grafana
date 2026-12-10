@@ -1,4 +1,3 @@
-import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { Button, Stack } from '@grafana/ui';
 
@@ -21,19 +20,10 @@ export function WizardButtonBar({
 }: WizardButtonBarProps) {
   return (
     <Stack gap={2} justifyContent="flex-end">
-      <Button
-        variant="secondary"
-        onClick={onPrevious}
-        disabled={isPreviousDisabled}
-        data-testid={selectors.pages.Provisioning.Wizard.previousButton}
-      >
+      <Button variant="secondary" onClick={onPrevious} disabled={isPreviousDisabled}>
         {previousText}
       </Button>
-      <Button
-        type="submit"
-        disabled={isNextDisabled || isSubmitting}
-        data-testid={selectors.pages.Provisioning.Wizard.nextButton}
-      >
+      <Button type="submit" disabled={isNextDisabled || isSubmitting}>
         {isSubmitting ? t('provisioning.wizard-content.button-submitting', 'Submitting...') : nextText}
       </Button>
     </Stack>

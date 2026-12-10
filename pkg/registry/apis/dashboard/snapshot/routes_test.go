@@ -30,26 +30,16 @@ import (
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/dashboardsnapshots"
 	"github.com/grafana/grafana/pkg/services/user"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
-func testReadFromLegacy(context.Context) (bool, error) { return false, nil }
-
-func snapshotCreatorForTest(orgID int64) *user.SignedInUser {
-	return &user.SignedInUser{UserID: 1, OrgID: orgID, Permissions: map[int64]map[string][]string{
-		orgID: {
-			dashboards.ActionSnapshotsCreate: {""},
-			dashboards.ActionDashboardsRead:  {"dashboards:uid:*"},
-		},
-	}}
-}
-
 func TestCreateSnapshotDashboardValidation(t *testing.T) {
-	setKubernetesSnapshotsToggle(t, true)
 	const orgID int64 = 1
 	namespace := authlib.OrgNamespaceFormatter(orgID)
 
-	testUser := snapshotCreatorForTest(orgID)
+	testUser := &user.SignedInUser{
+		UserID: 1,
+		OrgID:  orgID,
+	}
 
 	tests := []struct {
 		name               string
@@ -142,8 +132,6 @@ func TestCreateSnapshotDashboardValidation(t *testing.T) {
 				map[string]common.OpenAPIDefinition{},
 				tt.setupStorageMock(t),
 				dashboardService,
-				nil,
-				testReadFromLegacy,
 			)
 
 			// Find the create handler (first namespace route)
@@ -172,60 +160,14 @@ func TestCreateSnapshotDashboardValidation(t *testing.T) {
 	}
 }
 
-func TestCreateSnapshotBlobWritesFollowStorageMode(t *testing.T) {
-	setKubernetesSnapshotsToggle(t, true)
-	const orgID int64 = 1
-	namespace := authlib.OrgNamespaceFormatter(orgID)
-	dashboardService := dashboards.NewFakeDashboardService(t)
-	dashboardService.On("GetDashboard", mock.Anything, &dashboards.GetDashboardQuery{
-		UID: "valid-uid", OrgID: orgID,
-	}).Return(&dashboards.Dashboard{UID: "valid-uid", OrgID: orgID}, nil)
-
-	storage := grafanarest.NewMockStorage(t)
-	storage.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-		Run(func(args mock.Arguments) {
-			snap := args.Get(1).(*dashv0.Snapshot)
-			if snap.Blobs.Dashboard != nil {
-				require.Nil(t, snap.Spec.Dashboard)
-			} else {
-				require.NotNil(t, snap.Spec.Dashboard)
-			}
-		}).Return(&dashv0.Snapshot{}, nil)
-	blobs := &fakeBlobStore{putRsp: &resourcepb.PutBlobResponse{Uid: "blob-1", MimeType: "application/json"}}
-	unified := false
-	routes := GetRoutes(
-		dashv0.SnapshotSharingOptions{SnapshotsEnabled: true},
-		acmock.New().WithPermissions([]accesscontrol.Permission{{Action: dashboards.ActionSnapshotsCreate}}),
-		map[string]common.OpenAPIDefinition{},
-		func() rest.Storage { return storage }, dashboardService, blobs,
-		func(context.Context) (bool, error) { return unified, nil },
-	)
-
-	for _, enabled := range []bool{false, true} {
-		unified = enabled
-		blobs.put = nil
-		body := []byte(`{"dashboard":{"uid":"valid-uid","title":"test"},"name":"test snapshot"}`)
-		req := httptest.NewRequest(http.MethodPost, "/snapshots/create", bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		req = req.WithContext(identity.WithRequester(req.Context(), snapshotCreatorForTest(orgID)))
-		req = mux.SetURLVars(req, map[string]string{"namespace": namespace})
-		recorder := httptest.NewRecorder()
-		routes.Namespace[0].Handler(recorder, req)
-		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
-		if enabled {
-			require.NotNil(t, blobs.put)
-		} else {
-			require.Nil(t, blobs.put)
-		}
-	}
-}
-
 func TestCreateSnapshotDuplicateKeyReturns409(t *testing.T) {
-	setKubernetesSnapshotsToggle(t, true)
 	const orgID int64 = 1
 	namespace := authlib.OrgNamespaceFormatter(orgID)
 
-	testUser := snapshotCreatorForTest(orgID)
+	testUser := &user.SignedInUser{
+		UserID: 1,
+		OrgID:  orgID,
+	}
 
 	dashboardService := dashboards.NewFakeDashboardService(t)
 	dashboardService.On("GetDashboard", mock.Anything, &dashboards.GetDashboardQuery{
@@ -245,8 +187,6 @@ func TestCreateSnapshotDuplicateKeyReturns409(t *testing.T) {
 		map[string]common.OpenAPIDefinition{},
 		func() rest.Storage { return mockStorage },
 		dashboardService,
-		nil,
-		testReadFromLegacy,
 	)
 
 	require.NotEmpty(t, routes.Namespace)
@@ -274,7 +214,6 @@ func TestCreateSnapshotDuplicateKeyReturns409(t *testing.T) {
 }
 
 func TestCreateSnapshotPublicMode(t *testing.T) {
-	setKubernetesSnapshotsToggle(t, true)
 	const orgID int64 = 1
 	namespace := authlib.OrgNamespaceFormatter(orgID)
 
@@ -329,8 +268,6 @@ func TestCreateSnapshotPublicMode(t *testing.T) {
 				map[string]common.OpenAPIDefinition{},
 				func() rest.Storage { return mockStorage },
 				dashboardService,
-				nil,
-				testReadFromLegacy,
 			)
 
 			bodyBytes, err := json.Marshal(tt.body)
@@ -356,7 +293,6 @@ func TestCreateSnapshotPublicMode(t *testing.T) {
 }
 
 func TestCreateSnapshotPublicModeRejectsExternal(t *testing.T) {
-	setKubernetesSnapshotsToggle(t, true)
 	const orgID int64 = 1
 	namespace := authlib.OrgNamespaceFormatter(orgID)
 
@@ -374,8 +310,6 @@ func TestCreateSnapshotPublicModeRejectsExternal(t *testing.T) {
 		map[string]common.OpenAPIDefinition{},
 		func() rest.Storage { return mockStorage },
 		dashboardService,
-		nil,
-		testReadFromLegacy,
 	)
 
 	body := map[string]any{
@@ -402,10 +336,10 @@ func TestCreateExternalSnapshot(t *testing.T) {
 	const orgID int64 = 1
 	namespace := authlib.OrgNamespaceFormatter(orgID)
 
-	testUser := snapshotCreatorForTest(orgID)
-
-	// externalSnapshotsK8SAPIPush ON: handler pushes to the external K8s endpoint.
-	setExternalSnapshotsK8SAPIPushToggle(t, true)
+	testUser := &user.SignedInUser{
+		UserID: 1,
+		OrgID:  orgID,
+	}
 
 	t.Run("sends request to external server K8s endpoint with Bearer token", func(t *testing.T) {
 		var receivedReq *http.Request
@@ -446,8 +380,6 @@ func TestCreateExternalSnapshot(t *testing.T) {
 			map[string]common.OpenAPIDefinition{},
 			func() rest.Storage { return mockStorage },
 			dashboardService,
-			nil,
-			testReadFromLegacy,
 		)
 
 		body, _ := json.Marshal(map[string]any{
@@ -508,8 +440,6 @@ func TestCreateExternalSnapshot(t *testing.T) {
 			map[string]common.OpenAPIDefinition{},
 			func() rest.Storage { return nil },
 			dashboardService,
-			nil,
-			testReadFromLegacy,
 		)
 
 		body, _ := json.Marshal(map[string]any{
@@ -554,8 +484,6 @@ func TestCreateExternalSnapshot(t *testing.T) {
 			map[string]common.OpenAPIDefinition{},
 			func() rest.Storage { return nil },
 			dashboardService,
-			nil,
-			testReadFromLegacy,
 		)
 
 		body, _ := json.Marshal(map[string]any{
@@ -588,8 +516,6 @@ func TestCreateExternalSnapshot(t *testing.T) {
 			map[string]common.OpenAPIDefinition{},
 			func() rest.Storage { return nil },
 			dashboardService,
-			nil,
-			testReadFromLegacy,
 		)
 
 		body, _ := json.Marshal(map[string]any{
@@ -641,8 +567,6 @@ func TestCreateExternalSnapshot(t *testing.T) {
 			map[string]common.OpenAPIDefinition{},
 			func() rest.Storage { return mockStorage },
 			dashboardService,
-			nil,
-			testReadFromLegacy,
 		)
 
 		body, _ := json.Marshal(map[string]any{
@@ -660,212 +584,10 @@ func TestCreateExternalSnapshot(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, recorder.Code)
 		assert.Empty(t, receivedReq.Header.Get("Authorization"))
-	})
-}
-
-func TestCreateExternalSnapshotLegacy(t *testing.T) {
-	const orgID int64 = 1
-	namespace := authlib.OrgNamespaceFormatter(orgID)
-
-	testUser := snapshotCreatorForTest(orgID)
-
-	// externalSnapshotsK8SAPIPush OFF: handler pushes to the legacy /api/snapshots
-	// endpoint on the external server.
-	setExternalSnapshotsK8SAPIPushToggle(t, false)
-
-	t.Run("sends unauthenticated request to external server legacy endpoint", func(t *testing.T) {
-		var receivedReq *http.Request
-		var receivedBody map[string]any
-		externalServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			receivedReq = r
-			_ = json.NewDecoder(r.Body).Decode(&receivedBody)
-			w.Header().Set("Content-Type", "application/json")
-			// Legacy response shape uses `url` / `deleteUrl` (lowercase).
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"key":       "ext-key",
-				"deleteKey": "ext-delete-key",
-				"url":       "https://external.example.com/dashboard/snapshot/ext-key",
-				"deleteUrl": "https://external.example.com/api/snapshots-delete/ext-delete-key",
-			})
-		}))
-		defer externalServer.Close()
-
-		// Even if a token is configured, the legacy /api/snapshots endpoint is fully
-		// public and the handler must not send Authorization.
-		options := dashv0.SnapshotSharingOptions{
-			SnapshotsEnabled:      true,
-			ExternalEnabled:       true,
-			ExternalSnapshotURL:   externalServer.URL,
-			ExternalSnapshotToken: "ignored-token",
-		}
-
-		dashboardService := dashboards.NewFakeDashboardService(t)
-		dashboardService.On("GetDashboard", mock.Anything, &dashboards.GetDashboardQuery{
-			UID:   "dash-1",
-			OrgID: orgID,
-		}).Return(&dashboards.Dashboard{UID: "dash-1", OrgID: orgID}, nil)
-
-		mockStorage := grafanarest.NewMockStorage(t)
-		mockStorage.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-			Return(&dashv0.Snapshot{}, nil)
-
-		routes := GetRoutes(
-			options,
-			acmock.New().WithPermissions([]accesscontrol.Permission{{Action: dashboards.ActionSnapshotsCreate}}),
-			map[string]common.OpenAPIDefinition{},
-			func() rest.Storage { return mockStorage },
-			dashboardService,
-			nil,
-			testReadFromLegacy,
-		)
-
-		body, _ := json.Marshal(map[string]any{
-			"dashboard": map[string]any{"uid": "dash-1", "title": "test"},
-			"name":      "external snapshot",
-			"expires":   3600,
-			"external":  true,
-		})
-
-		req := httptest.NewRequest(http.MethodPost, "/snapshots/create", bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		req = req.WithContext(identity.WithRequester(req.Context(), testUser))
-		req = mux.SetURLVars(req, map[string]string{"namespace": namespace})
-
-		recorder := httptest.NewRecorder()
-		routes.Namespace[0].Handler(recorder, req)
-
-		assert.Equal(t, http.StatusOK, recorder.Code)
-		assert.Empty(t, receivedReq.Header.Get("Authorization"))
-		assert.Equal(t, "/api/snapshots", receivedReq.URL.Path)
-		assert.Equal(t, "external snapshot", receivedBody["name"])
-
-		// The legacy response shape should be mapped onto DashboardCreateResponse.
-		var resp dashv0.DashboardCreateResponse
-		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
-		assert.Equal(t, "ext-delete-key", resp.DeleteKey)
-		assert.Equal(t, "https://external.example.com/dashboard/snapshot/ext-key", resp.URL)
-	})
-
-	t.Run("returns 502 on non-200 response from external server", func(t *testing.T) {
-		externalServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusInternalServerError)
-		}))
-		defer externalServer.Close()
-
-		options := dashv0.SnapshotSharingOptions{
-			SnapshotsEnabled:    true,
-			ExternalEnabled:     true,
-			ExternalSnapshotURL: externalServer.URL,
-		}
-
-		dashboardService := dashboards.NewFakeDashboardService(t)
-		dashboardService.On("GetDashboard", mock.Anything, &dashboards.GetDashboardQuery{
-			UID:   "dash-1",
-			OrgID: orgID,
-		}).Return(&dashboards.Dashboard{UID: "dash-1", OrgID: orgID}, nil)
-
-		routes := GetRoutes(
-			options,
-			acmock.New().WithPermissions([]accesscontrol.Permission{{Action: dashboards.ActionSnapshotsCreate}}),
-			map[string]common.OpenAPIDefinition{},
-			func() rest.Storage { return nil },
-			dashboardService,
-			nil,
-			testReadFromLegacy,
-		)
-
-		body, _ := json.Marshal(map[string]any{
-			"dashboard": map[string]any{"uid": "dash-1", "title": "test"},
-			"external":  true,
-		})
-
-		req := httptest.NewRequest(http.MethodPost, "/snapshots/create", bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		req = req.WithContext(identity.WithRequester(req.Context(), testUser))
-		req = mux.SetURLVars(req, map[string]string{"namespace": namespace})
-
-		recorder := httptest.NewRecorder()
-		routes.Namespace[0].Handler(recorder, req)
-
-		assert.Equal(t, http.StatusBadGateway, recorder.Code)
-	})
-}
-
-func TestDeleteExternalSnapshotLegacy(t *testing.T) {
-	t.Run("rebuilds K8s-format URL into legacy GET endpoint", func(t *testing.T) {
-		var receivedReq *http.Request
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			receivedReq = r
-			w.WriteHeader(http.StatusOK)
-		}))
-		defer server.Close()
-
-		// Preserve a configured base path while changing the endpoint format.
-		err := deleteExternalSnapshotLegacy(server.URL + "/snapshots/apis/dashboard.grafana.app/v0alpha1/namespaces/default/snapshots/delete/abc")
-		require.NoError(t, err)
-		require.NotNil(t, receivedReq)
-		assert.Equal(t, http.MethodGet, receivedReq.Method)
-		assert.Equal(t, "/snapshots/api/snapshots-delete/abc", receivedReq.URL.Path)
-	})
-
-	t.Run("passes through legacy-format URL unchanged", func(t *testing.T) {
-		var receivedReq *http.Request
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			receivedReq = r
-			w.WriteHeader(http.StatusOK)
-		}))
-		defer server.Close()
-
-		err := deleteExternalSnapshotLegacy(server.URL + "/api/snapshots-delete/xyz")
-		require.NoError(t, err)
-		assert.Equal(t, "/api/snapshots-delete/xyz", receivedReq.URL.Path)
-	})
-
-	t.Run("returns auth error on 401", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusUnauthorized)
-		}))
-		defer server.Close()
-
-		err := deleteExternalSnapshotLegacy(server.URL + "/api/snapshots-delete/k")
-		require.Error(t, err)
-	})
-
-	t.Run("treats 404 as success for idempotent double-delete", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusNotFound)
-		}))
-		defer server.Close()
-
-		err := deleteExternalSnapshotLegacy(server.URL + "/api/snapshots-delete/already-gone")
-		require.NoError(t, err)
-	})
-
-	t.Run("treats 500 'Failed to get dashboard snapshot' as success for older hosts", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusInternalServerError)
-			_ = json.NewEncoder(w).Encode(map[string]any{"message": "Failed to get dashboard snapshot"})
-		}))
-		defer server.Close()
-
-		err := deleteExternalSnapshotLegacy(server.URL + "/api/snapshots-delete/already-gone")
-		require.NoError(t, err)
-	})
-
-	t.Run("returns error on 500 with a different message", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusInternalServerError)
-			_ = json.NewEncoder(w).Encode(map[string]any{"message": "some other error"})
-		}))
-		defer server.Close()
-
-		err := deleteExternalSnapshotLegacy(server.URL + "/api/snapshots-delete/k")
-		require.Error(t, err)
 	})
 }
 
 func TestHandleDeleteByKey(t *testing.T) {
-	setKubernetesSnapshotsToggle(t, true)
 	const orgID int64 = 1
 	namespace := authlib.OrgNamespaceFormatter(orgID)
 	testUser := &user.SignedInUser{
@@ -883,32 +605,14 @@ func TestHandleDeleteByKey(t *testing.T) {
 
 		listed := dashv0.Snapshot{}
 		listed.Name = snapshotName
-		listed.Namespace = namespace
-		listed.Spec.DeleteKey = new(deleteKey)
-		listed.Spec.Dashboard = map[string]any{"uid": "unreadable-source"}
-		listed.SetCreatedBy("user:another-user")
 
 		mockStorage := grafanarest.NewMockStorage(t)
 		mockStorage.On("List", mock.Anything, mock.MatchedBy(func(opts *internalversion.ListOptions) bool {
 			return opts != nil && opts.FieldSelector != nil &&
 				opts.FieldSelector.String() == "spec.deleteKey="+deleteKey
-		})).Run(func(args mock.Arguments) {
-			info, ok := authlib.AuthInfoFrom(args.Get(0).(context.Context))
-			require.True(t, ok)
-			require.Equal(t, namespace, info.GetNamespace())
-			requester, err := identity.GetRequester(args.Get(0).(context.Context))
-			require.NoError(t, err)
-			require.True(t, requester.IsIdentityType(authlib.TypeAccessPolicy))
-		}).Return(&dashv0.SnapshotList{Items: []dashv0.Snapshot{listed}}, nil)
+		})).Return(&dashv0.SnapshotList{Items: []dashv0.Snapshot{listed}}, nil)
 		mockStorage.On("Delete", mock.Anything, snapshotName, mock.Anything, mock.Anything).
-			Run(func(args mock.Arguments) {
-				info, ok := authlib.AuthInfoFrom(args.Get(0).(context.Context))
-				require.True(t, ok)
-				require.Equal(t, namespace, info.GetNamespace())
-				requester, err := identity.GetRequester(args.Get(0).(context.Context))
-				require.NoError(t, err)
-				require.True(t, requester.IsIdentityType(authlib.TypeAccessPolicy))
-			}).Return(&dashv0.Snapshot{}, true, nil)
+			Return(&dashv0.Snapshot{}, true, nil)
 
 		routes := GetRoutes(
 			dashv0.SnapshotSharingOptions{SnapshotsEnabled: true},
@@ -916,8 +620,6 @@ func TestHandleDeleteByKey(t *testing.T) {
 			map[string]common.OpenAPIDefinition{},
 			func() rest.Storage { return mockStorage },
 			dashboards.NewFakeDashboardService(t),
-			nil,
-			testReadFromLegacy,
 		)
 
 		req := httptest.NewRequest(http.MethodDelete, "/snapshots/delete/"+deleteKey, nil)
@@ -942,8 +644,6 @@ func TestHandleDeleteByKey(t *testing.T) {
 			map[string]common.OpenAPIDefinition{},
 			func() rest.Storage { return mockStorage },
 			dashboards.NewFakeDashboardService(t),
-			nil,
-			testReadFromLegacy,
 		)
 
 		req := httptest.NewRequest(http.MethodDelete, "/snapshots/delete/missing-key", nil)
@@ -966,8 +666,6 @@ func TestHandleDeleteByKey(t *testing.T) {
 			map[string]common.OpenAPIDefinition{},
 			func() rest.Storage { return mockStorage },
 			dashboards.NewFakeDashboardService(t),
-			nil,
-			testReadFromLegacy,
 		)
 
 		req := httptest.NewRequest(http.MethodDelete, "/snapshots/delete/some-key", nil)
@@ -1054,13 +752,10 @@ func TestStripSensitiveFields(t *testing.T) {
 				Dashboard: dashboard,
 			},
 		}
-		snap.Spec.ExternalUrl = new("https://example.com/dashboard/snapshot/public-key")
-		snap.Spec.ExternalDeleteUrl = new("https://delete.example.com/private/secret")
-		stripped, err := stripSensitiveFields(snap)
-		require.NoError(t, err)
+		result := stripSensitiveFields(snap)
+		stripped := result.(*dashv0.Snapshot)
 		assert.Nil(t, stripped.Spec.DeleteKey)
 		assert.Nil(t, stripped.Spec.Dashboard)
-		assert.Empty(t, stripped.GetExternalDeleteURL())
 	})
 
 	t.Run("does not modify original snapshot", func(t *testing.T) {
@@ -1070,8 +765,7 @@ func TestStripSensitiveFields(t *testing.T) {
 				Dashboard: dashboard,
 			},
 		}
-		_, err := stripSensitiveFields(snap)
-		require.NoError(t, err)
+		_ = stripSensitiveFields(snap)
 		assert.Equal(t, &deleteKey, snap.Spec.DeleteKey)
 		assert.Equal(t, dashboard, snap.Spec.Dashboard)
 	})
@@ -1083,30 +777,12 @@ func TestStripSensitiveFields(t *testing.T) {
 				{Spec: dashv0.SnapshotSpec{DeleteKey: &deleteKey, Dashboard: dashboard}},
 			},
 		}
-		for i := range list.Items {
-			list.Items[i].Spec.ExternalUrl = new("https://example.com/dashboard/snapshot/public-key")
-			list.Items[i].Spec.ExternalDeleteUrl = new("https://delete.example.com/private/secret")
-		}
-		stripped, err := stripSensitiveFieldsFromList(list)
-		require.NoError(t, err)
+		result := stripSensitiveFieldsFromList(list)
+		stripped := result.(*dashv0.SnapshotList)
 		for _, item := range stripped.Items {
 			assert.Nil(t, item.Spec.DeleteKey)
 			assert.Nil(t, item.Spec.Dashboard)
-			assert.Empty(t, item.GetExternalDeleteURL())
 		}
-	})
-
-	// Fail closed: an object that is not a v0alpha1 Snapshot/SnapshotList (for
-	// example if a future version becomes the default served type) must return an
-	// error rather than leaking the unstripped object with its sensitive fields.
-	t.Run("fails closed on wrong Get type", func(t *testing.T) {
-		_, err := stripSensitiveFields(&dashv0.SnapshotList{})
-		require.Error(t, err)
-	})
-
-	t.Run("fails closed on wrong List type", func(t *testing.T) {
-		_, err := stripSensitiveFieldsFromList(&dashv0.Snapshot{})
-		require.Error(t, err)
 	})
 }
 
@@ -1169,10 +845,6 @@ func (a *testAttributes) GetLabelSelector() (labels.Requirements, error) {
 }
 
 func TestSnapshotAuthorizer(t *testing.T) {
-	// The snapshots resource is gated on kubernetesSnapshots; enable it so these
-	// cases exercise the RBAC mapping rather than the feature gate.
-	setKubernetesSnapshotsToggle(t, true)
-
 	testUser := &user.SignedInUser{
 		UserID: 1,
 		OrgID:  1,

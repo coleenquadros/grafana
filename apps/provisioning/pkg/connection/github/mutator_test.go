@@ -1,6 +1,7 @@
 package github_test
 
 import (
+	"context"
 	"encoding/base64"
 	"testing"
 
@@ -111,8 +112,8 @@ func TestMutate(t *testing.T) {
 			obj: &provisioning.Connection{
 				ObjectMeta: metav1.ObjectMeta{Name: "test-connection"},
 				Spec: provisioning.ConnectionSpec{
-					Type: provisioning.GitlabOAuthConnectionType,
-					OAuth: &provisioning.ConnectionOAuthConfig{
+					Type: provisioning.GitlabConnectionType,
+					Gitlab: &provisioning.GitlabConnectionConfig{
 						ClientID: "client-id",
 					},
 				},
@@ -198,7 +199,7 @@ func TestMutate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := t.Context()
+			ctx := context.Background()
 
 			err := github.Mutate(ctx, tt.obj)
 
@@ -219,7 +220,7 @@ func TestMutate(t *testing.T) {
 
 func TestMutate_MultipleCallsIdempotent(t *testing.T) {
 	privateKeyBase64 := base64.StdEncoding.EncodeToString([]byte(testPrivateKeyPEM))
-	ctx := t.Context()
+	ctx := context.Background()
 
 	conn := &provisioning.Connection{
 		ObjectMeta: metav1.ObjectMeta{Name: "test-connection"},

@@ -1,13 +1,12 @@
 package annotation
 
 import (
-	"cmp"
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 
+	"github.com/google/uuid"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
@@ -44,97 +43,82 @@ func (m *memoryStore) List(ctx context.Context, namespace string, opts ListOptio
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	filter := opts.Deleted
-	if filter != DeletedExclude && filter != DeletedInclude && filter != DeletedOnly {
-		filter = DeletedExclude
-	}
-
 	//nolint:prealloc
 	var result []annotationV0.Annotation // no, we can't pre-alloc it, we don't know the size yet
 
 	for _, anno := range m.data {
-		if matchesList(anno, namespace, filter, opts) {
-			result = append(result, *anno.DeepCopy())
+		if anno.Namespace != namespace {
+			continue
 		}
-	}
 
-	sortByEndTime(result)
+		if opts.DashboardUID != "" && (anno.Spec.DashboardUID == nil || *anno.Spec.DashboardUID != opts.DashboardUID) {
+			continue
+		}
 
-	if opts.Limit > 0 && int64(len(result)) > opts.Limit {
-		result = result[:opts.Limit]
+		if opts.PanelID != 0 && (anno.Spec.PanelID == nil || *anno.Spec.PanelID != opts.PanelID) {
+			continue
+		}
+
+		if opts.From > 0 && anno.Spec.Time < opts.From {
+			continue
+		}
+
+		if opts.To > 0 && anno.Spec.Time > opts.To {
+			continue
+		}
+
+		if len(opts.Tags) > 0 {
+			if !matchTags(anno.Spec.Tags, opts.Tags, opts.TagsMatchAny) {
+				continue
+			}
+		}
+
+		if len(opts.Scopes) > 0 {
+			if !matchScopes(anno.Spec.Scopes, opts.Scopes, opts.ScopesMatchAny) {
+				continue
+			}
+		}
+
+		if opts.CreatedBy != "" && anno.GetCreatedBy() != opts.CreatedBy {
+			continue
+		}
+
+		if opts.LegacyID > 0 {
+			if getLegacyID(anno) != opts.LegacyID {
+				continue
+			}
+		}
+
+		result = append(result, *anno.DeepCopy())
+
+		if opts.Limit > 0 && int64(len(result)) >= opts.Limit {
+			break
+		}
 	}
 
 	return &AnnotationList{Items: result}, nil
 }
 
-func matchesList(anno *annotationV0.Annotation, namespace string, filter DeletedFilter, opts ListOptions) bool {
-	if anno.Namespace != namespace {
-		return false
-	}
-	deleted := anno.DeletionTimestamp != nil
-	if deleted && filter == DeletedExclude {
-		return false
-	}
-	if !deleted && filter == DeletedOnly {
-		return false
-	}
-	if opts.DashboardUID != "" && (anno.Spec.DashboardUID == nil || *anno.Spec.DashboardUID != opts.DashboardUID) {
-		return false
-	}
-	if opts.PanelID != 0 && (anno.Spec.PanelID == nil || *anno.Spec.PanelID != opts.PanelID) {
-		return false
-	}
-	if opts.From > 0 && anno.Spec.Time < opts.From {
-		return false
-	}
-	if opts.To > 0 && anno.Spec.Time > opts.To {
-		return false
-	}
-	if len(opts.Tags) > 0 && !matchTags(anno.Spec.Tags, opts.Tags, opts.TagsMatchAny) {
-		return false
-	}
-	if len(opts.Scopes) > 0 && !matchScopes(anno.Spec.Scopes, opts.Scopes, opts.ScopesMatchAny) {
-		return false
-	}
-	if opts.CreatedBy != "" && anno.GetCreatedBy() != opts.CreatedBy {
-		return false
-	}
-	if opts.LegacyID > 0 && GetLegacyID(anno) != opts.LegacyID {
-		return false
-	}
-	return true
-}
-
-func sortByEndTime(items []annotationV0.Annotation) {
-	endTime := func(a annotationV0.Annotation) int64 {
-		if a.Spec.TimeEnd != nil {
-			return *a.Spec.TimeEnd
-		}
-		return a.Spec.Time
-	}
-	slices.SortFunc(items, func(a, b annotationV0.Annotation) int {
-		if n := cmp.Compare(endTime(b), endTime(a)); n != 0 {
-			return n
-		}
-		if n := cmp.Compare(b.Spec.Time, a.Spec.Time); n != 0 {
-			return n
-		}
-		return cmp.Compare(a.Name, b.Name)
-	})
-}
-
 func matchTags(annoTags []string, filterTags []string, matchAny bool) bool {
 	if matchAny {
 		for _, filterTag := range filterTags {
-			if slices.Contains(annoTags, filterTag) {
-				return true
+			for _, annoTag := range annoTags {
+				if annoTag == filterTag {
+					return true
+				}
 			}
 		}
 		return false
 	}
 
 	for _, filterTag := range filterTags {
-		found := slices.Contains(annoTags, filterTag)
+		found := false
+		for _, annoTag := range annoTags {
+			if annoTag == filterTag {
+				found = true
+				break
+			}
+		}
 		if !found {
 			return false
 		}
@@ -145,15 +129,23 @@ func matchTags(annoTags []string, filterTags []string, matchAny bool) bool {
 func matchScopes(annoScopes []string, filterScopes []string, matchAny bool) bool {
 	if matchAny {
 		for _, filterScope := range filterScopes {
-			if slices.Contains(annoScopes, filterScope) {
-				return true
+			for _, annoScope := range annoScopes {
+				if annoScope == filterScope {
+					return true
+				}
 			}
 		}
 		return false
 	}
 
 	for _, filterScope := range filterScopes {
-		found := slices.Contains(annoScopes, filterScope)
+		found := false
+		for _, annoScope := range annoScopes {
+			if annoScope == filterScope {
+				found = true
+				break
+			}
+		}
 		if !found {
 			return false
 		}
@@ -164,6 +156,10 @@ func matchScopes(annoScopes []string, filterScopes []string, matchAny bool) bool
 func (m *memoryStore) Create(ctx context.Context, anno *annotationV0.Annotation) (*annotationV0.Annotation, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
+	if anno.Name == "" {
+		anno.Name = uuid.New().String()
+	}
 
 	key := anno.Namespace + "/" + anno.Name
 
@@ -190,12 +186,7 @@ func (m *memoryStore) Update(ctx context.Context, anno *annotationV0.Annotation)
 
 	key := anno.Namespace + "/" + anno.Name
 
-	existing, exists := m.data[key]
-	if !exists {
-		return nil, ErrNotFound
-	}
-
-	if existing.DeletionTimestamp != nil {
+	if _, exists := m.data[key]; !exists {
 		return nil, ErrNotFound
 	}
 
@@ -211,13 +202,11 @@ func (m *memoryStore) Delete(ctx context.Context, namespace, name string) error 
 
 	key := namespace + "/" + name
 
-	anno, exists := m.data[key]
-	if !exists || anno.DeletionTimestamp != nil {
+	if _, exists := m.data[key]; !exists {
 		return ErrNotFound
 	}
 
-	now := metav1.Now()
-	anno.DeletionTimestamp = &now
+	delete(m.data, key)
 	return nil
 }
 
@@ -231,20 +220,8 @@ func (m *memoryStore) ListTags(ctx context.Context, namespace string, opts TagLi
 		if anno.Namespace != namespace {
 			continue
 		}
-		if anno.DeletionTimestamp != nil {
-			continue
-		}
 		for _, tag := range anno.Spec.Tags {
-			switch {
-			case opts.Prefix != "":
-				if strings.HasPrefix(tag, opts.Prefix) {
-					tagCounts[tag]++
-				}
-			case opts.Contains != "":
-				if strings.Contains(strings.ToLower(tag), strings.ToLower(opts.Contains)) {
-					tagCounts[tag]++
-				}
-			default:
+			if opts.Prefix == "" || strings.HasPrefix(tag, opts.Prefix) {
 				tagCounts[tag]++
 			}
 		}
@@ -254,9 +231,6 @@ func (m *memoryStore) ListTags(ctx context.Context, namespace string, opts TagLi
 	for name, count := range tagCounts {
 		tags = append(tags, Tag{Name: name, Count: count})
 	}
-	slices.SortFunc(tags, func(a, b Tag) int {
-		return cmp.Compare(a.Name, b.Name)
-	})
 
 	if opts.Limit > 0 && len(tags) > opts.Limit {
 		tags = tags[:opts.Limit]

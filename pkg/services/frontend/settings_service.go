@@ -81,7 +81,8 @@ func setupSettingsService(cfg *setting.Cfg, promRegister prometheus.Registerer) 
 	}
 
 	if err := promRegister.Register(settingsService); err != nil {
-		if _, ok := errors.AsType[prometheus.AlreadyRegisteredError](err); !ok {
+		var alreadyRegisteredErr prometheus.AlreadyRegisteredError
+		if !errors.As(err, &alreadyRegisteredErr) {
 			return nil, fmt.Errorf("failed to register settings service metrics: %w", err)
 		}
 	}

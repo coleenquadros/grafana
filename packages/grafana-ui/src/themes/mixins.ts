@@ -61,21 +61,14 @@ export function getMouseFocusStyles(theme: GrafanaTheme | GrafanaTheme2) {
   };
 }
 
-export function getFocusStyles(theme: GrafanaTheme2, inset?: boolean) {
-  const visualRefreshEnabled = theme.flags.visualDesignRefresh;
-  const boxShadowPlacement = inset ? (visualRefreshEnabled ? 1 : 2) : visualRefreshEnabled ? 3 : 4;
-  const boxShadow = inset
-    ? `inset 0 0 0px ${boxShadowPlacement}px ${theme.colors.accent.main}`
-    : `0 0 0 2px ${theme.colors.background.canvas}, 0 0 0px ${boxShadowPlacement}px ${theme.colors.accent.main}`;
-
+export function getFocusStyles(theme: GrafanaTheme2) {
   return {
-    // transparent dotted outline is set to show focus when forced-colors are active
     outline: '2px dotted transparent',
-    outlineOffset: `${inset ? '-2px' : '2px'}`,
-    boxShadow: boxShadow,
+    outlineOffset: '2px',
+    boxShadow: `0 0 0 2px ${theme.colors.background.canvas}, 0 0 0px 4px ${theme.colors.accent.main}`,
     transitionTimingFunction: `cubic-bezier(0.19, 1, 0.22, 1)`,
     transitionDuration: '0.2s',
-    transitionProperty: 'box-shadow',
+    transitionProperty: 'outline, outline-offset, box-shadow',
   };
 }
 
@@ -93,7 +86,7 @@ export const getTooltipContainerStyles = (theme: GrafanaTheme2) => ({
   boxShadow: theme.shadows.z2,
   maxWidth: '800px',
   padding: theme.spacing(1),
-  borderRadius: theme.shape.radius.lg,
+  borderRadius: theme.shape.radius.default,
   zIndex: theme.zIndex.tooltip,
 });
 

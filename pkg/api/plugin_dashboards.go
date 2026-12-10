@@ -23,7 +23,8 @@ func (hs *HTTPServer) GetPluginDashboards(c *contextmodel.ReqContext) response.R
 	}
 	list, err := hs.pluginDashboardService.ListPluginDashboards(c.Req.Context(), listReq)
 	if err != nil {
-		if notFound, ok := errors.AsType[plugins.NotFoundError](err); ok {
+		var notFound plugins.NotFoundError
+		if errors.As(err, &notFound) {
 			return response.Error(http.StatusNotFound, notFound.Error(), nil)
 		}
 

@@ -1,6 +1,7 @@
-📊 Grafana detected dashboard changes in this pull request.
+Hey there! 👋
+Grafana spotted some changes to your dashboard.
 
-[**Broken Dashboard**](https://github.com/example/repo/blob/pr/broken.json) — [preview changes](http://grafana/admin/preview)
+See the [preview](http://grafana/admin/preview) of broken.json.
 
 > ⚠️ **Validation failed:** strict decoding error: unknown field "spec.invalidField"
 

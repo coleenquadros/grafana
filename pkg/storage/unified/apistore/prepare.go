@@ -1,38 +1,40 @@
 package apistore
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"time"
-	"uuid"
 
-	authlib "github.com/grafana/authlib/types"
+	"github.com/google/uuid"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/apiserver/pkg/storage"
+	"k8s.io/klog/v2"
 
+	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/logging"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	secrets "github.com/grafana/grafana/pkg/storage/unified/apistore/securevalue"
-	"github.com/grafana/grafana/pkg/storage/unified/resourceclient/resourceutil"
+	secrets "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
+	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 type objectForStorage struct {
 	// The value to save in unistore
-	raw json.RawMessage
+	raw bytes.Buffer
 
 	// Reference to the owner object
 	ref common.ObjectReference
@@ -123,7 +125,7 @@ func (s *Storage) verifyFolder(obj utils.GrafanaMetaAccessor) error {
 			},
 		)
 	}
-	if isRootFolderUID(folderUID) {
+	if folder.IsRootFolderUID(folderUID) {
 		return apierrors.NewInvalid(
 			obj.GetGroupVersionKind().GroupKind(),
 			obj.GetName(),
@@ -145,7 +147,9 @@ func (s *Storage) prepareObjectForStorage(ctx context.Context, newObject runtime
 	if !ok {
 		return v, errors.New("missing auth info")
 	}
-	s.checkGVK(newObject)
+	if err := s.checkGVK(newObject); err != nil {
+		return v, err
+	}
 
 	obj, err := utils.MetaAccessor(newObject)
 	if err != nil {
@@ -158,7 +162,7 @@ func (s *Storage) prepareObjectForStorage(ctx context.Context, newObject runtime
 		return v, storage.ErrResourceVersionSetOnCreate
 	}
 	if obj.GetUID() == "" {
-		obj.SetUID(types.UID(uuid.NewV4().String()))
+		obj.SetUID(types.UID(uuid.NewString()))
 	}
 	if err = s.verifyFolder(obj); err != nil {
 		return v, err
@@ -202,21 +206,21 @@ func (s *Storage) prepareObjectForStorage(ctx context.Context, newObject runtime
 	obj.SetResourceVersion("")
 	obj.SetSelfLink("")
 
+	obj.SetUpdatedBy("")
 	obj.SetUpdatedTimestamp(nil)
 	createdBy := info.GetUID()
 	if metaUID, ok := identity.MetadataIdentityUIDFrom(ctx); ok {
 		createdBy = metaUID
 	}
 	obj.SetCreatedBy(createdBy)
-	obj.SetUpdatedBy(createdBy)
 	obj.SetGeneration(1) // the first time we write
 
-	err = prepareSecureValues(ctx, s.opts.SecureValues, obj, nil, s.ownerReference(obj), &v)
+	err = prepareSecureValues(ctx, s.opts.SecureValues, obj, nil, &v)
 	if err != nil {
 		return v, err
 	}
 
-	v.raw, err = s.encode(ctx, newObject, true)
+	err = s.encode(newObject, &v.raw)
 	return v, err
 }
 
@@ -233,12 +237,9 @@ func (s *Storage) ensureSingleDeprecatedInternalID(ctx context.Context, id int64
 	}
 	rsp, err := s.opts.Index.Search(ctx, &resourcepb.ResourceSearchRequest{
 		Limit: 1, // we only need to know if any match exists
-		// An empty projection returns every field; name keeps this key-only.
-		Fields:       []string{resourceutil.SEARCH_FIELD_NAME},
-		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 		Options: &resourcepb.ListOptions{
 			Key: &resourcepb.ResourceKey{
-				Group:     s.storageGroup(),
+				Group:     s.gr.Group,
 				Resource:  s.gr.Resource,
 				Namespace: obj.GetNamespace(),
 			},
@@ -249,33 +250,14 @@ func (s *Storage) ensureSingleDeprecatedInternalID(ctx context.Context, id int64
 			}},
 		},
 	})
-	// A failed search returns no rows, which would otherwise pass as "the ID is free".
-	if err := resourceutil.StatusErrorFromResponse(rsp.GetError(), err); err != nil {
-		return err
-	}
-	hasResults, err := searchResponseHasRows(rsp)
 	if err != nil {
 		return err
 	}
-	if hasResults {
+	if rsp.Results != nil && len(rsp.Results.Rows) > 0 {
 		return apierrors.NewConflict(s.gr, obj.GetName(),
 			fmt.Errorf("deprecatedInternalID=%d is already in use", id))
 	}
 	return nil
-}
-
-func searchResponseHasRows(rsp *resourcepb.ResourceSearchResponse) (bool, error) {
-	if rsp == nil {
-		return false, errors.New("nil search response")
-	}
-	switch rsp.GetResultFormat() {
-	case resourcepb.ResourceSearchRequest_UNSPECIFIED, resourcepb.ResourceSearchRequest_RESOURCE_TABLE:
-		return len(rsp.GetResults().GetRows()) > 0, nil
-	case resourcepb.ResourceSearchRequest_FIELD_VALUES:
-		return len(rsp.GetRows()) > 0, nil
-	default:
-		return false, fmt.Errorf("unsupported search result format %d", rsp.GetResultFormat())
-	}
 }
 
 // Called on update
@@ -285,7 +267,9 @@ func (s *Storage) prepareObjectForUpdate(ctx context.Context, updateObject runti
 	if !ok {
 		return v, errors.New("missing auth info")
 	}
-	s.checkGVK(updateObject)
+	if err := s.checkGVK(updateObject); err != nil {
+		return v, err
+	}
 
 	obj, err := utils.MetaAccessor(updateObject)
 	if err != nil {
@@ -301,12 +285,12 @@ func (s *Storage) prepareObjectForUpdate(ctx context.Context, updateObject runti
 	}
 
 	if previous.GetUID() == "" {
-		logging.FromContext(ctx).Error("object is missing UID", "gvk", obj.GetGroupVersionKind().String(), "name", obj.GetName())
+		klog.Errorf("object is missing UID: %s, %s", obj.GetGroupVersionKind().String(), obj.GetName())
 	} else if obj.GetUID() != previous.GetUID() {
 		// Eventually this should be a real error or logged
 		// However the dashboard dual write behavior hits this every time, so we will ignore it
 		// if obj.GetUID() != "" {
-		// 	logging.FromContext(ctx).Error("object UID mismatch", "gvk", obj.GetGroupVersionKind().String(), "was", previous.GetUID(), "now", obj.GetUID())
+		// 	klog.Errorf("object UID mismatch: %s, was:%s, now: %s", obj.GetGroupVersionKind().String(), previous.GetName(), obj.GetUID())
 		// }
 		obj.SetUID(previous.GetUID())
 	}
@@ -323,7 +307,7 @@ func (s *Storage) prepareObjectForUpdate(ctx context.Context, updateObject runti
 	// Make sure the deprecated internalID does not change
 	obj.SetDeprecatedInternalID(previous.GetDeprecatedInternalID()) // nolint:staticcheck
 
-	err = prepareSecureValues(ctx, s.opts.SecureValues, obj, previous, s.ownerReference(obj), &v)
+	err = prepareSecureValues(ctx, s.opts.SecureValues, obj, previous, &v)
 	if err != nil {
 		return v, err
 	}
@@ -381,16 +365,12 @@ func (s *Storage) prepareObjectForUpdate(ctx context.Context, updateObject runti
 		obj.SetAnnotation(utils.AnnoKeyUpdatedTimestamp, previous.GetAnnotation(utils.AnnoKeyUpdatedTimestamp))
 	}
 
-	// Enforce the cap on updates too, so an object stored above the cap cannot keep being mutated — except
-	// for deletion. A soft delete sets the deletionTimestamp (and finalizer/status writes run while it is
-	// set); exempt those so an already-over-cap object stays removable. Net: over-cap objects are drain-only.
-	deleting := obj.GetDeletionTimestamp() != nil || previous.GetDeletionTimestamp() != nil
-	v.raw, err = s.encode(ctx, updateObject, !deleting)
+	err = s.encode(updateObject, &v.raw)
 	return v, err
 }
 
 func (s *Storage) ensureRepoManagedByParentFolder(ctx context.Context, obj utils.GrafanaMetaAccessor) error {
-	if !s.opts.EnableFolderSupport || isRootFolderUID(obj.GetFolder()) {
+	if !s.opts.EnableFolderSupport || folder.IsRootFolderUID(obj.GetFolder()) {
 		return nil
 	}
 	folder, err := s.getParentFolder(ctx, obj)
@@ -426,89 +406,46 @@ func (s *Storage) getParentFolder(ctx context.Context, obj utils.GrafanaMetaAcce
 	return utils.MetaAccessor(raw)
 }
 
-// checkGVK completes obj's group+version+kind from [StorageOptions.GVK] when the
-// object does not carry a full one of its own. Serializers that do not infer the
-// GVK from a scheme need it populated to persist an apiVersion and kind.
-//
-// A resource that declares no GVK is left alone here for the serializer.
-func (s *Storage) checkGVK(obj runtime.Object) {
+func (s *Storage) checkGVK(obj runtime.Object) error {
+	if s.opts.Scheme == nil {
+		return nil // we can not do anything
+	}
+
+	// Ensure group+version+kind are configured
 	info := obj.GetObjectKind()
 	gvk := info.GroupVersionKind()
-	if gvk.Group != "" && gvk.Kind != "" && gvk.Version != "" {
-		return
-	}
-	if s.opts.GVK.Empty() {
-		return
-	}
-
-	gvk.Group = s.opts.GVK.Group
-	gvk.Kind = s.opts.GVK.Kind
-	if gvk.Version == "" {
-		gvk.Version = s.opts.GVK.Version
-	}
-	info.SetGroupVersionKind(gvk)
-}
-
-// encode returns the JSON representation of obj. enforceCap applies the group's maxAllowedVersion ceiling. Callers pass
-// true on create and on non-deletion updates; deletion-related updates pass false so an object already
-// stored above the cap stays removable (its deletion, finalizer and status writes all go through here).
-func (s *Storage) encode(ctx context.Context, obj runtime.Object, enforceCap bool) (json.RawMessage, error) {
-	s.checkGVK(obj)
-
-	raw, err := s.serializer.Encode(ctx, obj)
-	if err != nil {
-		return nil, err
-	}
-
-	if !enforceCap || s.opts.VersionPolicy == nil || !s.opts.VersionPolicy.HasMaxAllowed(s.gr.Group) {
-		return raw, nil
-	}
-
-	gv := persistedVersion(raw, obj)
-	// A custom serializer may pick a GVK outside this resource's group. Such a version cannot be ranked
-	// against the group's cap (it would look unregistered and slip through), so reject rather than store it.
-	if gv.Group != s.storageGroup() {
-		return nil, apierrors.NewBadRequest(fmt.Sprintf(
-			"%s: encoded apiVersion group %q does not match storage group %q", s.gr.String(), gv.Group, s.storageGroup()))
-	}
-	if err := s.enforceMaxAllowedVersion(gv.Version); err != nil {
-		return nil, err
-	}
-	return raw, nil
-}
-
-// enforceMaxAllowedVersion rejects (never rewrites) a write whose version outranks the group's configured maxAllowedVersion.
-// This is a REST-write-path check in apistore.encode: it does not cover writes that bypass apistore (bulk
-// import via BulkStore, direct ResourceClient callers, migrations), and under legacy-primary dual-write an
-// over-cap write still lands in legacy while only the background unified copy is rejected.
-func (s *Storage) enforceMaxAllowedVersion(version string) error {
-	if s.opts.VersionPolicy == nil {
-		return nil
-	}
-	allowed, maxAllowed := s.opts.VersionPolicy.IsVersionAllowed(s.gr.Group, version)
-	if allowed {
-		return nil
-	}
-	return apierrors.NewBadRequest(fmt.Sprintf(
-		"%s: version %q exceeds the configured maximum version %s for group %s",
-		s.gr.String(), version, maxAllowed, s.gr.Group))
-}
-
-// persistedVersion reads the group/version actually written by the serializer, so the cap is enforced against
-// the stored version. It falls back to the object's declared GVK if the encoded form has no parseable
-// TypeMeta, so it never silently skips the cap.
-func persistedVersion(encoded []byte, obj runtime.Object) schema.GroupVersion {
-	var tm metav1.TypeMeta
-	if json.Unmarshal(encoded, &tm) == nil && tm.APIVersion != "" {
-		if gv, err := schema.ParseGroupVersion(tm.APIVersion); err == nil {
-			return gv
+	if gvk.Group == "" || gvk.Kind == "" || gvk.Version == "" {
+		gvks, _, err := s.opts.Scheme.ObjectKinds(obj)
+		if err != nil {
+			return fmt.Errorf("unknown object kind %w", err)
+		}
+		for _, v := range gvks {
+			if v.Group != s.gr.Group {
+				continue // skip values not in this group
+			}
+			gvk.Group = v.Group
+			gvk.Kind = v.Kind
+			if gvk.Version == "" {
+				gvk.Version = v.Version
+			}
+			info.SetGroupVersionKind(gvk)
+			return nil
 		}
 	}
-	return obj.GetObjectKind().GroupVersionKind().GroupVersion()
+	return nil
 }
 
-// isRootFolderUID matches folder.IsRootFolderUID ("" is the legacy root, "general" the canonical
-// one). apistore cannot import pkg/services/folder, which is in the core module.
-func isRootFolderUID(uid string) bool {
-	return uid == "" || uid == "general"
+func (s *Storage) encode(obj runtime.Object, w io.Writer) error {
+	// The standard encoder is fine when only one type maps to a group
+	if s.opts.Scheme == nil {
+		return s.codec.Encode(obj, w)
+	}
+	if err := s.checkGVK(obj); err != nil {
+		return err
+	}
+
+	// This will always write the saved GVK, unlike:
+	// https://github.com/kubernetes/kubernetes/blob/v1.34.3/staging/src/k8s.io/apimachinery/pkg/runtime/serializer/versioning/versioning.go#L267
+	// that picks an arbitrary GVK that may not match the same group!
+	return json.NewEncoder(w).Encode(obj)
 }

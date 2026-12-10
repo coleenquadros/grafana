@@ -1,5 +1,5 @@
-import type { DataSourceApi, DrilldownsApplicability } from '@grafana/data';
-import { getDataSourceInstance } from '@grafana/runtime';
+import type { DrilldownsApplicability } from '@grafana/data';
+import { type DataSourceSrv, getDataSourceSrv } from '@grafana/runtime';
 import {
   AdHocFiltersVariable,
   GROUP_BY_OPERATOR,
@@ -17,16 +17,24 @@ import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLay
 
 import { getDrilldownApplicability, verifyDrilldownApplicability } from './drilldownUtils';
 
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  getDataSourceInstance: jest.fn(),
-}));
+jest.mock('@grafana/runtime', () => {
+  const actual = jest.requireActual('@grafana/runtime');
+  return {
+    ...actual,
+    getDataSourceSrv: jest.fn(),
+  };
+});
 
-const getDataSourceInstanceMock = getDataSourceInstance as jest.MockedFunction<typeof getDataSourceInstance>;
+const getDataSourceSrvMock = getDataSourceSrv as jest.MockedFunction<typeof getDataSourceSrv>;
 
-function mockDataSourceInstance(ds: Partial<DataSourceApi> = {}) {
-  getDataSourceInstanceMock.mockResolvedValue(ds as unknown as DataSourceApi);
-}
+const createMockDataSourceSrv = (overrides: Partial<DataSourceSrv> = {}): DataSourceSrv => ({
+  get: jest.fn(),
+  getList: jest.fn(),
+  getInstanceSettings: jest.fn(),
+  reload: jest.fn(),
+  registerRuntimeDataSource: jest.fn(),
+  ...overrides,
+});
 
 describe('verifyDrilldownApplicability', () => {
   afterEach(() => {
@@ -72,7 +80,12 @@ describe('verifyDrilldownApplicability', () => {
 describe('getDrilldownApplicability', () => {
   beforeEach(() => {
     const applicabilityFn = jest.fn().mockResolvedValue([]);
-    mockDataSourceInstance({ getDrilldownsApplicability: applicabilityFn });
+    getDataSourceSrvMock.mockReturnValue(
+      createMockDataSourceSrv({
+        get: jest.fn().mockResolvedValue({ getDrilldownsApplicability: applicabilityFn }),
+        getInstanceSettings: jest.fn(),
+      })
+    );
   });
 
   afterEach(() => {
@@ -88,11 +101,16 @@ describe('getDrilldownApplicability', () => {
     const result = await getDrilldownApplicability(queryRunner);
 
     expect(result).toBeUndefined();
-    expect(getDataSourceInstanceMock).not.toHaveBeenCalled();
+    expect(getDataSourceSrvMock).not.toHaveBeenCalled();
   });
 
   it('returns undefined when datasource lacks getDrilldownsApplicability', async () => {
-    mockDataSourceInstance();
+    getDataSourceSrvMock.mockReturnValue(
+      createMockDataSourceSrv({
+        get: jest.fn().mockResolvedValue({}),
+        getInstanceSettings: jest.fn(),
+      })
+    );
 
     const { queryRunner, adhocFiltersVariable } = buildScene();
 
@@ -103,7 +121,12 @@ describe('getDrilldownApplicability', () => {
 
   it('returns undefined when drilldown variables use a different datasource', async () => {
     const applicabilityFn = jest.fn().mockResolvedValue([]);
-    mockDataSourceInstance({ getDrilldownsApplicability: applicabilityFn });
+    getDataSourceSrvMock.mockReturnValue(
+      createMockDataSourceSrv({
+        get: jest.fn().mockResolvedValue({ getDrilldownsApplicability: applicabilityFn }),
+        getInstanceSettings: jest.fn(),
+      })
+    );
 
     const { queryRunner, adhocFiltersVariable } = buildScene({
       datasourceUid: 'ds-query',
@@ -119,7 +142,12 @@ describe('getDrilldownApplicability', () => {
   it('returns applicability data with both filters and groupBy keys from AdHocFiltersVariable', async () => {
     const applicability: DrilldownsApplicability[] = [{ key: 'region', applicable: true }];
     const getApplicability = jest.fn().mockResolvedValue(applicability);
-    mockDataSourceInstance({ getDrilldownsApplicability: getApplicability });
+    getDataSourceSrvMock.mockReturnValue(
+      createMockDataSourceSrv({
+        get: jest.fn().mockResolvedValue({ getDrilldownsApplicability: getApplicability }),
+        getInstanceSettings: jest.fn(),
+      })
+    );
 
     const { queryRunner, adhocFiltersVariable } = buildScene({
       datasourceUid: 'ds-apply',

@@ -1,13 +1,14 @@
+import type Map from 'ol/Map';
 import LayerGroup from 'ol/layer/Group';
 import { apply } from 'ol-mapbox-style';
 
-import { type MapLayerRegistryItem } from '@grafana/data';
+import { type MapLayerRegistryItem, type MapLayerOptions, type GrafanaTheme2, type EventBus } from '@grafana/data';
 
 // MapLibre Style Specification constants
 const LAYER_TYPE_BACKGROUND = 'background';
 const PAINT_BACKGROUND_OPACITY = 'background-opacity';
 
-export interface MaplibreConfig {
+interface MaplibreConfig {
   url: string;
   accessToken?: string;
 }
@@ -18,25 +19,27 @@ const defaultMaplibreConfig: MaplibreConfig = {
   url: sampleURL,
 };
 
-/**
- * Saved panel options are only ever partial, so fill in the gaps once here and let everything
- * downstream work with a complete config.
- */
-function resolveMaplibreConfig(config: Partial<MaplibreConfig> = {}): MaplibreConfig {
-  return { ...config, url: config.url || defaultMaplibreConfig.url };
+interface ExtendedMapLayerOptions<T> extends MapLayerOptions<T> {
+  noRepeat?: boolean;
 }
 
-const maplibreLayer: MapLayerRegistryItem<Partial<MaplibreConfig>> = {
+const maplibreLayer: MapLayerRegistryItem<MaplibreConfig> = {
   id: 'maplibre',
   name: 'MapLibre layer',
   description: 'Add layer using MapLibre style.json URL',
   isBaseMap: true,
-  // Attribution comes from the style, so the tile provider terms are unknown here
-  requiresAttribution: true,
 
-  create: async (_map, options) => ({
+  create: async (
+    map: Map,
+    options: ExtendedMapLayerOptions<MaplibreConfig>,
+    eventBus: EventBus,
+    theme: GrafanaTheme2
+  ) => ({
     init: () => {
-      const cfg = resolveMaplibreConfig(options.config);
+      const cfg = { ...options.config };
+      if (!cfg.url) {
+        cfg.url = defaultMaplibreConfig.url;
+      }
       const layerOpacity = options.opacity ?? 1;
       const noRepeat = options.noRepeat ?? false;
       const layer = new LayerGroup({
@@ -59,6 +62,11 @@ const maplibreLayer: MapLayerRegistryItem<Partial<MaplibreConfig>> = {
       // Handle async operations in the background
       const loadStyle = async () => {
         try {
+          if (!cfg.url) {
+            console.warn('No URL provided for MapLibre style, layer will be empty');
+            return;
+          }
+
           const res = await fetch(cfg.url);
           if (!res.ok) {
             console.warn(`Failed to load MapLibre style from ${cfg.url}: ${res.status} ${res.statusText}`);
@@ -90,6 +98,10 @@ const maplibreLayer: MapLayerRegistryItem<Partial<MaplibreConfig>> = {
 
       const tryFallbackApply = async () => {
         try {
+          if (!cfg.url) {
+            console.warn('No URL available for MapLibre fallback, layer will be empty');
+            return;
+          }
           await apply(layer, cfg.url, { accessToken: cfg.accessToken });
           applyNoRepeat();
         } catch (fallbackError) {

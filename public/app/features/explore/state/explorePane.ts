@@ -89,21 +89,12 @@ export const changeCorrelationHelperData = createAction<ChangeCorrelationHelperD
   'explore/changeCorrelationHelperData'
 );
 
-export interface UpdateEditSavedQueryRefPayload {
+export interface UpdateQueryLibraryRefPayload {
   exploreId: string;
-  editSavedQueryRef?: string;
+  queryLibraryRef?: string;
 }
 
-export const updateEditSavedQueryRefAction = createAction<UpdateEditSavedQueryRefPayload>(
-  'explore/updateEditSavedQueryRef'
-);
-
-export interface SetAddingSavedQueryPayload {
-  exploreId: string;
-  addingSavedQuery: boolean;
-}
-
-export const setAddingSavedQueryAction = createAction<SetAddingSavedQueryPayload>('explore/setAddingSavedQuery');
+export const updateQueryLibraryRefAction = createAction<UpdateQueryLibraryRefPayload>('explore/updateQueryLibraryRef');
 
 /**
  * Initialize Explore state with state from the URL and the React component.
@@ -117,8 +108,7 @@ interface InitializeExplorePayload {
   datasourceInstance?: DataSourceApi;
   compact: boolean;
   eventBridge: EventBusExtended;
-  editSavedQueryRef?: string;
-  addingSavedQuery?: boolean;
+  queryLibraryRef?: string;
 }
 
 const initializeExploreAction = createAction<InitializeExplorePayload>('explore/initializeExploreAction');
@@ -151,8 +141,7 @@ export interface InitializeExploreOptions {
   correlationHelperData?: ExploreCorrelationHelperData;
   position?: number;
   eventBridge: EventBusExtended;
-  editSavedQueryRef?: string;
-  addingSavedQuery?: boolean;
+  queryLibraryRef?: string;
   compact: boolean;
 }
 
@@ -176,8 +165,7 @@ export const initializeExplore = createAsyncThunk(
       compact,
       correlationHelperData,
       eventBridge,
-      editSavedQueryRef,
-      addingSavedQuery,
+      queryLibraryRef,
     }: InitializeExploreOptions,
     { dispatch, getState, fulfillWithValue }
   ) => {
@@ -200,8 +188,7 @@ export const initializeExplore = createAsyncThunk(
         history,
         compact,
         eventBridge,
-        editSavedQueryRef,
-        addingSavedQuery,
+        queryLibraryRef,
       })
     );
     if (panelsState !== undefined) {
@@ -271,23 +258,15 @@ export const paneReducer = (state: ExploreItemState = makeExplorePaneState(), ac
     };
   }
 
-  if (updateEditSavedQueryRefAction.match(action)) {
+  if (updateQueryLibraryRefAction.match(action)) {
     return {
       ...state,
-      editSavedQueryRef: action.payload.editSavedQueryRef,
-    };
-  }
-
-  if (setAddingSavedQueryAction.match(action)) {
-    return {
-      ...state,
-      addingSavedQuery: action.payload.addingSavedQuery,
+      queryLibraryRef: action.payload.queryLibraryRef,
     };
   }
 
   if (initializeExploreAction.match(action)) {
-    const { queries, range, datasourceInstance, history, eventBridge, compact, editSavedQueryRef, addingSavedQuery } =
-      action.payload;
+    const { queries, range, datasourceInstance, history, eventBridge, compact, queryLibraryRef } = action.payload;
 
     return {
       ...state,
@@ -301,8 +280,7 @@ export const paneReducer = (state: ExploreItemState = makeExplorePaneState(), ac
       queryResponse: createEmptyQueryResponse(),
       cache: [],
       correlations: [],
-      editSavedQueryRef,
-      addingSavedQuery,
+      queryLibraryRef,
       compact,
     };
   }

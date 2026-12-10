@@ -30,6 +30,7 @@ import {
   type ColorScheme,
   type ColorSchemeDiff,
   type PaneView,
+  type SelectedView,
   type ViewMode,
   type TextAlign,
 } from '../types';
@@ -61,11 +62,16 @@ type Props = {
   collapsedMap: CollapsedMap;
   setCollapsedMap: (collapsedMap: CollapsedMap) => void;
 
-  viewMode: ViewMode;
-  paneView: PaneView;
-  onTextAlignChange: (align: TextAlign) => void;
-  onColorSchemeChange: (colorScheme: ColorScheme | ColorSchemeDiff) => void;
-  isDiffMode: boolean;
+  // Legacy props
+  selectedView?: SelectedView;
+
+  // New UI props (when enableNewUI is true, renders toolbar with controls)
+  enableNewUI?: boolean;
+  viewMode?: ViewMode;
+  paneView?: PaneView;
+  onTextAlignChange?: (align: TextAlign) => void;
+  onColorSchemeChange?: (colorScheme: ColorScheme | ColorSchemeDiff) => void;
+  isDiffMode?: boolean;
 };
 
 const FlameGraph = ({
@@ -89,13 +95,17 @@ const FlameGraph = ({
   search,
   collapsedMap,
   setCollapsedMap,
+  selectedView,
+  enableNewUI,
   viewMode,
   paneView,
   onTextAlignChange,
   onColorSchemeChange,
   isDiffMode,
 }: Props) => {
-  const styles = useStyles2(getStyles);
+  const isNewUI = enableNewUI === true;
+  const newStyles = useStyles2(getStylesNew);
+  const legacyStyles = getStylesLegacy();
 
   const [levels, setLevels] = useState<LevelItem[][]>();
   const [levelsCallers, setLevelsCallers] = useState<LevelItem[][]>();
@@ -151,18 +161,22 @@ const FlameGraph = ({
     getExtraContextMenuButtons,
     collapsing,
     search,
+    selectedView,
     viewMode,
     paneView,
   };
   let canvas = null;
 
+  // Both style objects share sandwich/canvas styles, pick the right one based on mode.
+  const canvasStyles = isNewUI ? newStyles : legacyStyles;
+
   if (levelsCallers?.length) {
     canvas = (
       <>
-        <div className={styles.sandwichCanvasWrapper}>
-          <div className={styles.sandwichMarker}>
+        <div className={canvasStyles.sandwichCanvasWrapper}>
+          <div className={canvasStyles.sandwichMarker}>
             Callers
-            <Icon className={styles.sandwichMarkerIcon} name={'arrow-down'} />
+            <Icon className={canvasStyles.sandwichMarkerIcon} name={'arrow-down'} />
           </div>
           <FlameGraphCanvas
             {...commonCanvasProps}
@@ -174,9 +188,9 @@ const FlameGraph = ({
           />
         </div>
 
-        <div className={styles.sandwichCanvasWrapper}>
-          <div className={cx(styles.sandwichMarker, styles.sandwichMarkerCalees)}>
-            <Icon className={styles.sandwichMarkerIcon} name={'arrow-up'} />
+        <div className={canvasStyles.sandwichCanvasWrapper}>
+          <div className={cx(canvasStyles.sandwichMarker, canvasStyles.sandwichMarkerCalees)}>
+            <Icon className={canvasStyles.sandwichMarkerIcon} name={'arrow-up'} />
             Callees
           </div>
           <FlameGraphCanvas
@@ -195,57 +209,106 @@ const FlameGraph = ({
     );
   }
 
-  return (
-    <div className={styles.graph}>
-      <div className={styles.toolbar}>
-        <FlameGraphMetadata
-          data={data}
-          focusedItem={focusedItemData}
-          sandwichedLabel={sandwichItem}
-          totalTicks={totalViewTicks}
-          onFocusPillClick={onFocusPillClick}
-          onSandwichPillClick={onSandwichPillClick}
-        />
-        <div className={styles.controls}>
-          <ColorSchemeButton value={colorScheme} onChange={onColorSchemeChange} isDiffMode={isDiffMode} />
-          <ButtonGroup className={styles.buttonSpacing}>
-            <Button
-              variant={'secondary'}
-              fill={'outline'}
-              size={'sm'}
-              tooltip={'Expand all groups'}
-              onClick={() => {
-                setCollapsedMap(collapsedMap.setAllCollapsedStatus(false));
-              }}
-              aria-label={'Expand all groups'}
-              icon={'angle-double-down'}
-            />
-            <Button
-              variant={'secondary'}
-              fill={'outline'}
-              size={'sm'}
-              tooltip={'Collapse all groups'}
-              onClick={() => {
-                setCollapsedMap(collapsedMap.setAllCollapsedStatus(true));
-              }}
-              aria-label={'Collapse all groups'}
-              icon={'angle-double-up'}
-            />
-          </ButtonGroup>
-          <RadioButtonGroup<TextAlign>
-            size="sm"
-            options={alignOptions}
-            value={textAlign}
-            onChange={onTextAlignChange}
+  if (isNewUI) {
+    return (
+      <div className={newStyles.graph}>
+        <div className={newStyles.toolbar}>
+          <FlameGraphMetadata
+            data={data}
+            focusedItem={focusedItemData}
+            sandwichedLabel={sandwichItem}
+            totalTicks={totalViewTicks}
+            onFocusPillClick={onFocusPillClick}
+            onSandwichPillClick={onSandwichPillClick}
           />
+          <div className={newStyles.controls}>
+            {onColorSchemeChange && (
+              <ColorSchemeButton value={colorScheme} onChange={onColorSchemeChange} isDiffMode={isDiffMode ?? false} />
+            )}
+            <ButtonGroup className={newStyles.buttonSpacing}>
+              <Button
+                variant={'secondary'}
+                fill={'outline'}
+                size={'sm'}
+                tooltip={'Expand all groups'}
+                onClick={() => {
+                  setCollapsedMap(collapsedMap.setAllCollapsedStatus(false));
+                }}
+                aria-label={'Expand all groups'}
+                icon={'angle-double-down'}
+              />
+              <Button
+                variant={'secondary'}
+                fill={'outline'}
+                size={'sm'}
+                tooltip={'Collapse all groups'}
+                onClick={() => {
+                  setCollapsedMap(collapsedMap.setAllCollapsedStatus(true));
+                }}
+                aria-label={'Collapse all groups'}
+                icon={'angle-double-up'}
+              />
+            </ButtonGroup>
+            {onTextAlignChange && (
+              <RadioButtonGroup<TextAlign>
+                size="sm"
+                options={alignOptions}
+                value={textAlign}
+                onChange={onTextAlignChange}
+              />
+            )}
+          </div>
         </div>
+        {canvas}
       </div>
+    );
+  }
+
+  return (
+    <div className={legacyStyles.graph}>
+      <FlameGraphMetadata
+        data={data}
+        focusedItem={focusedItemData}
+        sandwichedLabel={sandwichItem}
+        totalTicks={totalViewTicks}
+        onFocusPillClick={onFocusPillClick}
+        onSandwichPillClick={onSandwichPillClick}
+      />
       {canvas}
     </div>
   );
 };
 
-const getStyles = (theme: GrafanaTheme2) => ({
+const getStylesLegacy = () => ({
+  graph: css({
+    label: 'graph',
+    overflow: 'auto',
+    flexGrow: 1,
+    flexBasis: '50%',
+  }),
+  sandwichCanvasWrapper: css({
+    label: 'sandwichCanvasWrapper',
+    display: 'flex',
+    marginBottom: `${PIXELS_PER_LEVEL}px`,
+  }),
+  sandwichMarker: css({
+    label: 'sandwichMarker',
+    writingMode: 'vertical-lr',
+    transform: 'rotate(180deg)',
+    overflow: 'hidden',
+    whiteSpace: 'nowrap',
+  }),
+  sandwichMarkerCalees: css({
+    label: 'sandwichMarkerCalees',
+    textAlign: 'right',
+  }),
+  sandwichMarkerIcon: css({
+    label: 'sandwichMarkerIcon',
+    verticalAlign: 'baseline',
+  }),
+});
+
+const getStylesNew = (theme: GrafanaTheme2) => ({
   graph: css({
     label: 'graph',
     overflow: 'auto',

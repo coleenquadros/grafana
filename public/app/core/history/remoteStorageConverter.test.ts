@@ -1,18 +1,24 @@
 import { type RichHistoryQuery } from 'app/types/explore';
 
+import { DatasourceSrv } from '../../features/plugins/datasource_srv';
+import { backendSrv } from '../services/backend_srv';
+
 import { type RichHistoryRemoteStorageDTO } from './RichHistoryRemoteStorage';
 import { fromDTO, toDTO } from './remoteStorageConverter';
 
-const devTest = { uid: 'dev-test', name: 'name-of-dev-test' };
+const dsMock = new DatasourceSrv();
+dsMock.init(
+  {
+    // @ts-ignore
+    'name-of-dev-test': { uid: 'dev-test', name: 'name-of-dev-test' },
+  },
+  ''
+);
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
-  getDataSourceInstanceSettings: (nameOrUid: string | { uid: string }) => {
-    if (typeof nameOrUid === 'string') {
-      return Promise.resolve(nameOrUid === devTest.name ? devTest : undefined);
-    }
-    return Promise.resolve(nameOrUid.uid === devTest.uid ? devTest : undefined);
-  },
+  getBackendSrv: () => backendSrv,
+  getDataSourceSrv: () => dsMock,
 }));
 
 const validRichHistory: RichHistoryQuery = {
@@ -35,8 +41,8 @@ const validDTO: RichHistoryRemoteStorageDTO = {
 };
 
 describe('RemoteStorage converter', () => {
-  it('converts DTO to RichHistoryQuery', async () => {
-    expect(await fromDTO(validDTO)).toMatchObject(validRichHistory);
+  it('converts DTO to RichHistoryQuery', () => {
+    expect(fromDTO(validDTO)).toMatchObject(validRichHistory);
   });
   it('convert RichHistoryQuery to DTO', () => {
     expect(toDTO(validRichHistory)).toMatchObject(validDTO);

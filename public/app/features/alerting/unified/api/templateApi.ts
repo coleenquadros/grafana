@@ -1,4 +1,3 @@
-import { type TemplateGroupTemplateKind } from '@grafana/api-clients/rtkq/notifications.alerting/v1beta1';
 import { alertingApi } from 'app/features/alerting/unified/api/alertingApi';
 import { type Template } from 'app/features/alerting/unified/components/receivers/form/fields/TemplateSelector';
 import { DEFAULT_TEMPLATES } from 'app/features/alerting/unified/utils/template-constants';
@@ -30,19 +29,14 @@ export interface AlertField {
   labels: KeyValueField[];
 }
 
-export type TemplatesTestPayload = {
-  template: string;
-  alerts: AlertField[];
-  name: string;
-  kind?: TemplateGroupTemplateKind;
-};
+export type TemplatesTestPayload = { template: string; alerts: AlertField[]; name: string };
 
 export const templatesApi = alertingApi.injectEndpoints({
   endpoints: (build) => ({
     previewTemplate: build.mutation<TemplatePreviewResponse, TemplatesTestPayload>({
-      query: ({ template, alerts, name, kind }) => ({
+      query: ({ template, alerts, name }) => ({
         url: previewTemplateUrl,
-        data: { template, alerts, name, kind },
+        data: { template: template, alerts: alerts, name: name },
         method: 'POST',
       }),
     }),

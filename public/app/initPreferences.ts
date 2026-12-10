@@ -1,27 +1,18 @@
-import type { Preferences } from '@grafana/api-clients/rtkq/preferences/v1';
+import type { PreferencesSpec } from '@grafana/api-clients/rtkq/preferences/v1alpha1';
 
-export const initPreferences = async (): Promise<Preferences | undefined> => {
+export const initPreferences = async () => {
   const preferences = await fetchMergedPreferences();
   if (!preferences) {
-    return undefined;
+    return;
   }
-  // URL prefs take precedence over saved preferences, matching the backend's
-  // getURLPrefs behavior used when the flag is disabled.
-  const params = new URLSearchParams(window.location.search);
-  const themeParam = params.get('theme');
-  const langParam = params.get('lang');
-
   const { theme, language, weekStart, timezone } = preferences.spec;
-  const themeWithOverride = themeParam ?? theme;
-  const languageWithOverride = langParam ?? language;
-
-  if (themeWithOverride !== undefined) {
-    window.grafanaBootData.user.theme = themeWithOverride;
-    applyTheme(themeWithOverride);
+  if (theme !== undefined) {
+    window.grafanaBootData.user.theme = theme;
+    applyTheme(theme);
   }
-  if (languageWithOverride !== undefined) {
-    window.grafanaBootData.user.language = languageWithOverride;
-    document.documentElement.lang = languageWithOverride;
+  if (language !== undefined) {
+    window.grafanaBootData.user.language = language;
+    document.documentElement.lang = language;
   }
   if (weekStart !== undefined) {
     window.grafanaBootData.user.weekStart = weekStart;
@@ -29,13 +20,9 @@ export const initPreferences = async (): Promise<Preferences | undefined> => {
   if (timezone !== undefined) {
     window.grafanaBootData.user.timezone = timezone;
   }
-
-  // Return the fetched preferences so the app boot can seed the RTK Query cache,
-  // avoiding a duplicate preferences/merged request from useMergedPreferencesQuery.
-  return preferences;
 };
 
-export async function fetchMergedPreferences(): Promise<Preferences | undefined> {
+export async function fetchMergedPreferences(): Promise<{ spec: PreferencesSpec } | undefined> {
   const namespace = window.grafanaBootData?.settings?.namespace;
   const isSignedIn = window.grafanaBootData?.user?.isSignedIn;
 
@@ -44,7 +31,7 @@ export async function fetchMergedPreferences(): Promise<Preferences | undefined>
   }
 
   try {
-    const url = `apis/preferences.grafana.app/v1/namespaces/${namespace}/preferences/merged`;
+    const url = `apis/preferences.grafana.app/v1alpha1/namespaces/${namespace}/preferences/merged`;
     const resp = await fetch(url, { headers: { Accept: 'application/json' } });
     if (!resp.ok) {
       return undefined;

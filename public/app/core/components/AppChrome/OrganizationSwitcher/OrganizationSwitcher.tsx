@@ -2,16 +2,17 @@ import { useEffect } from 'react';
 
 import type { SelectableValue } from '@grafana/data';
 import { config } from '@grafana/runtime';
-import { Box } from '@grafana/ui';
-import { getBackendSrv } from 'app/core/services/backend_srv';
+import { Text } from '@grafana/ui';
 import { contextSrv } from 'app/core/services/context_srv';
 import { getUserOrganizations, setUserOrganization } from 'app/features/org/state/actions';
 import { useDispatch, useSelector } from 'app/types/store';
 import { type UserOrg } from 'app/types/user';
 
+import { Branding } from '../../Branding/Branding';
+
 import { OrganizationSelect } from './OrganizationSelect';
 
-export function OrganizationSwitcher({ children, undocked }: { children?: React.ReactNode; undocked?: boolean }) {
+export function OrganizationSwitcher() {
   const dispatch = useDispatch();
   const orgs = useSelector((state) => state.organization.userOrgs);
   const onSelectChange = async (option: SelectableValue<UserOrg>) => {
@@ -27,8 +28,6 @@ export function OrganizationSwitcher({ children, undocked }: { children?: React.
     }
     // Plain reload to root: the POST above persisted the switch server-side, so re-bootstrap lands in
     // the new org without the ?orgId redirect path, which breaks under gateway/JWT auth
-    // Firefox reports fetches aborted by navigation as errors; cancel them first so nothing renders a failure.
-    getBackendSrv().cancelAllInFlightRequests();
     window.location.assign(`${config.appSubUrl}/`);
   };
   useEffect(() => {
@@ -41,18 +40,8 @@ export function OrganizationSwitcher({ children, undocked }: { children?: React.
   }, [dispatch]);
 
   if (orgs?.length <= 1) {
-    return children;
+    return <Text truncate>{Branding.AppTitle}</Text>;
   }
 
-  const switcher = <OrganizationSelect orgs={orgs} onSelectChange={onSelectChange} />;
-
-  if (undocked) {
-    return (
-      <Box paddingX={1} paddingTop={0.5} paddingBottom={1} display="flex" alignItems="center" gap={1}>
-        {switcher}
-      </Box>
-    );
-  }
-
-  return switcher;
+  return <OrganizationSelect orgs={orgs} onSelectChange={onSelectChange} />;
 }

@@ -8,8 +8,7 @@ import { reportInteraction } from '@grafana/runtime';
 import { EmptyState, FilterPill, Grid, IconButton, Input, Stack, Switch, useStyles2 } from '@grafana/ui';
 import config from 'app/core/config';
 import { TransformationCard } from 'app/features/dashboard/components/TransformationsEditor/TransformationCard';
-import { TransformationSearchStatus } from 'app/features/dashboard/components/TransformationsEditor/TransformationSearchStatus';
-import { useHasBackendDatasource } from 'app/features/dashboard-scene/panel-edit/PanelDataPane/utils';
+import { hasBackendDatasource } from 'app/features/dashboard-scene/panel-edit/PanelDataPane/utils';
 import { ExpressionQueryType } from 'app/features/expressions/types';
 
 import { trackTransformationFilterChanged, trackTransformationSearch } from '../../tracking';
@@ -39,8 +38,8 @@ export function TransformationTypePicker() {
     allTransformationsCount,
   } = useTransformationSearchAndFilter(finalizePendingTransformation);
 
-  const hasBackendDs = useHasBackendDatasource({ datasourceUid: dsSettings?.uid, queries });
-  const showSqlCTA = config.featureToggles.sqlExpressions && hasBackendDs;
+  const showSqlCTA =
+    config.featureToggles.sqlExpressions && hasBackendDatasource({ datasourceUid: dsSettings?.uid, queries });
 
   const handleAddSqlExpression = useCallback(() => {
     reportInteraction('dashboards_expression_interaction', {
@@ -120,27 +119,19 @@ export function TransformationTypePicker() {
         ))}
       </Stack>
 
-      <TransformationSearchStatus count={filteredTransformations.length} />
-
       {filteredTransformations.length === 0 ? (
         <EmptyState
           variant="not-found"
           message={t('dashboard.transformation-picker-ng.no-transformations-found', 'No transformations found')}
         />
       ) : (
-        <Grid
-          columns={3}
-          gap={1}
-          role="list"
-          aria-label={t('dashboard.transformation-picker-ng.transformations-list', 'Transformations')}
-        >
+        <Grid columns={3} gap={1}>
           {filteredTransformations.map((item) => (
             <TransformationCard
               key={item.id}
               transform={item}
               data={data?.series ?? []}
               onClick={(id) => finalizePendingTransformation(id)}
-              role="listitem"
               showIllustrations={showIllustrations}
               fullWidth
             />
@@ -165,7 +156,8 @@ function getStyles(theme: GrafanaTheme2) {
       width: 'initial',
     }),
     switchLabel: css({
-      ...theme.typography.bodySmall,
+      fontFamily: theme.typography.fontFamilyMonospace,
+      fontSize: theme.typography.bodySmall.fontSize,
     }),
   };
 }

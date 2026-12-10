@@ -1,10 +1,9 @@
 import { css } from '@emotion/css';
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
-import { ClipboardButton, Drawer, Icon, JSONFormatter, Stack, useStyles2 } from '@grafana/ui';
-import { getPrettyJSON } from 'app/features/inspector/utils/utils';
+import { Drawer, Icon, JSONFormatter, Stack, useStyles2 } from '@grafana/ui';
 
 import { usePanelContext, useQueryEditorUIContext, useQueryRunnerContext } from './QueryEditorContext';
 import { useTransformationDebugData } from './hooks/useTransformationDebugData';
@@ -24,16 +23,6 @@ export function TransformationDebugDisplay() {
     data: seriesData,
     isActive: transformToggles.showDebug,
   });
-  const getInputJson = useCallback(() => getPrettyJSON(input), [input]);
-  const getOutputJson = useCallback(() => getPrettyJSON(output), [output]);
-  const copyInputDataLabel = t(
-    'query-editor-next.transformation-debug.copy-input-data',
-    'Copy input data to clipboard'
-  );
-  const copyOutputDataLabel = t(
-    'query-editor-next.transformation-debug.copy-output-data',
-    'Copy output data to clipboard'
-  );
 
   if (!transformToggles.showDebug || !selectedTransformation) {
     return null;
@@ -49,14 +38,6 @@ export function TransformationDebugDisplay() {
         <div className={styles.debug}>
           <div className={styles.debugTitle}>
             <Trans i18nKey="query-editor-next.transformation-debug.input-data">Input data</Trans>
-            <ClipboardButton
-              aria-label={copyInputDataLabel}
-              icon="copy"
-              size="sm"
-              fill="text"
-              getText={getInputJson}
-              tooltip={copyInputDataLabel}
-            />
           </div>
           <div className={styles.debugJson}>
             <JSONFormatter json={input} />
@@ -68,14 +49,6 @@ export function TransformationDebugDisplay() {
         <div className={styles.debug}>
           <div className={styles.debugTitle}>
             <Trans i18nKey="query-editor-next.transformation-debug.output-data">Output data</Trans>
-            <ClipboardButton
-              aria-label={copyOutputDataLabel}
-              icon="copy"
-              size="sm"
-              fill="text"
-              getText={getOutputJson}
-              tooltip={copyOutputDataLabel}
-            />
           </div>
           <div className={styles.debugJson}>
             <JSONFormatter json={output} />
@@ -99,11 +72,9 @@ const getStyles = (theme: GrafanaTheme2) => {
       color: theme.colors.primary.text,
     }),
     debugTitle: css({
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'space-between',
       padding: `${theme.spacing(1)} ${theme.spacing(0.25)}`,
-      ...theme.typography.bodySmall,
+      fontFamily: theme.typography.fontFamilyMonospace,
+      fontSize: theme.typography.bodySmall.fontSize,
       color: theme.colors.text.primary,
       borderBottom: `1px solid ${theme.colors.border.weak}`,
       flexGrow: 0,

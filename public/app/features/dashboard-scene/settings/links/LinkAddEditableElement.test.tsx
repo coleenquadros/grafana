@@ -7,8 +7,7 @@ import { DashboardScene } from '../../scene/DashboardScene';
 import { DefaultGridLayoutManager } from '../../scene/layout-default/DefaultGridLayoutManager';
 import { activateFullSceneTree } from '../../utils/test-utils';
 
-import { LinkEditEditableElement, openAddLinkPane } from './LinkAddEditableElement';
-import { LinkEdit, linkSelectionId } from './LinkEdit';
+import { LinkEdit, LinkEditEditableElement, linkSelectionId, openAddLinkPane } from './LinkAddEditableElement';
 import { NEW_LINK } from './utils';
 
 const createTestLink = (overrides: Partial<DashboardLink> = {}): DashboardLink => ({
@@ -80,52 +79,52 @@ describe('LinkAddEditableElement', () => {
       expect(dashboard.state.links[1].title).toBe(NEW_LINK.title);
     });
 
-    it('registers an undoable action on the sidebar', () => {
+    it('registers an undoable action on the edit pane', () => {
       const dashboard = buildDashboard();
-      const sidebar = dashboard.state.sidebar;
+      const editPane = dashboard.state.editPane;
 
-      expect(sidebar.state.undoStack).toHaveLength(0);
+      expect(editPane.state.undoStack).toHaveLength(0);
 
       openAddLinkPane(dashboard);
 
-      expect(sidebar.state.undoStack).toHaveLength(1);
+      expect(editPane.state.undoStack).toHaveLength(1);
     });
 
     it('supports undo of the added link', () => {
       const dashboard = buildDashboard([createTestLink({ title: 'Existing' })]);
-      const sidebar = dashboard.state.sidebar;
+      const editPane = dashboard.state.editPane;
 
       openAddLinkPane(dashboard);
       expect(dashboard.state.links).toHaveLength(2);
 
-      act(() => sidebar.undoAction());
+      act(() => editPane.undoAction());
       expect(dashboard.state.links).toHaveLength(1);
       expect(dashboard.state.links[0].title).toBe('Existing');
     });
 
     it('clears selection on undo after adding a link', () => {
       const dashboard = buildDashboard();
-      const sidebar = dashboard.state.sidebar;
+      const editPane = dashboard.state.editPane;
 
       openAddLinkPane(dashboard);
-      expect(sidebar.getSelectedObject()).toBeDefined();
+      expect(editPane.getSelectedObject()).toBeDefined();
 
-      act(() => sidebar.undoAction());
-      expect(sidebar.getSelectedObject()).toBeUndefined();
+      act(() => editPane.undoAction());
+      expect(editPane.getSelectedObject()).toBeUndefined();
     });
 
     it('reselects the link on redo after undo', () => {
       const dashboard = buildDashboard();
-      const sidebar = dashboard.state.sidebar;
+      const editPane = dashboard.state.editPane;
 
       openAddLinkPane(dashboard);
-      expect(sidebar.getSelectedObject()).toBeDefined();
+      expect(editPane.getSelectedObject()).toBeDefined();
 
-      act(() => sidebar.undoAction());
-      expect(sidebar.getSelectedObject()).toBeUndefined();
+      act(() => editPane.undoAction());
+      expect(editPane.getSelectedObject()).toBeUndefined();
 
-      act(() => sidebar.redoAction());
-      expect(sidebar.getSelectedObject()).toBeDefined();
+      act(() => editPane.redoAction());
+      expect(editPane.getSelectedObject()).toBeDefined();
       expect(dashboard.state.links).toHaveLength(1);
     });
   });
@@ -201,10 +200,10 @@ describe('LinkAddEditableElement', () => {
 
         element.onDelete();
 
-        const sidebar = dashboard.state.sidebar;
-        expect(sidebar.state.undoStack).toHaveLength(1);
+        const editPane = dashboard.state.editPane;
+        expect(editPane.state.undoStack).toHaveLength(1);
 
-        act(() => sidebar.undoAction());
+        act(() => editPane.undoAction());
         expect(dashboard.state.links).toHaveLength(1);
       });
     });

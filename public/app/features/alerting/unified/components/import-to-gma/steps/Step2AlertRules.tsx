@@ -3,12 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { Controller, useFormContext } from 'react-hook-form';
 import { useAsync, useToggle } from 'react-use';
 
-import {
-  isSupportedExternalPrometheusFlavoredRulesSourceType,
-  useDataSourcesWithValidRecordingTargetByUid,
-} from '@grafana/alerting/internal';
-import { buildRoutingTreeOptions, useRoutingTrees } from '@grafana/alerting/unstable';
-import { selectors } from '@grafana/e2e-selectors';
+import { type DataSourceInstanceSettings } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import {
   Alert,
@@ -30,14 +25,19 @@ import { DataSourcePicker } from 'app/features/datasources/components/picker/Dat
 import { ProvisioningAwareFolderPicker } from 'app/features/provisioning/components/Shared/ProvisioningAwareFolderPicker';
 import { type RulerRulesConfigDTO } from 'app/types/unified-alerting-dto';
 
-import { DataSourceType } from '../../../utils/datasource';
+import {
+  DataSourceType,
+  isSupportedExternalPrometheusFlavoredRulesSourceType,
+  isValidRecordingRulesTarget,
+} from '../../../utils/datasource';
 import { stringifyErrorLike } from '../../../utils/misc';
 import { CreateNewFolder } from '../../create-folder/CreateNewFolder';
 import { useGetNameSpacesByDatasourceName, useGetRulerRules } from '../../rule-editor/useAlertRuleSuggestions';
 import { type ImportFormValues } from '../ImportToGMA';
-import { getRulesSourceOptions } from '../Wizard/steps';
+import { getRulesSourceOptions } from '../Wizard/constants';
 import { useGetRulesThatMightBeOverwritten } from '../hooks';
 import { filterRulerRulesConfig } from '../useImport';
+import { useRoutingTrees } from '../useRoutingTrees';
 import { parseYamlFileToRulerRulesConfigDTO } from '../yamlToRulerConverter';
 
 import { isStep2Valid } from './utils';
@@ -69,8 +69,6 @@ export function Step2Content({ step1Completed, step1Skipped, canImport }: Step2C
     clearErrors,
     formState: { errors },
   } = useFormContext<ImportFormValues>();
-
-  const recordingTargets = useDataSourcesWithValidRecordingTargetByUid();
 
   const [
     rulesSource,
@@ -151,23 +149,33 @@ export function Step2Content({ step1Completed, step1Skipped, canImport }: Step2C
   const rulesSourceOptions = getRulesSourceOptions(true);
 
   // Fetch available routing trees from the k8s API
-  const { trees: existingTrees, isLoading: isLoadingRoutingTrees } = useRoutingTrees();
-  const existingTreeOptions = useMemo(() => buildRoutingTreeOptions(existingTrees), [existingTrees]);
+  const { routingTrees, isLoading: isLoadingRoutingTrees } = useRoutingTrees();
 
   // Build routing tree dropdown options
   // Only includes: routing trees from API + policyTreeName from Step 1 (if filled)
   const routingTreeOptions: Array<ComboboxOption<string>> = useMemo(() => {
-    // Step 1 can create a tree that the API doesn't know about yet. Offer it first, since it's
-    // the most relevant option.
-    const isUncreatedTree =
-      step1Completed && policyTreeName && !existingTreeOptions.some((option) => option.value === policyTreeName);
+    const options: Array<ComboboxOption<string>> = [];
 
-    if (!isUncreatedTree) {
-      return existingTreeOptions;
+    // Add the policy tree name from Step 1 if it was filled and Step 1 was completed
+    // Put it first since it's the most relevant option
+    const existingNames = routingTrees.map((rt) => rt.name);
+    if (step1Completed && policyTreeName && !existingNames.includes(policyTreeName)) {
+      options.push({
+        label: policyTreeName,
+        value: policyTreeName,
+      });
     }
 
-    return [{ label: policyTreeName, value: policyTreeName }, ...existingTreeOptions];
-  }, [step1Completed, policyTreeName, existingTreeOptions]);
+    // Add existing routing trees from the API
+    routingTrees.forEach((rt) => {
+      options.push({
+        label: rt.label,
+        value: rt.name,
+      });
+    });
+
+    return options;
+  }, [step1Completed, policyTreeName, routingTrees]);
 
   return (
     <Stack direction="column" gap={3}>
@@ -225,7 +233,6 @@ export function Step2Content({ step1Completed, step1Skipped, canImport }: Step2C
                     placeholder={t('alerting.import-to-gma.step2.select-policy', 'Select a policy tree')}
                     loading={isLoadingRoutingTrees}
                     width={50}
-                    data-testid={selectors.pages.Alerting.ImportToGMA.policyTreeInput}
                   />
                 )}
                 control={control}
@@ -280,17 +287,16 @@ export function Step2Content({ step1Completed, step1Skipped, canImport }: Step2C
                       <DataSourcePicker
                         {...field}
                         alerting
-                        disabled={recordingTargets.isLoading}
-                        filter={(ds) =>
+                        filter={(ds: DataSourceInstanceSettings) =>
                           isSupportedExternalPrometheusFlavoredRulesSourceType(ds.type) &&
                           supportedImportTypes.includes(ds.type)
                         }
                         current={field.value}
-                        onChange={(ds) => {
+                        onChange={(ds: DataSourceInstanceSettings) => {
                           onChange(ds.uid);
                           setValue('rulesDatasourceName', ds.name);
                           // Auto-populate target datasource if not yet selected
-                          if (!getValues('targetDatasourceUID') && recordingTargets.byUid.has(ds.uid)) {
+                          if (!getValues('targetDatasourceUID') && isValidRecordingRulesTarget(ds)) {
                             setValue('targetDatasourceUID', ds.uid);
                           }
                         }}
@@ -325,7 +331,6 @@ export function Step2Content({ step1Completed, step1Skipped, canImport }: Step2C
                             loading={isLoadingNamespaces}
                             disabled={isLoadingNamespaces || !rulesDatasourceName}
                             isClearable
-                            data-testid={selectors.pages.Alerting.ImportToGMA.namespaceInput}
                           />
                         )}
                         name="namespace"
@@ -350,7 +355,6 @@ export function Step2Content({ step1Completed, step1Skipped, canImport }: Step2C
                             loading={isLoadingNamespaces}
                             disabled={isLoadingNamespaces || !namespace || !rulesDatasourceName}
                             isClearable
-                            data-testid={selectors.pages.Alerting.ImportToGMA.groupInput}
                           />
                         )}
                         name="ruleGroup"
@@ -467,15 +471,8 @@ export function Step2Content({ step1Completed, step1Skipped, canImport }: Step2C
                 'alerting.import-to-gma.step2.target-datasource-desc',
                 'The Prometheus data source to store recording rules in'
               )}
-              invalid={Boolean(errors.targetDatasourceUID || recordingTargets.error)}
-              error={
-                errors.targetDatasourceUID?.message ??
-                (recordingTargets.error &&
-                  t(
-                    'alerting.recording-rules.target-data-sources-error',
-                    'Failed to load the list of data sources that can store recording rules'
-                  ))
-              }
+              invalid={!!errors.targetDatasourceUID}
+              error={errors.targetDatasourceUID?.message}
               noMargin
             >
               <Controller
@@ -485,10 +482,8 @@ export function Step2Content({ step1Completed, step1Skipped, canImport }: Step2C
                     current={field.value}
                     inputId="recording-rules-target-data-source"
                     noDefault
-                    disabled={recordingTargets.isLoading}
-                    isLoading={recordingTargets.isLoading}
-                    filter={(ds) => recordingTargets.byUid.has(ds.uid)}
-                    onChange={(ds) => {
+                    filter={isValidRecordingRulesTarget}
+                    onChange={(ds: DataSourceInstanceSettings) => {
                       setValue('targetDatasourceUID', ds.uid);
                     }}
                   />

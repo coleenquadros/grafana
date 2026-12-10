@@ -17,8 +17,9 @@ import {
   rangeUtil,
 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
+import { config } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
-import { Field, type GraphThresholdsStyleMode, Icon, Input, Stack, Tooltip, useStyles2 } from '@grafana/ui';
+import { type GraphThresholdsStyleMode, Icon, InlineField, Input, Stack, Tooltip, useStyles2 } from '@grafana/ui';
 import { logInfo } from 'app/features/alerting/unified/Analytics';
 import { QueryEditorRow } from 'app/features/query/components/QueryEditorRow';
 import { type AlertDataQuery, type AlertQuery } from 'app/types/unified-alerting-dto';
@@ -53,7 +54,7 @@ interface Props {
   onDuplicateQuery: (query: AlertQuery) => void;
   onRunQueries: () => void;
   index: number;
-  thresholds?: ThresholdsConfig;
+  thresholds: ThresholdsConfig;
   thresholdsType?: GraphThresholdsStyleMode;
   condition: string | null;
   onSetCondition: (refId: string) => void;
@@ -84,7 +85,8 @@ export const QueryWrapper = ({
   const defaults = dsInstance?.getDefaultQuery ? dsInstance.getDefaultQuery(CoreApp.UnifiedAlerting) : {};
 
   const { getValues } = useFormContext<RuleFormValues>();
-  const isAdvancedMode = getValues('editorSettings.simplifiedQueryEditor') !== true;
+  const isSwitchModeEnabled = config.featureToggles.alertingQueryAndExpressionsStepMode ?? false;
+  const isAdvancedMode = isSwitchModeEnabled ? getValues('editorSettings.simplifiedQueryEditor') !== true : true;
 
   const queryWithDefaults = {
     ...defaults,
@@ -221,66 +223,95 @@ export const EmptyQueryWrapper = ({ children }: React.PropsWithChildren<{}>) => 
   return <div className={styles.wrapper}>{children}</div>;
 };
 
-export function MaxDataPointsOption({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function MaxDataPointsOption({
+  options,
+  onChange,
+}: {
+  options: AlertQueryOptions;
+  onChange: (options: AlertQueryOptions) => void;
+}) {
+  const value = options.maxDataPoints ?? '';
+
+  const onMaxDataPointsBlur = (event: ChangeEvent<HTMLInputElement>) => {
+    const maxDataPointsNumber = parseInt(event.target.value, 10);
+
+    const maxDataPoints = isNaN(maxDataPointsNumber) || maxDataPointsNumber === 0 ? undefined : maxDataPointsNumber;
+
+    if (maxDataPoints !== options.maxDataPoints) {
+      onChange({
+        ...options,
+        maxDataPoints,
+      });
+    }
+  };
+
   return (
-    <Field
+    <InlineField
+      labelWidth={24}
       label={t('alerting.max-data-points-option.label-max-data-points', 'Max data points')}
-      description={t(
+      tooltip={t(
         'alerting.max-data-points-option.tooltip-max-data-points',
-        'Per series, used directly by some data sources and to calculate auto interval'
+        'The maximum data points per series. Used directly by some data sources and used in calculation of auto interval. With streaming data this value is used for the rolling buffer.'
       )}
-      noMargin
     >
       <Input
         type="number"
         width={10}
         placeholder={DEFAULT_MAX_DATA_POINTS.toString()}
         spellCheck={false}
-        onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
-        value={value}
+        onBlur={onMaxDataPointsBlur}
+        defaultValue={value}
       />
-    </Field>
+    </InlineField>
   );
 }
 
 export function MinIntervalOption({
-  value,
+  options,
   onChange,
-  invalid,
-  error,
 }: {
-  value: string;
-  onChange: (value: string) => void;
-  invalid?: boolean;
-  error?: string;
+  options: AlertQueryOptions;
+  onChange: (options: AlertQueryOptions) => void;
 }) {
+  const value = options.minInterval ?? '';
+
+  const onMinIntervalBlur = (event: ChangeEvent<HTMLInputElement>) => {
+    const minInterval = event.target.value;
+    if (minInterval !== value) {
+      onChange({
+        ...options,
+        minInterval,
+      });
+    }
+  };
+
   return (
-    <Field
+    <InlineField
       label={t('alerting.min-interval-option.label-interval', 'Interval')}
-      description={
+      labelWidth={24}
+      tooltip={
         <Trans i18nKey="alerting.min-interval-option.tooltip-interval">
-          Recommended to be set to write frequency, for example <code>1m</code> if your data is written every minute.
+          Interval sent to the data source. Recommended to be set to write frequency, for example <code>1m</code> if
+          your data is written every minute.
         </Trans>
       }
-      invalid={invalid}
-      error={error}
-      noMargin
     >
       <Input
         type="text"
         width={10}
         placeholder={DEFAULT_MIN_INTERVAL}
         spellCheck={false}
-        onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
-        value={value}
+        onBlur={onMinIntervalBlur}
+        defaultValue={value}
       />
-    </Field>
+    </InlineField>
   );
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
   wrapper: css({
     label: 'AlertingQueryWrapper',
+    marginBottom: theme.spacing(1),
     border: `1px solid ${theme.colors.border.weak}`,
     borderRadius: theme.shape.radius.default,
 

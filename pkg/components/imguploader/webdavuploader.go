@@ -25,9 +25,9 @@ type WebdavUploader struct {
 
 var netTransport = &http.Transport{
 	Proxy: http.ProxyFromEnvironment,
-	DialContext: (&net.Dialer{
+	Dial: (&net.Dialer{
 		Timeout: time.Minute,
-	}).DialContext,
+	}).Dial,
 	TLSHandshakeTimeout: 5 * time.Second,
 }
 

@@ -10,7 +10,6 @@ import (
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	annotationapp "github.com/grafana/grafana/pkg/registry/apps/annotation"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/annotations"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
@@ -42,7 +41,7 @@ func (hs *HTTPServer) GetAnnotations(c *contextmodel.ReqContext) response.Respon
 		UserUID:      c.Query("userUID"),
 		AlertID:      c.QueryInt64("alertId"),
 		AlertUID:     c.Query("alertUID"),
-		DashboardID:  c.QueryInt64("dashboardId"), //nolint:staticcheck // Preserve legacy field compatibility.
+		DashboardID:  c.QueryInt64("dashboardId"),
 		DashboardUID: c.Query("dashboardUID"),
 		PanelID:      c.QueryInt64("panelId"),
 		Limit:        c.QueryInt64("limit"),
@@ -143,7 +142,7 @@ func (hs *HTTPServer) PostAnnotation(c *contextmodel.ReqContext) response.Respon
 	item := annotations.Item{
 		OrgID:        c.GetOrgID(),
 		UserID:       userID,
-		DashboardID:  cmd.DashboardId, //nolint:staticcheck // Preserve legacy field compatibility.
+		DashboardID:  cmd.DashboardId,
 		DashboardUID: cmd.DashboardUID,
 		PanelID:      cmd.PanelId,
 		Epoch:        cmd.Time,
@@ -160,10 +159,20 @@ func (hs *HTTPServer) PostAnnotation(c *contextmodel.ReqContext) response.Respon
 		return response.ErrOrFallback(http.StatusInternalServerError, "Failed to save annotation", err)
 	}
 
+	startID := item.ID
+
 	return response.JSON(http.StatusOK, util.DynMap{
 		"message": "Annotation added",
-		"id":      item.ID,
+		"id":      startID,
 	})
+}
+
+func formatGraphiteAnnotation(what string, data string) string {
+	text := what
+	if data != "" {
+		text = text + "\n" + data
+	}
+	return text
 }
 
 // swagger:route POST /annotations/graphite annotations postGraphiteAnnotation
@@ -179,16 +188,40 @@ func (hs *HTTPServer) PostAnnotation(c *contextmodel.ReqContext) response.Respon
 // 403: forbiddenError
 // 500: internalServerError
 func (hs *HTTPServer) PostGraphiteAnnotation(c *contextmodel.ReqContext) response.Response {
-	cmd := annotationapp.PostGraphiteAnnotationsCmd{}
+	cmd := dtos.PostGraphiteAnnotationsCmd{}
 	if err := web.Bind(c.Req, &cmd); err != nil {
 		return response.Error(http.StatusBadRequest, "bad request data", err)
 	}
-	tagsArray, err := cmd.Validate()
-	if err != nil {
+	if cmd.What == "" {
+		err := &AnnotationError{"what field should not be empty"}
 		return response.Error(http.StatusBadRequest, "Failed to save Graphite annotation", err)
 	}
 
-	text := annotationapp.FormatGraphiteText(cmd.What, cmd.Data)
+	text := formatGraphiteAnnotation(cmd.What, cmd.Data)
+
+	// Support tags in prior to Graphite 0.10.0 format (string of tags separated by space)
+	var tagsArray []string
+	switch tags := cmd.Tags.(type) {
+	case string:
+		if tags != "" {
+			tagsArray = strings.Split(tags, " ")
+		} else {
+			tagsArray = []string{}
+		}
+	case []any:
+		for _, t := range tags {
+			if tagStr, ok := t.(string); ok {
+				tagsArray = append(tagsArray, tagStr)
+			} else {
+				err := &AnnotationError{"tag should be a string"}
+				return response.Error(http.StatusBadRequest, "Failed to save Graphite annotation", err)
+			}
+		}
+	default:
+		err := &AnnotationError{"unsupported tags format"}
+		return response.Error(http.StatusBadRequest, "Failed to save Graphite annotation", err)
+	}
+
 	userID, _ := identity.UserIdentifier(c.GetID())
 	item := annotations.Item{
 		OrgID:  c.GetOrgID(),
@@ -231,12 +264,12 @@ func (hs *HTTPServer) UpdateAnnotation(c *contextmodel.ReqContext) response.Resp
 		return response.Error(http.StatusBadRequest, "annotationId is invalid", err)
 	}
 
-	userID, _ := identity.UserIdentifier(c.GetID())
-
-	if _, resp := findAnnotationByID(c.Req.Context(), hs.annotationsRepo, annotationID, c.SignedInUser); resp != nil {
+	annotation, resp := findAnnotationByID(c.Req.Context(), hs.annotationsRepo, annotationID, c.SignedInUser)
+	if resp != nil {
 		return resp
 	}
 
+	userID, _ := identity.UserIdentifier(c.GetID())
 	item := annotations.Item{
 		OrgID:    c.GetOrgID(),
 		UserID:   userID,
@@ -245,8 +278,9 @@ func (hs *HTTPServer) UpdateAnnotation(c *contextmodel.ReqContext) response.Resp
 		EpochEnd: cmd.TimeEnd,
 		Text:     cmd.Text,
 		Tags:     cmd.Tags,
+		Data:     annotation.Data,
 	}
-	// Data is omitted unless supplied; the repository preserves the stored value.
+
 	if cmd.Data != nil {
 		item.Data = cmd.Data
 	}
@@ -282,14 +316,12 @@ func (hs *HTTPServer) PatchAnnotation(c *contextmodel.ReqContext) response.Respo
 		return response.Error(http.StatusBadRequest, "annotationId is invalid", err)
 	}
 
-	userID, _ := identity.UserIdentifier(c.GetID())
-
 	annotation, resp := findAnnotationByID(c.Req.Context(), hs.annotationsRepo, annotationID, c.SignedInUser)
 	if resp != nil {
 		return resp
 	}
 
-	// Start from the stored annotation, then apply the supplied fields.
+	userID, _ := identity.UserIdentifier(c.GetID())
 	existing := annotations.Item{
 		OrgID:    c.GetOrgID(),
 		UserID:   userID,
@@ -298,30 +330,31 @@ func (hs *HTTPServer) PatchAnnotation(c *contextmodel.ReqContext) response.Respo
 		EpochEnd: annotation.TimeEnd,
 		Text:     annotation.Text,
 		Tags:     annotation.Tags,
-		PanelID:  annotation.PanelID,
-	}
-	if annotation.DashboardUID != nil {
-		existing.DashboardUID = *annotation.DashboardUID
+		Data:     annotation.Data,
 	}
 
 	if cmd.Tags != nil {
 		existing.Tags = cmd.Tags
 	}
-	if cmd.Text != "" {
+
+	if cmd.Text != "" && cmd.Text != existing.Text {
 		existing.Text = cmd.Text
 	}
-	if cmd.Time > 0 {
+
+	if cmd.Time > 0 && cmd.Time != existing.Epoch {
 		existing.Epoch = cmd.Time
 	}
-	if cmd.TimeEnd > 0 {
+
+	if cmd.TimeEnd > 0 && cmd.TimeEnd != existing.EpochEnd {
 		existing.EpochEnd = cmd.TimeEnd
 	}
+
 	if cmd.Data != nil {
 		existing.Data = cmd.Data
 	}
 
 	if err := hs.annotationsRepo.Update(c.Req.Context(), &existing); err != nil {
-		return response.ErrOrFallback(http.StatusInternalServerError, "Failed to patch annotation", err)
+		return response.ErrOrFallback(http.StatusInternalServerError, "Failed to update annotation", err)
 	}
 
 	return response.Success("Annotation patched")
@@ -384,7 +417,7 @@ func (hs *HTTPServer) MassDeleteAnnotations(c *contextmodel.ReqContext) response
 		dashboardUID = cmd.DashboardUID
 		deleteParams = &annotations.DeleteParams{
 			OrgID:        c.GetOrgID(),
-			DashboardID:  cmd.DashboardId, //nolint:staticcheck // Preserve legacy field compatibility.
+			DashboardID:  cmd.DashboardId,
 			DashboardUID: cmd.DashboardUID,
 			PanelID:      cmd.PanelId,
 		}
@@ -496,11 +529,6 @@ func (hs *HTTPServer) GetAnnotationTags(c *contextmodel.ReqContext) response.Res
 		OrgID: c.GetOrgID(),
 		Tag:   c.Query("tag"),
 		Limit: c.QueryInt64("limit"),
-	}
-
-	// Default limit if not specified
-	if query.Limit == 0 {
-		query.Limit = defaultAnnotationsLimit
 	}
 
 	result, err := hs.annotationsRepo.FindTags(c.Req.Context(), query)
@@ -645,6 +673,7 @@ type GetAnnotationsParams struct {
 	// Use this to filter organization annotations. Organization annotations are annotations from an annotation data source that are not connected specifically to a dashboard or panel. You can filter by multiple tags.
 	// in:query
 	// required:false
+	// type: array
 	// collectionFormat: multi
 	Tags []string `json:"tags"`
 	// Return alerts or user created annotations
@@ -692,7 +721,7 @@ type PostAnnotationParams struct {
 type PostGraphiteAnnotationParams struct {
 	// in:body
 	// required:true
-	Body annotationapp.PostGraphiteAnnotationsCmd `json:"body"`
+	Body dtos.PostGraphiteAnnotationsCmd `json:"body"`
 }
 
 // swagger:parameters updateAnnotation

@@ -3,21 +3,20 @@ package connectors
 import (
 	"context"
 	"fmt"
-	"maps"
 	"strconv"
 
-	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 const mapperMatchAllOrgID = -1
 
 // OrgRoleMapper maps external orgs/groups to Grafana orgs and basic roles.
 type OrgRoleMapper struct {
-	cfgProvider configprovider.ConfigProvider
-	logger      log.Logger
-	orgService  org.Service
+	cfg        *setting.Cfg
+	logger     log.Logger
+	orgService org.Service
 }
 
 // MappingConfiguration represents the mapping configuration from external orgs to Grafana orgs and roles.
@@ -35,11 +34,11 @@ func NewMappingConfiguration(orgMapping map[string]map[int64]org.RoleType, stric
 	}
 }
 
-func ProvideOrgRoleMapper(cfgProvider configprovider.ConfigProvider, orgService org.Service) *OrgRoleMapper {
+func ProvideOrgRoleMapper(cfg *setting.Cfg, orgService org.Service) *OrgRoleMapper {
 	return &OrgRoleMapper{
-		cfgProvider: cfgProvider,
-		logger:      log.New("orgrole.mapper"),
-		orgService:  orgService,
+		cfg:        cfg,
+		logger:     log.New("orgrole.mapper"),
+		orgService: orgService,
 	}
 }
 
@@ -51,95 +50,70 @@ func ProvideOrgRoleMapper(cfgProvider configprovider.ConfigProvider, orgService 
 //
 // directlyMappedRole: role that is directly mapped to the user (ex: through `role_attribute_path`)
 func (m *OrgRoleMapper) MapOrgRoles(
-	ctx context.Context,
 	mappingCfg MappingConfiguration,
 	externalOrgs []string,
 	directlyMappedRole org.RoleType,
 ) map[int64]org.RoleType {
-	orgRoles, err := m.MapOrgRolesContext(ctx, mappingCfg, externalOrgs, directlyMappedRole)
-	if err != nil {
-		m.logger.FromContext(ctx).Warn("Failed to map organization roles", "error", err)
-		return nil
-	}
-	return orgRoles
-}
-
-// MapOrgRolesContext maps external orgs and roles using configuration resolved
-// for the request in ctx.
-func (m *OrgRoleMapper) MapOrgRolesContext(
-	ctx context.Context,
-	mappingCfg MappingConfiguration,
-	externalOrgs []string,
-	directlyMappedRole org.RoleType,
-) (map[int64]org.RoleType, error) {
-	logger := m.logger.FromContext(ctx)
-
 	if len(mappingCfg.orgMapping) == 0 {
 		// Org mapping is not configured
-		return m.getDefaultOrgMapping(ctx, mappingCfg.strictRoleMapping, directlyMappedRole)
+		return m.getDefaultOrgMapping(mappingCfg.strictRoleMapping, directlyMappedRole)
 	}
 
 	userOrgRoles := getMappedOrgRoles(externalOrgs, mappingCfg.orgMapping)
 
-	if err := m.handleGlobalOrgMapping(ctx, userOrgRoles); err != nil {
+	if err := m.handleGlobalOrgMapping(userOrgRoles); err != nil {
 		// Cannot map global org roles, return nil (prevent resetting asignments)
-		return nil, nil
+		return nil
 	}
 
 	if len(userOrgRoles) == 0 {
-		return m.getDefaultOrgMapping(ctx, mappingCfg.strictRoleMapping, directlyMappedRole)
+		return m.getDefaultOrgMapping(mappingCfg.strictRoleMapping, directlyMappedRole)
 	}
 
 	if directlyMappedRole == "" {
-		logger.Debug("No direct role mapping found")
-		return userOrgRoles, nil
+		m.logger.Debug("No direct role mapping found")
+		return userOrgRoles
 	}
 
-	logger.Debug("Direct role mapping found", "role", directlyMappedRole)
+	m.logger.Debug("Direct role mapping found", "role", directlyMappedRole)
 
 	// Merge roles from org mapping `org_mapping` with role from direct mapping
 	for orgID, role := range userOrgRoles {
 		userOrgRoles[orgID] = getTopRole(directlyMappedRole, role)
 	}
 
-	return userOrgRoles, nil
+	return userOrgRoles
 }
 
-func (m *OrgRoleMapper) getDefaultOrgMapping(ctx context.Context, strictRoleMapping bool, directlyMappedRole org.RoleType) (map[int64]org.RoleType, error) {
+func (m *OrgRoleMapper) getDefaultOrgMapping(strictRoleMapping bool, directlyMappedRole org.RoleType) map[int64]org.RoleType {
 	if strictRoleMapping && !directlyMappedRole.IsValid() {
-		m.logger.FromContext(ctx).Debug("Prevent default org role mapping, role attribute strict requested")
-		return nil, nil
+		m.logger.Debug("Prevent default org role mapping, role attribute strict requested")
+		return nil
 	}
-
-	cfg, err := m.cfgProvider.Get(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("get configuration for default org mapping: %w", err)
-	}
-
 	orgRoles := make(map[int64]org.RoleType, 0)
 
-	orgID := cfg.DefaultOrgID()
+	orgID := m.cfg.DefaultOrgID()
 
 	orgRoles[orgID] = directlyMappedRole
 	if !directlyMappedRole.IsValid() {
-		orgRoles[orgID] = org.RoleType(cfg.AutoAssignOrgRole)
+		orgRoles[orgID] = org.RoleType(m.cfg.AutoAssignOrgRole)
 	}
 
-	return orgRoles, nil
+	return orgRoles
 }
 
-func (m *OrgRoleMapper) handleGlobalOrgMapping(ctx context.Context, orgRoles map[int64]org.RoleType) error {
+func (m *OrgRoleMapper) handleGlobalOrgMapping(orgRoles map[int64]org.RoleType) error {
 	// No global role mapping => return
 	globalRole, ok := orgRoles[mapperMatchAllOrgID]
 	if !ok {
 		return nil
 	}
 
-	allOrgIDs, err := m.getAllOrgs(ctx)
+	allOrgIDs, err := m.getAllOrgs()
 	if err != nil {
 		// Prevent resetting assignments
 		clear(orgRoles)
-		m.logger.FromContext(ctx).Warn("error fetching all orgs, removing org mapping to prevent org sync")
+		m.logger.Warn("error fetching all orgs, removing org mapping to prevent org sync")
 		return err
 	}
 
@@ -163,7 +137,7 @@ func (m *OrgRoleMapper) ParseOrgMappingSettings(ctx context.Context, mappings []
 	for _, v := range mappings {
 		kv := splitOrgMapping(v)
 		if !isValidOrgMappingFormat(kv) {
-			m.logger.FromContext(ctx).Error("Skipping org mapping due to invalid format.", "mapping", fmt.Sprintf("%v", v))
+			m.logger.Error("Skipping org mapping due to invalid format.", "mapping", fmt.Sprintf("%v", v))
 			if roleStrict {
 				// Return empty mapping if the mapping format is invalied and roleStrict is enabled
 				return NewMappingConfiguration(map[string]map[int64]org.RoleType{}, roleStrict)
@@ -173,7 +147,7 @@ func (m *OrgRoleMapper) ParseOrgMappingSettings(ctx context.Context, mappings []
 
 		orgID, err := m.getOrgIDForInternalMapping(ctx, kv[1])
 		if err != nil {
-			m.logger.FromContext(ctx).Warn("Could not fetch OrgID. Skipping.", "err", err, "mapping", fmt.Sprintf("%v", v), "org", kv[1])
+			m.logger.Warn("Could not fetch OrgID. Skipping.", "err", err, "mapping", fmt.Sprintf("%v", v), "org", kv[1])
 			if roleStrict {
 				// Return empty mapping if at least one org name cannot be resolved when roleStrict is enabled
 				return NewMappingConfiguration(map[string]map[int64]org.RoleType{}, roleStrict)
@@ -183,7 +157,7 @@ func (m *OrgRoleMapper) ParseOrgMappingSettings(ctx context.Context, mappings []
 
 		if roleStrict && (len(kv) < 3 || !org.RoleType(kv[2]).IsValid()) {
 			// Return empty mapping if at least one org mapping is invalid (missing role, invalid role)
-			m.logger.FromContext(ctx).Warn("Skipping org mapping due to missing or invalid role in mapping when roleStrict is enabled.", "mapping", fmt.Sprintf("%v", v))
+			m.logger.Warn("Skipping org mapping due to missing or invalid role in mapping when roleStrict is enabled.", "mapping", fmt.Sprintf("%v", v))
 			return NewMappingConfiguration(map[string]map[int64]org.RoleType{}, roleStrict)
 		}
 
@@ -213,7 +187,7 @@ func (m *OrgRoleMapper) getOrgIDForInternalMapping(ctx context.Context, orgIdCfg
 
 		if getErr != nil {
 			// skip in case of error
-			m.logger.FromContext(ctx).Warn("Could not fetch organization. Skipping.", "err", err, "org", orgIdCfg)
+			m.logger.Warn("Could not fetch organization. Skipping.", "err", err, "org", orgIdCfg)
 			return 0, getErr
 		}
 		orgID = int(res.ID)
@@ -222,9 +196,9 @@ func (m *OrgRoleMapper) getOrgIDForInternalMapping(ctx context.Context, orgIdCfg
 	return orgID, nil
 }
 
-func (m *OrgRoleMapper) getAllOrgs(ctx context.Context) (map[int64]bool, error) {
+func (m *OrgRoleMapper) getAllOrgs() (map[int64]bool, error) {
 	allOrgIDs := map[int64]bool{}
-	allOrgs, err := m.orgService.Search(ctx, &org.SearchOrgsQuery{})
+	allOrgs, err := m.orgService.Search(context.Background(), &org.SearchOrgsQuery{})
 	if err != nil {
 		// In case of error, return no orgs
 		return nil, err
@@ -289,7 +263,9 @@ func getMappedOrgRoles(externalOrgs []string, orgMapping map[string]map[int64]or
 	}
 
 	if orgRoles, ok := orgMapping["*"]; ok {
-		maps.Copy(userOrgRoles, orgRoles)
+		for orgID, role := range orgRoles {
+			userOrgRoles[orgID] = role
+		}
 	}
 
 	for _, org := range externalOrgs {

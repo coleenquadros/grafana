@@ -19,11 +19,7 @@ test.use({
   featureToggles: {
     scopeFilters: true,
     groupByVariable: true,
-  },
-  openFeature: {
-    flags: {
-      reloadDashboardsOnParamsChange: true,
-    },
+    reloadDashboardsOnParamsChange: true,
   },
 });
 

@@ -124,8 +124,8 @@ export function prepareCandlestickFields(
   const data: CandlestickData = { aligned, frame: aligned, names: {} };
 
   // Apply same filter as everything else in timeseries
-  const { frames: timeSeriesFrames, warn: timeSeriesWarn } = prepareGraphableFields([aligned], theme, timeRange);
-  if (timeSeriesWarn || !timeSeriesFrames?.length) {
+  const timeSeriesFrames = prepareGraphableFields([aligned], theme, timeRange);
+  if (!timeSeriesFrames) {
     return null;
   }
 

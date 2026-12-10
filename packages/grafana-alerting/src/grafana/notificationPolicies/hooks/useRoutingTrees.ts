@@ -1,24 +1,39 @@
-import { type RoutingTree, notificationsAPI } from '../../api/notifications';
+import { type TypedUseQueryHookResult, type fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 
-// Kept at module level so the value stays referentially stable while the list is still loading,
-// and callers can safely put it in a dependency array.
-const NO_TREES: RoutingTree[] = [];
+import {
+  type ListRoutingTreeApiArg,
+  type ListRoutingTreeApiResponse,
+  generatedAPI as notificationsAPIv0alpha1,
+} from '@grafana/api-clients/rtkq/notifications.alerting/v0alpha1';
 
-type UseRoutingTreesResult = ReturnType<typeof notificationsAPI.useListRoutingTreeQuery> & {
-  /** Shortcut for `currentData.items`. Empty while loading or when the request failed. */
-  trees: RoutingTree[];
-};
+type ListRoutingTreesHookResult = TypedUseQueryHookResult<
+  ListRoutingTreeApiResponse,
+  ListRoutingTreeApiArg,
+  ReturnType<typeof fetchBaseQuery>
+>;
+
+type ListRoutingTreesQueryArgs = Parameters<
+  typeof notificationsAPIv0alpha1.endpoints.listRoutingTree.useQuery<ListRoutingTreesHookResult>
+>[0];
+
+type ListRoutingTreesQueryOptions = Parameters<
+  typeof notificationsAPIv0alpha1.endpoints.listRoutingTree.useQuery<ListRoutingTreesHookResult>
+>[1];
 
 /**
- * Fetches all notification policy trees for a picker. Refetches on mount and on window focus so the
- * list picks up trees created in another tab. Pass `trees` to buildRoutingTreeOptions to get
- * combobox options.
+ * useListRoutingTrees is a hook that fetches a list of routing trees (notification policy trees).
+ *
+ * This function wraps the notificationsAPIv0alpha1.useListRoutingTreeQuery with proper typing.
+ *
+ * When the `alertingMultiplePolicies` feature toggle is enabled on the backend, this returns all
+ * available routing trees. Otherwise, it returns only the default "user-defined" tree.
+ *
+ * @param queryArgs - Optional query arguments for filtering, pagination, etc.
+ * @param queryOptions - Optional query options (refetchOnFocus, skip, etc.)
  */
-export function useRoutingTrees(): UseRoutingTreesResult {
-  const result = notificationsAPI.useListRoutingTreeQuery(
-    {},
-    { refetchOnFocus: true, refetchOnMountOrArgChange: true }
-  );
-
-  return { ...result, trees: result.currentData?.items ?? NO_TREES };
+export function useListRoutingTrees(
+  queryArgs: ListRoutingTreesQueryArgs = {},
+  queryOptions: ListRoutingTreesQueryOptions = {}
+): ListRoutingTreesHookResult {
+  return notificationsAPIv0alpha1.useListRoutingTreeQuery<ListRoutingTreesHookResult>(queryArgs, queryOptions);
 }

@@ -78,13 +78,12 @@ export function mapInternalLinkToExplore(options: LinkToExploreOptions): LinkMod
             event.preventDefault();
           }
 
-          const query = interpolatedParams?.query ?? interpolatedQuery;
           onClickFn({
-            datasourceUid: query?.datasource?.uid ?? internalLink.datasourceUid,
-            queries: query ? [query] : [],
+            datasourceUid: internalLink.datasourceUid,
+            queries: [interpolatedQuery],
             panelsState: interpolatedPanelsState,
             correlationHelperData: interpolatedCorrelationData,
-            range: interpolatedParams?.timeRange ?? range,
+            range,
           });
         }
       : undefined,

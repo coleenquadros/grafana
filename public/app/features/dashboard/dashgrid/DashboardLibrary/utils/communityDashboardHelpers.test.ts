@@ -1,5 +1,5 @@
 import { type DataSourceInstanceSettings } from '@grafana/data';
-import { locationService, getDataSourceInstanceSettings } from '@grafana/runtime';
+import { getDataSourceSrv, locationService } from '@grafana/runtime';
 import {
   InputType,
   type DataSourceInput,
@@ -42,18 +42,17 @@ jest.mock('../interactions', () => ({
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
+  getDataSourceSrv: jest.fn(),
   locationService: {
     push: jest.fn(),
   },
-  getDataSourceInstanceSettings: jest.fn(),
 }));
+
 // Mock function references
 const mockFetchCommunityDashboard = fetchCommunityDashboard as jest.MockedFunction<typeof fetchCommunityDashboard>;
 const mockTryAutoMapDatasources = tryAutoMapDatasources as jest.MockedFunction<typeof tryAutoMapDatasources>;
 const mockParseConstantInputs = parseConstantInputs as jest.MockedFunction<typeof parseConstantInputs>;
-const mockGetDataSourceInstanceSettings = getDataSourceInstanceSettings as jest.MockedFunction<
-  typeof getDataSourceInstanceSettings
->;
+const mockGetDataSourceSrv = getDataSourceSrv as jest.MockedFunction<typeof getDataSourceSrv>;
 
 const createMockGnetDashboard = (overrides: Partial<GnetDashboard> = {}): GnetDashboard => ({
   id: 123,
@@ -201,7 +200,7 @@ describe('communityDashboardHelpers', () => {
 
       mockFetchCommunityDashboard.mockResolvedValue({ json: dashboardJson });
 
-      mockTryAutoMapDatasources.mockResolvedValue(
+      mockTryAutoMapDatasources.mockReturnValue(
         options?.autoMapResult ?? {
           allMapped: true,
           mappings: [],
@@ -635,9 +634,14 @@ describe('communityDashboardHelpers', () => {
     } as DataSourceInstanceSettings;
 
     beforeEach(() => {
-      mockGetDataSourceInstanceSettings.mockImplementation(async (uid) =>
-        uid === 'prom-uid' ? mockPromSettings : undefined
-      );
+      mockGetDataSourceSrv.mockReturnValue({
+        getInstanceSettings: jest.fn((uid: string) => {
+          if (uid === 'prom-uid') {
+            return mockPromSettings;
+          }
+          return undefined;
+        }),
+      } as unknown as ReturnType<typeof getDataSourceSrv>);
     });
 
     afterEach(() => {
@@ -667,7 +671,7 @@ describe('communityDashboardHelpers', () => {
       });
 
       mockFetchCommunityDashboard.mockResolvedValue({ json: dashboardJson });
-      mockTryAutoMapDatasources.mockResolvedValue({
+      mockTryAutoMapDatasources.mockReturnValue({
         allMapped: true,
         mappings: [{ name: 'DS_PROMETHEUS', type: 'datasource', value: 'prom-uid', pluginId: 'prometheus' }],
         unmappedDsInputs: [],
@@ -701,7 +705,7 @@ describe('communityDashboardHelpers', () => {
       });
 
       mockFetchCommunityDashboard.mockResolvedValue({ json: dashboardJson });
-      mockTryAutoMapDatasources.mockResolvedValue({
+      mockTryAutoMapDatasources.mockReturnValue({
         allMapped: false,
         mappings: [],
         unmappedDsInputs: [
@@ -726,7 +730,7 @@ describe('communityDashboardHelpers', () => {
       const dashboardJson = createMockDashboardJson({ __inputs: undefined });
 
       mockFetchCommunityDashboard.mockResolvedValue({ json: dashboardJson });
-      mockTryAutoMapDatasources.mockResolvedValue({
+      mockTryAutoMapDatasources.mockReturnValue({
         allMapped: true,
         mappings: [],
         unmappedDsInputs: [],

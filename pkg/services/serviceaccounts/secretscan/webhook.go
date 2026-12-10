@@ -11,7 +11,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"uuid"
+
+	"github.com/google/uuid"
 )
 
 var errWebHookURL = errors.New("webhook url must be https")
@@ -63,7 +64,7 @@ func (wClient *webHookClient) Notify(ctx context.Context,
 
 	// create request body
 	values := map[string]any{
-		"alert_uid":                uuid.NewV4().String(),
+		"alert_uid":                uuid.NewString(),
 		"title":                    "SecretScan Alert: Grafana Token leaked",
 		"state":                    "alerting",
 		"link_to_upstream_details": token.URL,

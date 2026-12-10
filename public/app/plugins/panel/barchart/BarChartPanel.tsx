@@ -14,8 +14,7 @@ import {
   usePanelContext,
   useTheme2,
 } from '@grafana/ui';
-import { FILTER_FOR_OPERATOR, shouldShowLegend, TooltipHoverMode } from '@grafana/ui/internal';
-import { getAssistantTooltipContext } from 'app/core/components/AssistantTooltip/buildAssistantContext';
+import { FILTER_FOR_OPERATOR, TooltipHoverMode } from '@grafana/ui/internal';
 
 import { TimeSeriesTooltip } from '../timeseries/TimeSeriesTooltip';
 
@@ -143,7 +142,7 @@ export const BarChartPanel = (props: PanelProps<Options>) => {
   }
 
   const legendComp =
-    shouldShowLegend(legend) && hasVisibleLegendSeries(builder, info.series!) ? (
+    legend.showLegend && hasVisibleLegendSeries(builder, info.series!) ? (
       <BarChartLegend data={info.series!} colorField={info.color} {...legend} />
     ) : null;
 
@@ -211,7 +210,6 @@ export const BarChartPanel = (props: PanelProps<Options>) => {
                     adHocFilters={adHocFilters}
                     hideZeros={options.tooltip.hideZeros}
                     canExecuteActions={userCanExecuteActions}
-                    assistantContext={getAssistantTooltipContext(props, info.series)}
                   />
                 );
               }}

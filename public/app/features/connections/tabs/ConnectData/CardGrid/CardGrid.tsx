@@ -1,8 +1,7 @@
 import { css } from '@emotion/css';
 import * as React from 'react';
 
-import { locationUtil, type GrafanaTheme2 } from '@grafana/data';
-import { selectors } from '@grafana/e2e-selectors';
+import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { featureEnabled } from '@grafana/runtime';
 import { Badge, Card, Grid, Stack, useStyles2 } from '@grafana/ui';
@@ -88,8 +87,7 @@ export const CardGrid = ({ items, onClickItem }: CardGridProps) => {
           key={item.id}
           noMargin
           className={styles.card}
-          href={item.url ? locationUtil.assureBaseUrl(item.url) : undefined}
-          data-testid={selectors.pages.Connections.AddNewConnection.pluginCard(item.name)}
+          href={item.url}
           onClick={(e) => {
             if (onClickItem) {
               onClickItem(e, item);

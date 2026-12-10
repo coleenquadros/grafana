@@ -9,6 +9,7 @@ import { optionPickerFactory } from '../pickers/OptionsPicker/OptionsPicker';
 import { setOptionAsCurrent, setOptionFromUrl } from '../state/actions';
 import { toKeyedVariableIdentifier } from '../utils';
 
+import { IntervalVariableEditor } from './IntervalVariableEditor';
 import { updateAutoValue, updateIntervalVariableOptions } from './actions';
 import { initialIntervalVariableModelState, intervalVariableReducer } from './reducer';
 
@@ -24,6 +25,7 @@ export const createIntervalVariableAdapter = (): VariableAdapter<IntervalVariabl
     initialState: initialIntervalVariableModelState,
     reducer: intervalVariableReducer,
     picker: optionPickerFactory<IntervalVariableModel>(),
+    editor: IntervalVariableEditor,
     dependsOn: () => {
       return false;
     },

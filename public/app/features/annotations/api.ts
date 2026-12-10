@@ -34,8 +34,7 @@ class LegacyAnnotationServer implements AnnotationServer {
   }
 
   update(annotation: AnnotationEvent) {
-    const { id, ...rest } = annotation;
-    return getBackendSrv().put(`/api/annotations/${id}`, rest);
+    return getBackendSrv().put(`/api/annotations/${annotation.id}`, annotation);
   }
 
   delete(annotation: AnnotationEvent) {

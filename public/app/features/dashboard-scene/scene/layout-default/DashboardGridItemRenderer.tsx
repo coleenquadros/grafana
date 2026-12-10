@@ -8,8 +8,7 @@ import { GRID_CELL_HEIGHT, GRID_CELL_VMARGIN } from 'app/core/constants';
 
 import { renderMatchingSoloPanels, useSoloPanelContext } from '../../solo/SoloPanelContext';
 import { useDashboardState } from '../../utils/utils';
-import { PanelSearchResult, SoloPanelContextValueWithSearchStringFilter } from '../PanelSearchLayout';
-import { PanelEditActionsWrapper } from '../edit-actions-popover/PanelEditActions';
+import { SoloPanelContextValueWithSearchStringFilter } from '../PanelSearchLayout';
 import { getIsLazy } from '../layouts-shared/utils';
 
 import { type DashboardGridItem, type RepeatDirection } from './DashboardGridItem';
@@ -17,32 +16,27 @@ import { type DashboardGridItem, type RepeatDirection } from './DashboardGridIte
 interface PanelWrapperProps {
   panel: VizPanel;
   isLazy: boolean;
-  containerRef?: RefObject<HTMLDivElement | null>;
+  containerRef?: RefObject<HTMLDivElement>;
   isSelected?: boolean;
 }
 
 function PanelWrapper({ panel, isLazy, containerRef, isSelected }: PanelWrapperProps) {
   if (isLazy) {
     return (
-      <PanelEditActionsWrapper panel={panel}>
-        <LazyLoader
-          key={panel.state.key!}
-          ref={containerRef}
-          mode="query"
-          className={cx(panelWrapper, isSelected && 'dashboard-selected-element')}
-        >
-          <panel.Component model={panel} />
-        </LazyLoader>
-      </PanelEditActionsWrapper>
+      <LazyLoader
+        key={panel.state.key!}
+        ref={containerRef}
+        mode="query"
+        className={cx(panelWrapper, isSelected && 'dashboard-selected-element')}
+      >
+        <panel.Component model={panel} />
+      </LazyLoader>
     );
   }
-
   return (
-    <PanelEditActionsWrapper panel={panel}>
-      <div className={cx(panelWrapper, isSelected && 'dashboard-selected-element')} ref={containerRef}>
-        <panel.Component model={panel} />
-      </div>
-    </PanelEditActionsWrapper>
+    <div className={cx(panelWrapper, isSelected && 'dashboard-selected-element')} ref={containerRef}>
+      <panel.Component model={panel} />
+    </div>
   );
 }
 
@@ -59,14 +53,12 @@ export function DashboardGridItemRenderer({ model }: SceneComponentProps<Dashboa
     itemHeight ?? 10
   );
 
-  if (soloPanelContext instanceof SoloPanelContextValueWithSearchStringFilter) {
-    return [body, ...repeatedPanels].map((panel) => (
-      <PanelSearchResult key={panel.state.key} panel={panel} filter={soloPanelContext} isLazy={isLazy} />
-    ));
-  }
-
   if (soloPanelContext) {
-    return renderMatchingSoloPanels(soloPanelContext, [body, ...repeatedPanels]);
+    // Use lazy loading only for panel search layout (SoloPanelContextValueWithSearchStringFilter)
+    // as it renders multiple panels in a grid. Skip lazy loading for viewPanel URL param
+    // (SoloPanelContextWithPathIdFilter) since single panels should render immediately.
+    const useLazyForSoloPanel = isLazy && soloPanelContext instanceof SoloPanelContextValueWithSearchStringFilter;
+    return renderMatchingSoloPanels(soloPanelContext, [body, ...repeatedPanels], useLazyForSoloPanel);
   }
 
   if (!variableName) {

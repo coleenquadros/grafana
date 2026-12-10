@@ -13,7 +13,6 @@ import (
 
 	"github.com/fullstorydev/grpchan"
 	grpc_retry "github.com/grpc-ecosystem/go-grpc-middleware/retry"
-	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -30,13 +29,12 @@ import (
 )
 
 type GRPCDecryptClient struct {
-	conn                       *grpc.ClientConn
-	tracer                     trace.Tracer
-	tokenExchanger             authnlib.TokenExchanger
-	tokenExchangerNamespaceAll bool
+	conn           *grpc.ClientConn
+	tracer         trace.Tracer
+	tokenExchanger authnlib.TokenExchanger
 }
 
-var _ decrypt.DecryptService = (*GRPCDecryptClient)(nil)
+var _ decrypt.DecryptService = &GRPCDecryptClient{}
 
 type TLSConfig struct {
 	UseTLS             bool
@@ -45,14 +43,8 @@ type TLSConfig struct {
 	InsecureSkipVerify bool
 }
 
-func NewGRPCDecryptClient(
-	tokenExchanger authnlib.TokenExchanger,
-	tracer trace.Tracer,
-	address string,
-	clientLoadBalancingEnabled bool,
-	tokenExchangerNamespaceAll bool,
-) (*GRPCDecryptClient, error) {
-	return NewGRPCDecryptClientWithTLS(tokenExchanger, tracer, address, TLSConfig{}, clientLoadBalancingEnabled, tokenExchangerNamespaceAll)
+func NewGRPCDecryptClient(tokenExchanger authnlib.TokenExchanger, tracer trace.Tracer, address string, clientLoadBalancingEnabled bool) (*GRPCDecryptClient, error) {
+	return NewGRPCDecryptClientWithTLS(tokenExchanger, tracer, address, TLSConfig{}, clientLoadBalancingEnabled)
 }
 
 func NewGRPCDecryptClientWithTLS(
@@ -61,7 +53,6 @@ func NewGRPCDecryptClientWithTLS(
 	address string,
 	tlsConfig TLSConfig,
 	clientLoadBalancingEnabled bool,
-	tokenExchangerNamespaceAll bool,
 ) (*GRPCDecryptClient, error) {
 	var opts []grpc.DialOption
 	if tlsConfig.UseTLS {
@@ -74,8 +65,6 @@ func NewGRPCDecryptClientWithTLS(
 	} else {
 		opts = append(opts, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	}
-
-	opts = append(opts, grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
 
 	if clientLoadBalancingEnabled {
 		// Use round_robin to balances requests more evenly over the available replicas.
@@ -101,10 +90,9 @@ func NewGRPCDecryptClientWithTLS(
 	}
 
 	return &GRPCDecryptClient{
-		conn:                       conn,
-		tracer:                     tracer,
-		tokenExchanger:             tokenExchanger,
-		tokenExchangerNamespaceAll: tokenExchangerNamespaceAll,
+		conn:           conn,
+		tracer:         tracer,
+		tokenExchanger: tokenExchanger,
 	}, nil
 }
 
@@ -152,31 +140,11 @@ func (g *GRPCDecryptClient) Decrypt(ctx context.Context, serviceName string, nam
 		return map[string]decrypt.DecryptResult{}, nil
 	}
 
-	tokenExchangerNamespace := namespace
-	if g.tokenExchangerNamespaceAll {
-		tokenExchangerNamespace = "*"
-	}
-
-	opts := []authnlib.GrpcClientInterceptorOption{
-		authnlib.WithClientInterceptorTracer(g.tracer),
-		authnlib.WithClientInterceptorNamespace(tokenExchangerNamespace),
-		authnlib.WithClientInterceptorAudience([]string{secretv1beta1.APIGroup}),
-	}
-
-	// Forward an access token from an access policy if exists to craft an OBO token and keep chain of request identity.
-	// If there's a user in the flow, skip doing this as users can't decrypt secrets.
-	if authInfo, ok := types.AuthInfoFrom(ctx); ok && authInfo != nil {
-		isAccessPolicy := types.IsIdentityType(authInfo.GetIdentityType(), types.TypeAccessPolicy)
-		id := authInfo.GetIDToken()
-		at := authInfo.GetAccessToken()
-		if isAccessPolicy && id == "" && at != "" {
-			opts = append(opts, authnlib.WithClientInterceptorSubjectToken(at))
-		}
-	}
-
 	tokenExchangerInterceptor := authnlib.NewGrpcClientInterceptor(
 		g.tokenExchanger,
-		opts...,
+		authnlib.WithClientInterceptorTracer(g.tracer),
+		authnlib.WithClientInterceptorNamespace(namespace),
+		authnlib.WithClientInterceptorAudience([]string{secretv1beta1.APIGroup}),
 	)
 
 	clientConn := grpchan.InterceptClientConn(

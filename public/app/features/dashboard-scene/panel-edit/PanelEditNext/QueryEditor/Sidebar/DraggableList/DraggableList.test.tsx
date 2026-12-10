@@ -1,5 +1,5 @@
 import { type DropResult } from '@hello-pangea/dnd';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 
 import { DraggableList } from './DraggableList';
 
@@ -33,35 +33,28 @@ function getDragHandle(label: string): HTMLElement | null {
 }
 
 describe('DraggableList', () => {
-  it('renders every item via renderItem', async () => {
-    const { container } = renderList();
-
-    await waitFor(() => {
-      expect(container.querySelectorAll('[data-rfd-drag-handle-draggable-id]')).toHaveLength(2);
-    });
+  it('renders every item via renderItem', () => {
+    renderList();
 
     expect(screen.getByText('Item A')).toBeInTheDocument();
     expect(screen.getByText('Item B')).toBeInTheDocument();
   });
 
-  it('enables dragging by default when isDragDisabled is omitted', async () => {
+  it('enables dragging by default when isDragDisabled is omitted', () => {
     renderList();
 
-    await waitFor(() => expect(getDragHandle('Item A')).toBeInTheDocument());
+    expect(getDragHandle('Item A')).toBeInTheDocument();
   });
 
-  it('enables dragging when isDragDisabled is false', async () => {
+  it('enables dragging when isDragDisabled is false', () => {
     renderList(false);
 
-    await waitFor(() => expect(getDragHandle('Item A')).toBeInTheDocument());
+    expect(getDragHandle('Item A')).toBeInTheDocument();
   });
 
-  it('disables dragging when isDragDisabled is true', async () => {
-    const { container } = renderList(true);
+  it('disables dragging when isDragDisabled is true', () => {
+    renderList(true);
 
-    await waitFor(() =>
-      expect(container.querySelector('[data-rfd-droppable-id="test-droppable"]')).toBeInTheDocument()
-    );
     expect(getDragHandle('Item A')).not.toBeInTheDocument();
   });
 });

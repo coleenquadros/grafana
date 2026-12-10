@@ -1,19 +1,13 @@
 import { css } from '@emotion/css';
 import { useEffect, useState, useMemo } from 'react';
-import { major, compare, lte, valid } from 'semver';
+import { major, compare, lte } from 'semver';
 
 import { dateTimeFormatTimeAgo, type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
 import { useStyles2, Badge } from '@grafana/ui';
 
-import {
-  formatGrafanaDependency,
-  getLatestCompatibleVersion,
-  isMarketplacePlugin,
-  shouldDisablePluginInstall,
-} from '../helpers';
-import { usePluginEntitlement } from '../hooks/usePluginEntitlement';
+import { formatGrafanaDependency, getLatestCompatibleVersion, shouldDisablePluginInstall } from '../helpers';
 import { type CatalogPlugin, PluginUpdateStrategy, type Version } from '../types';
 
 import { VersionInstallButton } from './VersionInstallButton';
@@ -26,16 +20,8 @@ export const VersionList = ({ plugin }: Props) => {
   const styles = useStyles2(getStyles);
   const pluginId = plugin.id;
   const versions = useMemo(() => plugin.details?.versions ?? [], [plugin.details?.versions]);
+  const installedVersion = plugin.installedVersion;
   const disableInstallation = useMemo(() => shouldDisablePluginInstall(plugin), [plugin]);
-  const entitlement = usePluginEntitlement(plugin);
-  const notEntitled = isMarketplacePlugin(plugin) && !entitlement.entitled;
-
-  const isManagedPlugin = plugin.managed.enabled;
-  // For managed plugins the stored installedVersion may be stale, so it is never displayed as
-  // ground truth ("installed version" labels). The raw plugin.installedVersion must still feed
-  // the install gating below, otherwise every version except the latest compatible one gets
-  // disabled.
-  const displayedInstalledVersion = isManagedPlugin ? undefined : plugin.installedVersion;
 
   const latestCompatibleVersion = getLatestCompatibleVersion(versions);
   const latestMajorVersions = getLatestMajorVersions(versions);
@@ -44,15 +30,15 @@ export const VersionList = ({ plugin }: Props) => {
 
   useEffect(() => {
     setIsInstalling(false);
-  }, [plugin.installedVersion]);
+  }, [installedVersion]);
 
   // Check if installed version is in the versions list
   const isInstalledVersionMissing = useMemo(() => {
-    if (!displayedInstalledVersion) {
+    if (!installedVersion) {
       return false;
     }
-    return !versions.some((v) => v.version === displayedInstalledVersion);
-  }, [versions, displayedInstalledVersion]);
+    return !versions.some((v) => v.version === installedVersion);
+  }, [versions, installedVersion]);
 
   if (versions.length === 0 && !isInstalledVersionMissing) {
     return (
@@ -85,7 +71,7 @@ export const VersionList = ({ plugin }: Props) => {
       <tbody>
         {versions.map((version) => {
           let tooltip: string | undefined = undefined;
-          const isInstalledVersion = displayedInstalledVersion === version.version;
+          const isInstalledVersion = installedVersion === version.version;
 
           if (version.angularDetected) {
             tooltip = 'This plugin version is AngularJS type which is not supported';
@@ -97,10 +83,6 @@ export const VersionList = ({ plugin }: Props) => {
 
           if (disableInstallation) {
             tooltip = `This plugin can't be managed through the Plugin Catalog`;
-          }
-
-          if (notEntitled) {
-            tooltip = 'Contact us to install this plugin';
           }
 
           return (
@@ -134,21 +116,19 @@ export const VersionList = ({ plugin }: Props) => {
                     pluginId={pluginId}
                     version={version}
                     latestCompatibleVersion={latestCompatibleVersion?.version}
-                    installedVersion={plugin.installedVersion}
-                    hideInstallState={isManagedPlugin}
+                    installedVersion={installedVersion}
                     onConfirmInstallation={onInstallClick}
                     disabled={
-                      version.version === plugin.installedVersion ||
+                      isInstalledVersion ||
                       isInstalling ||
                       version.angularDetected ||
                       !version.isCompatible ||
                       disableInstallation ||
-                      notEntitled ||
                       shouldDisableVersionInstallation({
                         version,
                         latestMajorVersions,
                         latestCompatibleVersion: latestCompatibleVersion?.version,
-                        installedVersion: plugin.installedVersion,
+                        installedVersion,
                         updateStrategy: plugin.managed.strategy,
                       })
                     }
@@ -244,8 +224,8 @@ function shouldDisableVersionInstallation({
   }
 
   if (updateStrategy === PluginUpdateStrategy.MajorAligned) {
-    if (!installedVersion || !valid(installedVersion)) {
-      // When no valid version is installed, only the latest compatible version can be installed
+    if (!installedVersion) {
+      // When no version is installed, only the latest compatible version can be installed
       return version.version !== latestCompatibleVersion;
     }
 

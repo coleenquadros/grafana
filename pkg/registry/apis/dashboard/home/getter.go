@@ -7,12 +7,10 @@ import (
 	"sync"
 
 	"github.com/fsnotify/fsnotify"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/grafana/grafana-app-sdk/logging"
-	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	"github.com/grafana/grafana/apps/dashboard/pkg/migration/conversion"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/setting"
@@ -29,7 +27,11 @@ type HomeDashboardGetter interface {
 }
 
 func NewHomeDashboardSupport(cfg *setting.Cfg) *homeDashboard {
-	return newHomeDashboardSupportForFile(cfg.DefaultHomeDashboardPath)
+	filePath := cfg.DefaultHomeDashboardPath
+	if filePath == "" {
+		filePath = filepath.Join(cfg.StaticRootPath, "dashboards/home.json")
+	}
+	return newHomeDashboardSupportForFile(filePath)
 }
 
 func newHomeDashboardSupportForFile(defaultDashboardFile string) *homeDashboard {
@@ -37,7 +39,7 @@ func newHomeDashboardSupportForFile(defaultDashboardFile string) *homeDashboard 
 		log: logging.DefaultLogger.With("logger", "dashboards-apiserver-home"),
 	}
 
-	// With no file configured there is no dashboard to serve or watch.
+	// With no file configured we always serve the built-in fallback, so there is nothing to watch.
 	if defaultDashboardFile == "" {
 		return home
 	}
@@ -118,21 +120,19 @@ func (h *homeDashboard) Get(version string) (runtime.Object, error) {
 	return obj, err
 }
 
-// load reads the configured file, refreshes the cached source, and invalidates
-// any previously cached version conversions. Must be called with versionsMu held.
-// Returns a Kubernetes NotFound status when no custom home path is configured
-// (matching legacy /api/dashboards/home), or an error when the file cannot be read.
+// load reads the configured file (falling back to a built-in dashboard if the
+// file is missing or invalid), refreshes the cached source, and invalidates any
+// previously cached version conversions. Must be called with versionsMu held.
 func (h *homeDashboard) load() error {
-	if h.fpath == "" {
-		return apierrors.NewNotFound(dashv0.DashboardResourceInfo.GroupResource(), DASHBOARD_NAME)
-	}
-
 	obj, err := readDashboard(h.fpath)
 	if err != nil {
-		return err
+		h.log.Error("failed to read home dashboard, using default", "path", h.fpath, "err", err)
 	}
 	if obj == nil {
-		return apierrors.NewNotFound(dashv0.DashboardResourceInfo.GroupResource(), DASHBOARD_NAME)
+		obj, err = defaultHomeDashboard()
+		if err != nil {
+			return err
+		}
 	}
 
 	now := metav1.Now()

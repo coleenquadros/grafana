@@ -1,6 +1,5 @@
-import { type DataSourceInstanceListItem, type DataSourceInstanceSettings } from '@grafana/data';
-import { getDataSourceInstanceList, getDataSourceInstanceSettings } from '@grafana/runtime';
-import { type Input } from 'app/features/dashboard-scene/scene/export/exporters';
+import { type DataSourceSrv, getDataSourceSrv } from '@grafana/runtime';
+import { type Input } from 'app/features/dashboard/components/DashExportModal/DashboardExporter';
 import { type DashboardInput, type DataSourceInput, InputType } from 'app/features/manage-dashboards/types';
 
 import {
@@ -12,34 +11,20 @@ import {
 } from './autoMapDatasources';
 
 jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  getDataSourceInstanceList: jest.fn(),
-  getDataSourceInstanceSettings: jest.fn(),
+  getDataSourceSrv: jest.fn(),
 }));
 
-const mockGetDataSourceInstanceList = getDataSourceInstanceList as jest.MockedFunction<
-  typeof getDataSourceInstanceList
->;
-const mockGetDataSourceInstanceSettings = getDataSourceInstanceSettings as jest.MockedFunction<
-  typeof getDataSourceInstanceSettings
->;
+const mockGetDataSourceSrv = getDataSourceSrv as jest.MockedFunction<typeof getDataSourceSrv>;
 
-// Helpers — the new list API returns slim DataSourceInstanceListItem; the settings API
-// returns full DataSourceInstanceSettings. We only assert against fields we actually read.
-const listItem = (overrides: Partial<DataSourceInstanceListItem>): DataSourceInstanceListItem =>
-  ({
-    uid: 'uid',
-    name: 'Name',
-    type: 'type',
-    ...overrides,
-  }) as DataSourceInstanceListItem;
-const settings = (overrides: Partial<DataSourceInstanceSettings>): DataSourceInstanceSettings =>
-  ({
-    uid: 'uid',
-    name: 'Name',
-    type: 'type',
-    ...overrides,
-  }) as DataSourceInstanceSettings;
+// Helper to create partial DataSourceSrv mock
+const createMockDataSourceSrv = (overrides: Partial<DataSourceSrv> = {}): DataSourceSrv => ({
+  get: jest.fn(),
+  getList: jest.fn(),
+  getInstanceSettings: jest.fn(),
+  reload: jest.fn(),
+  registerRuntimeDataSource: jest.fn(),
+  ...overrides,
+});
 
 // Helper functions for creating mock objects
 const createMockDataSourceInput = (overrides: Partial<DataSourceInput> = {}): DataSourceInput =>
@@ -101,16 +86,20 @@ describe('autoMapDatasources', () => {
       jest.clearAllMocks();
     });
 
-    it('should auto-map when current datasource matches required type', async () => {
+    it('should auto-map when current datasource matches required type', () => {
       const input = createMockDataSourceInput({ pluginId: 'prometheus' });
       const currentDatasourceUid = 'prom-uid';
 
-      mockGetDataSourceInstanceList.mockResolvedValue([
-        listItem({ uid: 'prom-uid', type: 'prometheus' }),
-        listItem({ uid: 'prom-uid-2', type: 'prometheus' }),
-      ]);
+      mockGetDataSourceSrv.mockReturnValue(
+        createMockDataSourceSrv({
+          getList: jest.fn().mockReturnValue([
+            { uid: 'prom-uid', type: 'prometheus' },
+            { uid: 'prom-uid-2', type: 'prometheus' },
+          ]),
+        })
+      );
 
-      const result = await tryAutoMapDatasources([input], currentDatasourceUid);
+      const result = tryAutoMapDatasources([input], currentDatasourceUid);
 
       expect(result.allMapped).toBe(true);
       expect(result.mappings).toHaveLength(1);
@@ -123,84 +112,102 @@ describe('autoMapDatasources', () => {
       expect(result.unmappedDsInputs).toHaveLength(0);
     });
 
-    it('should auto-map single compatible datasource when current datasource is same type', async () => {
+    it('should auto-map single compatible datasource when current datasource is same type', () => {
       const input = createMockDataSourceInput({ pluginId: 'prometheus' });
       const currentDatasourceUid = 'other-uid';
 
-      mockGetDataSourceInstanceList.mockResolvedValue([listItem({ uid: 'prom-uid', type: 'prometheus' })]);
-      mockGetDataSourceInstanceSettings.mockResolvedValue(settings({ uid: 'other-uid', type: 'prometheus' }));
+      mockGetDataSourceSrv.mockReturnValue(
+        createMockDataSourceSrv({
+          getList: jest.fn().mockReturnValue([{ uid: 'prom-uid', type: 'prometheus' }]),
+          getInstanceSettings: jest.fn().mockReturnValue({ type: 'prometheus' }),
+        })
+      );
 
-      const result = await tryAutoMapDatasources([input], currentDatasourceUid);
+      const result = tryAutoMapDatasources([input], currentDatasourceUid);
 
       expect(result.allMapped).toBe(true);
       expect(result.mappings).toHaveLength(1);
       expect(result.mappings[0].value).toBe('prom-uid');
     });
 
-    it('should not auto-map single compatible datasource when current datasource is different type', async () => {
+    it('should not auto-map single compatible datasource when current datasource is different type', () => {
       const input = createMockDataSourceInput({ pluginId: 'prometheus' });
       const currentDatasourceUid = 'loki-uid';
 
-      mockGetDataSourceInstanceList.mockResolvedValue([listItem({ uid: 'prom-uid', type: 'prometheus' })]);
-      mockGetDataSourceInstanceSettings.mockResolvedValue(settings({ uid: 'loki-uid', type: 'loki' }));
+      mockGetDataSourceSrv.mockReturnValue(
+        createMockDataSourceSrv({
+          getList: jest.fn().mockReturnValue([{ uid: 'prom-uid', type: 'prometheus' }]),
+          getInstanceSettings: jest.fn().mockReturnValue({ type: 'loki' }),
+        })
+      );
 
-      const result = await tryAutoMapDatasources([input], currentDatasourceUid);
+      const result = tryAutoMapDatasources([input], currentDatasourceUid);
 
       expect(result.allMapped).toBe(false);
       expect(result.mappings).toHaveLength(0);
       expect(result.unmappedDsInputs).toHaveLength(1);
     });
 
-    it('should not auto-map when multiple compatible datasources exist', async () => {
+    it('should not auto-map when multiple compatible datasources exist', () => {
       const input = createMockDataSourceInput({ pluginId: 'prometheus' });
       const currentDatasourceUid = 'loki-uid';
 
-      mockGetDataSourceInstanceList.mockResolvedValue([
-        listItem({ uid: 'prom-uid-1', type: 'prometheus' }),
-        listItem({ uid: 'prom-uid-2', type: 'prometheus' }),
-      ]);
+      mockGetDataSourceSrv.mockReturnValue(
+        createMockDataSourceSrv({
+          getList: jest.fn().mockReturnValue([
+            { uid: 'prom-uid-1', type: 'prometheus' },
+            { uid: 'prom-uid-2', type: 'prometheus' },
+          ]),
+        })
+      );
 
-      const result = await tryAutoMapDatasources([input], currentDatasourceUid);
+      const result = tryAutoMapDatasources([input], currentDatasourceUid);
 
       expect(result.allMapped).toBe(false);
       expect(result.mappings).toHaveLength(0);
       expect(result.unmappedDsInputs).toHaveLength(1);
     });
 
-    it('should return unmapped when no compatible datasources exist', async () => {
+    it('should return unmapped when no compatible datasources exist', () => {
       const input = createMockDataSourceInput({ pluginId: 'prometheus' });
       const currentDatasourceUid = 'loki-uid';
 
-      mockGetDataSourceInstanceList.mockResolvedValue([]);
+      mockGetDataSourceSrv.mockReturnValue(
+        createMockDataSourceSrv({
+          getList: jest.fn().mockReturnValue([]),
+        })
+      );
 
-      const result = await tryAutoMapDatasources([input], currentDatasourceUid);
+      const result = tryAutoMapDatasources([input], currentDatasourceUid);
 
       expect(result.allMapped).toBe(false);
       expect(result.mappings).toHaveLength(0);
       expect(result.unmappedDsInputs).toHaveLength(1);
     });
 
-    it('should handle empty inputs array', async () => {
-      const result = await tryAutoMapDatasources([], 'any-uid');
+    it('should handle empty inputs array', () => {
+      const result = tryAutoMapDatasources([], 'any-uid');
 
       expect(result.allMapped).toBe(true);
       expect(result.mappings).toHaveLength(0);
       expect(result.unmappedDsInputs).toHaveLength(0);
     });
 
-    it('should filter out datasources without UIDs', async () => {
+    it('should filter out datasources without UIDs', () => {
       const input = createMockDataSourceInput({ pluginId: 'prometheus' });
       const currentDatasourceUid = 'prom-uid'; // Current datasource matches the required type
 
-      mockGetDataSourceInstanceList.mockResolvedValue([
-        listItem({ uid: 'prom-uid', type: 'prometheus' }),
-        // Cast: the test exercises a defensive filter for items missing `uid` even though
-        // the public `DataSourceInstanceListItem` type marks `uid` as required.
-        { type: 'prometheus' } as DataSourceInstanceListItem,
-        { uid: undefined, type: 'prometheus' } as unknown as DataSourceInstanceListItem,
-      ]);
+      mockGetDataSourceSrv.mockReturnValue(
+        createMockDataSourceSrv({
+          getList: jest.fn().mockReturnValue([
+            { uid: 'prom-uid', type: 'prometheus' },
+            { type: 'prometheus' }, // Missing UID - should be filtered
+            { uid: undefined, type: 'prometheus' }, // Undefined UID - should be filtered
+          ]),
+        })
+      );
 
-      const result = await tryAutoMapDatasources([input], currentDatasourceUid);
+      const result = tryAutoMapDatasources([input], currentDatasourceUid);
 
       // Should auto-map since current datasource matches and there's only one valid datasource with UID
       expect(result.allMapped).toBe(true);

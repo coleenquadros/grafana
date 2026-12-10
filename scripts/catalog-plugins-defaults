@@ -1,17 +1,5 @@
 # Catalog plugin IDs to bundle under data/plugins-bundled (one per line).
-# Optional pin: id:version.
+# Optional pin: id:version. Keep in sync with DefaultCatalogPlugins in
+# pkg/build/daggerbuild/arguments/catalog_plugins.go.
 elasticsearch
-prometheus
-tempo
 zipkin
-opentsdb
-stackdriver
-mssql
-jaeger
-loki
-mysql
-influxdb
-cloudwatch
-grafana-postgresql-datasource
-grafana-pyroscope-datasource
-canvas

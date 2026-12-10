@@ -1,10 +1,8 @@
 ---
 keywords:
   - explore
-  - query history
-  - starred queries
-  - saved queries
-  - shortened link
+  - loki
+  - logs
 labels:
   products:
     - cloud

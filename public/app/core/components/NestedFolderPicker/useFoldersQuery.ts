@@ -1,4 +1,4 @@
-import { useFlagFoldersAppPlatformAPI } from '@grafana/runtime/internal';
+import { config } from '@grafana/runtime';
 import { type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
 import { type PermissionLevel } from 'app/types/acl';
 
@@ -21,7 +21,6 @@ export function useFoldersQuery({
   rootFolderUID,
   rootFolderItem,
 }: UseFoldersQueryProps) {
-  const shouldUseAppPlatformAPI = useFlagFoldersAppPlatformAPI();
   const resultLegacy = useFoldersQueryLegacy({ isBrowsing, openFolders, permission, rootFolderUID, rootFolderItem });
   const resultAppPlatform = useFoldersQueryAppPlatform({
     isBrowsing,
@@ -33,5 +32,5 @@ export function useFoldersQuery({
 
   // Running the hooks themselves don't have any side effects, so we can just conditionally use one or the other
   // requestNextPage function from the result
-  return shouldUseAppPlatformAPI ? resultAppPlatform : resultLegacy;
+  return config.featureToggles.foldersAppPlatformAPI ? resultAppPlatform : resultLegacy;
 }

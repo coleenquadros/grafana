@@ -1,8 +1,7 @@
 import { Button } from '@grafana/ui';
 
 import { useStepperState } from './StepperState';
-import { getPreviousStep } from './steps';
-import { StepKey } from './types';
+import { getPreviousStep, isFirstStep } from './constants';
 
 interface PreviousButtonProps {
   /** Handler called when clicking back */
@@ -16,7 +15,7 @@ interface PreviousButtonProps {
 export const PreviousButton = ({ onBack }: PreviousButtonProps) => {
   const { activeStep, setActiveStep, setVisitedStep } = useStepperState();
   const previousStep = getPreviousStep(activeStep);
-  const isFirst = activeStep === StepKey.Notifications;
+  const isFirst = isFirstStep(activeStep);
 
   const handleClick = () => {
     if (onBack) {

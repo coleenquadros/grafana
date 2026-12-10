@@ -13,7 +13,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/state"
-	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
+	"github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/user"
 )
 
@@ -61,7 +61,7 @@ func (f *fakeAlertInstanceManager) GenerateAlertInstances(orgID int64, alertRule
 	evaluationTime := timeNow()
 	evaluationDuration := 1 * time.Minute
 
-	for i := range count {
+	for i := 0; i < count; i++ {
 		_, ok := f.states[orgID]
 		if !ok {
 			f.states[orgID] = map[string][]*state.State{}
@@ -124,7 +124,7 @@ func (a *recordingAccessControlFake) Evaluate(ctx context.Context, ur identity.R
 	return a.Callback(u, evaluator)
 }
 
-var _ ac.AccessControl = (*recordingAccessControlFake)(nil)
+var _ ac.AccessControl = &recordingAccessControlFake{}
 
 type fakeRuleAccessControlService struct {
 }
@@ -145,7 +145,7 @@ func (f fakeRuleAccessControlService) AuthorizeAccessInFolder(ctx context.Contex
 	return nil
 }
 
-func (f fakeRuleAccessControlService) AuthorizeRuleChanges(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+func (f fakeRuleAccessControlService) AuthorizeRuleChanges(ctx context.Context, user identity.Requester, change *store.GroupDelta) error {
 	return nil
 }
 

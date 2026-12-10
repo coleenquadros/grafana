@@ -15,11 +15,8 @@ import {
 import { type DataTransformerInfo } from '../../types/transformations';
 
 import { DataTransformerID } from './ids';
-import { applyStaticRefId, getTransformationDynamicRefId } from './utils';
 
-export interface SeriesToRowsTransformerOptions {
-  refId?: string;
-}
+export interface SeriesToRowsTransformerOptions {}
 
 export const seriesToRowsTransformer: DataTransformerInfo<SeriesToRowsTransformerOptions> = {
   id: DataTransformerID.seriesToRows,
@@ -35,13 +32,13 @@ export const seriesToRowsTransformer: DataTransformerInfo<SeriesToRowsTransforme
 
         data = data.filter((frame) => frame.length > 0);
         if (!isTimeSeriesFrames(data)) {
-          return applyStaticRefId(data, options.refId);
+          return data;
         }
 
         const timeFieldByIndex: Record<number, number> = {};
         const targetFields = new Set<string>();
         const dataFrame = new MutableDataFrame({
-          refId: options.refId ?? getTransformationDynamicRefId(DataTransformerID.seriesToRows, data),
+          refId: `${DataTransformerID.seriesToRows}-${data.map((frame) => frame.refId).join('-')}`,
           fields: [],
         });
         const metricField: Field = {
@@ -93,7 +90,6 @@ export const seriesToRowsTransformer: DataTransformerInfo<SeriesToRowsTransforme
         return [sortDataFrame(dataFrame, 0, true)];
       })
     ),
-  usesDynamicRefId: true,
 };
 
 const copyFieldStructure = (field: Field, name: string): Field => {

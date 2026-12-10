@@ -27,9 +27,9 @@ func TestConnections_IsGitHub(t *testing.T) {
 			},
 		},
 		{
-			name: "oauth spec returns false",
+			name: "gitlab spec returns false",
 			connectionInput: ConnectionSpec{
-				OAuth: &ConnectionOAuthConfig{},
+				Gitlab: &GitlabConnectionConfig{},
 			},
 		},
 		{

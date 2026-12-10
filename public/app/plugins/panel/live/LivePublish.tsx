@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 import { type LiveChannelAddress, isValidLiveChannelAddress } from '@grafana/data';
-import { Trans, t } from '@grafana/i18n';
+import { Trans } from '@grafana/i18n';
 import { getBackendSrv, getGrafanaLiveSrv } from '@grafana/runtime';
-import { Button } from '@grafana/ui';
-import { CodeMirrorEditor } from '@grafana/ui/unstable';
+import { CodeEditor, Button } from '@grafana/ui';
 
 import { MessagePublishMode } from './types';
 
@@ -23,9 +22,6 @@ export function LivePublish({ height, mode, body, addr, onSave }: Props) {
     }
     return body == null ? '' : `${body}`;
   }, [mode, body]);
-  const [draft, setDraft] = useState(txt);
-
-  useEffect(() => setDraft(txt), [txt]);
 
   const doSave = (v: string) => {
     if (mode === MessagePublishMode.JSON) {
@@ -55,14 +51,14 @@ export function LivePublish({ height, mode, body, addr, onSave }: Props) {
 
   return (
     <>
-      <CodeMirrorEditor
-        height={`${height - 32}px`}
-        language={mode === MessagePublishMode.JSON ? 'json' : undefined}
-        value={draft}
-        onChange={setDraft}
+      <CodeEditor
+        height={height - 32}
+        language={mode === MessagePublishMode.JSON ? 'json' : 'text'}
+        value={txt}
         onBlur={doSave}
         onSave={doSave}
-        aria-label={t('live.live-publish.message', 'Message to publish')}
+        showMiniMap={false}
+        showLineNumbers={true}
       />
       <div style={{ height: 32 }}>
         <Button onClick={onPublishClicked}>

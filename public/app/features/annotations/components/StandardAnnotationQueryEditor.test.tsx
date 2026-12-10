@@ -71,7 +71,7 @@ describe('StandardAnnotationQueryEditor', () => {
       expect.objectContaining({
         query: expect.objectContaining({ queryType: 'defaultAnnotationsQuery', refId: 'initialAnnotationRef' }),
       }),
-      undefined
+      expect.anything()
     );
   });
 
@@ -89,7 +89,7 @@ describe('StandardAnnotationQueryEditor', () => {
       expect.objectContaining({
         query: expect.objectContaining({ refId: 'initialAnnotationRef' }),
       }),
-      undefined
+      expect.anything()
     );
   });
 
@@ -208,7 +208,7 @@ describe('StandardAnnotationQueryEditor', () => {
           refId: 'A',
         }),
       }),
-      undefined
+      expect.anything()
     );
   });
 
@@ -246,7 +246,7 @@ describe('StandardAnnotationQueryEditor', () => {
           legendFormat: '{{method}} {{endpoint}}',
         }),
       }),
-      undefined
+      expect.anything()
     );
   });
 
@@ -288,7 +288,7 @@ describe('StandardAnnotationQueryEditor', () => {
           refId: 'AnnoTarget',
         }),
       }),
-      undefined
+      expect.anything()
     );
   });
 
@@ -324,7 +324,7 @@ describe('StandardAnnotationQueryEditor', () => {
           expr: 'up',
         }),
       }),
-      undefined
+      expect.anything()
     );
   });
 

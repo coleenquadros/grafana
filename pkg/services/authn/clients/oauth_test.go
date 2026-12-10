@@ -2,7 +2,6 @@ package clients
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -10,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	claims "github.com/grafana/authlib/types"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/login/social"
-	"github.com/grafana/grafana/pkg/login/social/connectors"
 	"github.com/grafana/grafana/pkg/login/social/socialtest"
 	"github.com/grafana/grafana/pkg/models/usertoken"
 	"github.com/grafana/grafana/pkg/services/auth"
@@ -30,16 +29,6 @@ import (
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
 )
-
-func TestFromSocialErrPreservesCause(t *testing.T) {
-	cause := &connectors.SocialError{}
-	err := fromSocialErr(cause)
-
-	require.ErrorIs(t, err, cause)
-	actual, ok := errors.AsType[*connectors.SocialError](err)
-	require.True(t, ok)
-	require.Same(t, cause, actual)
-}
 
 func TestOAuth_Authenticate(t *testing.T) {
 	type testCase struct {
@@ -201,7 +190,7 @@ func TestOAuth_Authenticate(t *testing.T) {
 			},
 		},
 		{
-			desc: "should use the runtime settings override to look up the user by email",
+			desc: "should return identity for valid request - and lookup user by email",
 			req: &authn.Request{
 				HTTPRequest: &http.Request{
 					Header: map[string][]string{},
@@ -337,14 +326,13 @@ func TestOAuth_Authenticate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
-			// Keep ConfigProvider at its false default. runtimeCfg models the
-			// database-backed override written through /api/admin/settings.
 			cfg := setting.NewCfg()
-			runtimeCfg := setting.NewCfg()
-			auth, err := runtimeCfg.Raw.NewSection("auth")
+			auth, err := cfg.Raw.NewSection("auth")
 			assert.NoError(t, err)
 			_, err = auth.NewKey("oauth_allow_insecure_email_lookup", strconv.FormatBool(tt.allowInsecureTakeover))
 			assert.NoError(t, err)
+
+			settingsProvider := &setting.OSSImpl{Cfg: cfg}
 
 			if tt.addStateCookie {
 				v := tt.stateCookieValue
@@ -368,7 +356,7 @@ func TestOAuth_Authenticate(t *testing.T) {
 				},
 			}
 
-			c := ProvideOAuth(authn.ClientWithPrefix("azuread"), testConfigProvider(t, cfg), nil, fakeSocialSvc, setting.ProvideProvider(runtimeCfg), featuremgmt.WithFeatures(tt.features...), tracing.InitializeTracerForTest())
+			c := ProvideOAuth(authn.ClientWithPrefix("azuread"), cfg, nil, fakeSocialSvc, settingsProvider, featuremgmt.WithFeatures(tt.features...), tracing.InitializeTracerForTest())
 
 			identity, err := c.Authenticate(context.Background(), tt.req)
 			assert.ErrorIs(t, err, tt.expectedErr)
@@ -449,7 +437,7 @@ func TestOAuth_RedirectURL(t *testing.T) {
 
 			cfg := setting.NewCfg()
 
-			c := ProvideOAuth(authn.ClientWithPrefix("azuread"), testConfigProvider(t, cfg), nil, fakeSocialSvc, nil, featuremgmt.WithFeatures(), tracing.InitializeTracerForTest())
+			c := ProvideOAuth(authn.ClientWithPrefix("azuread"), cfg, nil, fakeSocialSvc, &setting.OSSImpl{Cfg: cfg}, featuremgmt.WithFeatures(), tracing.InitializeTracerForTest())
 
 			redirect, err := c.RedirectURL(context.Background(), nil)
 			assert.ErrorIs(t, err, tt.expectedErr)
@@ -562,7 +550,7 @@ func TestOAuth_Logout(t *testing.T) {
 			fakeSocialSvc := &socialtest.FakeSocialService{
 				ExpectedAuthInfoProvider: tt.oauthCfg,
 			}
-			c := ProvideOAuth(authn.ClientWithPrefix("azuread"), testConfigProvider(t, tt.cfg), mockService, fakeSocialSvc, nil, featuremgmt.WithFeatures(), tracing.InitializeTracerForTest())
+			c := ProvideOAuth(authn.ClientWithPrefix("azuread"), tt.cfg, mockService, fakeSocialSvc, &setting.OSSImpl{Cfg: tt.cfg}, featuremgmt.WithFeatures(), tracing.InitializeTracerForTest())
 
 			redirect, ok := c.Logout(context.Background(), &authn.Identity{ID: "1", Type: claims.TypeUser}, &usertoken.UserToken{})
 
@@ -618,43 +606,15 @@ func TestIsEnabled(t *testing.T) {
 			cfg := setting.NewCfg()
 			c := ProvideOAuth(
 				social.GitHubProviderName,
-				testConfigProvider(t, cfg),
+				cfg,
 				nil,
 				fakeSocialSvc,
-				nil,
+				&setting.OSSImpl{Cfg: cfg},
 				featuremgmt.WithFeatures(),
 				tracing.InitializeTracerForTest())
-			assert.Equal(t, tt.expected, c.IsEnabled(t.Context()))
+			assert.Equal(t, tt.expected, c.IsEnabled())
 		})
 	}
-}
-
-func TestOAuthProviderLookupUsesCallerContext(t *testing.T) {
-	type contextKey struct{}
-
-	ctx := context.WithValue(t.Context(), contextKey{}, "request-tenant")
-	lookupCount := 0
-	fakeSocialSvc := &socialtest.FakeSocialService{
-		GetOAuthInfoProviderFunc: func(gotCtx context.Context, provider string) (*social.OAuthInfo, error) {
-			assert.Equal(t, "request-tenant", gotCtx.Value(contextKey{}))
-			assert.Equal(t, social.GitHubProviderName, provider)
-			lookupCount++
-			return &social.OAuthInfo{Enabled: true}, nil
-		},
-	}
-	c := ProvideOAuth(
-		social.GitHubProviderName,
-		testConfigProvider(t, setting.NewCfg()),
-		nil,
-		fakeSocialSvc,
-		nil,
-		featuremgmt.WithFeatures(),
-		tracing.InitializeTracerForTest(),
-	)
-
-	assert.True(t, c.IsEnabled(ctx))
-	assert.NotNil(t, c.GetConfig(ctx))
-	assert.Equal(t, 2, lookupCount)
 }
 
 type mockConnector struct {
@@ -669,7 +629,7 @@ func (m mockConnector) AuthCodeURL(state string, opts ...oauth2.AuthCodeOption) 
 	return ""
 }
 
-var _ social.SocialConnector = (*fakeConnector)(nil)
+var _ social.SocialConnector = new(fakeConnector)
 
 type fakeConnector struct {
 	ExpectedUserInfo        *social.BasicUserInfo

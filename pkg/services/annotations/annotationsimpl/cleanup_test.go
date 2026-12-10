@@ -21,7 +21,7 @@ import (
 func TestIntegrationAnnotationCleanUp(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	fakeSQL := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	fakeSQL := db.InitTestDB(t)
 
 	tests := []struct {
 		name                    string
@@ -132,7 +132,7 @@ func TestIntegrationAnnotationCleanUp(t *testing.T) {
 func TestIntegrationOldAnnotationsAreDeletedFirst(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	fakeSQL := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	fakeSQL := db.InitTestDB(t)
 
 	t.Cleanup(func() {
 		err := fakeSQL.WithDbSession(context.Background(), func(session *db.Session) error {
@@ -144,7 +144,7 @@ func TestIntegrationOldAnnotationsAreDeletedFirst(t *testing.T) {
 
 	// create some test annotations
 	a := annotations.Item{
-		DashboardID: 1, //nolint:staticcheck // Exercise legacy field compatibility.
+		DashboardID: 1,
 		OrgID:       1,
 		UserID:      1,
 		PanelID:     1,
@@ -215,10 +215,10 @@ func createTestAnnotations(t *testing.T, store db.DB, expectedCount int, oldAnno
 
 	newAnnotations := make([]*annotations.Item, 0, expectedCount)
 	newAnnotationTags := make([]*annotationTag, 0, 2*expectedCount)
-	for i := range expectedCount {
+	for i := 0; i < expectedCount; i++ {
 		a := &annotations.Item{
 			ID:           int64(i + 1),
-			DashboardID:  1, //nolint:staticcheck // Exercise legacy field compatibility.
+			DashboardID:  1,
 			DashboardUID: "uid" + strconv.Itoa(i),
 			OrgID:        1,
 			UserID:       1,

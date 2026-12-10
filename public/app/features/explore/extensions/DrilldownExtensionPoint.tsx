@@ -26,15 +26,12 @@ const QUERYLESS_APPS = [
 ];
 
 /**
- * Exposes the queryless-app drilldown availability + click behavior so it can be rendered in different
- * shapes (a button, a menu item, etc.). Returns `isAvailable: false` when no queryless app extension is
- * registered for the given queries.
+ * Renders a button to open queryless drilldown apps.
+ * Only displays when at least one queryless app extension is available.
  */
-export function useDrilldownExtension(
-  queries: DataQuery[],
-  onExtensionClick?: () => void
-): { isAvailable: boolean; onClick: () => void } {
-  const context = useExtensionPointContext(queries);
+export function DrilldownExtensionPoint(props: Props): ReactElement | null {
+  const { onExtensionClick, compact } = props;
+  const context = useExtensionPointContext(props);
   const { links } = usePluginLinks({
     extensionPointId: PluginExtensionPoints.ExploreToolbarAction,
     context: context,
@@ -50,17 +47,7 @@ export function useDrilldownExtension(
     global.open(locationUtil.assureBaseUrl(firstLink.path), '_blank');
   }, [querylessLinks, onExtensionClick]);
 
-  return { isAvailable: querylessLinks.length > 0, onClick };
-}
-
-/**
- * Renders a button to open queryless drilldown apps.
- * Only displays when at least one queryless app extension is available.
- */
-export function DrilldownExtensionPoint({ queries, onExtensionClick, compact }: Props): ReactElement | null {
-  const { isAvailable, onClick } = useDrilldownExtension(queries, onExtensionClick);
-
-  if (!isAvailable) {
+  if (!querylessLinks.length) {
     return null;
   }
 
@@ -77,7 +64,7 @@ type PluginExtensionExploreContext = {
   timeZone: TimeZone;
 };
 
-function useExtensionPointContext(queries: DataQuery[]): PluginExtensionExploreContext {
+function useExtensionPointContext({ queries }: Props): PluginExtensionExploreContext {
   return useMemo(() => {
     const range = getDefaultTimeRange();
     return {

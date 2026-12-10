@@ -7,8 +7,6 @@ import { type DataSourcesState } from 'app/types/datasources';
 const EMPTY_DATASOURCE = {} as DataSourceSettings;
 const EMPTY_DATASOURCE_META = {} as DataSourcePluginMeta;
 
-const collator = new Intl.Collator();
-
 export const getDataSources = memoizeOne((state: DataSourcesState) => {
   const regex = new RegExp(state.searchQuery, 'i');
 
@@ -17,7 +15,7 @@ export const getDataSources = memoizeOne((state: DataSourcesState) => {
   });
 
   return filteredDataSources.sort((a, b) =>
-    state.isSortAscending ? collator.compare(a.name, b.name) : collator.compare(b.name, a.name)
+    state.isSortAscending ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name)
   );
 });
 

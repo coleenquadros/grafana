@@ -14,7 +14,7 @@ type LocalDecryptClient struct {
 	decryptStorage contracts.DecryptStorage
 }
 
-var _ decrypt.DecryptService = (*LocalDecryptClient)(nil)
+var _ decrypt.DecryptService = &LocalDecryptClient{}
 
 func NewLocalDecryptClient(decryptStorage contracts.DecryptStorage) (*LocalDecryptClient, error) {
 	return &LocalDecryptClient{

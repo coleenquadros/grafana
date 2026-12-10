@@ -13,35 +13,32 @@
 // limitations under the License.
 
 import { css, keyframes } from '@emotion/css';
-import cx from 'clsx';
+import cx from 'classnames';
 import * as React from 'react';
-import { memo, useMemo } from 'react';
 
-import { colorManipulator, type GrafanaTheme2, type TraceKeyValuePair } from '@grafana/data';
+import { type GrafanaTheme2, type TraceKeyValuePair } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { DURATION, NONE, TAG } from '@grafana/o11y-ds-frontend';
-import { Icon, stylesFactory, Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
+import { Icon, stylesFactory, Tooltip, withTheme2 } from '@grafana/ui';
 
-import { SpanErrorIcon } from '../common/SpanErrorIcon';
+import { autoColor } from '../Theme';
 import { type SpanBarOptions } from '../settings/SpanBarSettings';
 import type TNil from '../types/TNil';
-import { SpanLinkType, type SpanLinkFunc } from '../types/links';
+import { type SpanLinkFunc } from '../types/links';
 import { type TraceSpan, type CriticalPathSection } from '../types/trace';
 import { formatDuration } from '../utils/date';
 import { getServiceDisplayName } from '../utils/service-name';
-import { getSummaryCountBadgeStyle, getSummaryDurationStats } from '../utils/summary-span';
 
 import SpanBar from './SpanBar';
 import { SpanLinksMenu } from './SpanLinks';
 import SpanTreeOffset from './SpanTreeOffset';
-import { SummaryDurationStatsTooltip } from './SummaryDurationStatsTooltip';
 import Ticks from './Ticks';
 import TimelineRow from './TimelineRow';
 import { type ViewedBoundsFunctionType } from './utils';
 
 const GRAFANA_ADAPTIVE_TRACES_RESTORED_TAG_KEY = 'grafana.adaptivetraces.restored';
 
-export function spanHasAdaptiveTraceRestoredTag(tags: TraceKeyValuePair[]): boolean {
+function spanHasAdaptiveTraceRestoredTag(tags: TraceKeyValuePair[]): boolean {
   const tag = tags.find((kv) => kv.key === GRAFANA_ADAPTIVE_TRACES_RESTORED_TAG_KEY);
   if (!tag) {
     return false;
@@ -65,21 +62,16 @@ const nameColumnClassName = 'nameColumn';
 
 const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly: boolean, serviceColor: string) => {
   const animations = {
-    // Peak at 30% info. The row and the timeline cell both paint this color, so
-    // the layers stack. Solid info.main is about 3.2:1 with text.primary in the
-    // light theme, under 4.5:1 for the small span labels. At 30% the stacked
-    // layers stay above 4.5:1 in both themes, and contrast improves as the
-    // flash fades to info.transparent.
     flash: keyframes`
     from {
-      background-color: ${colorManipulator.alpha(theme.colors.info.main, 0.3)};
+      background-color: ${autoColor(theme, '#68b9ff')};
     }
     to {
-      background-color: ${theme.colors.info.transparent};
+      background-color: 'default';
     }
   `,
   };
-  const backgroundColor = showSpanFilterMatchesOnly ? '' : theme.colors.warning.transparent;
+  const backgroundColor = showSpanFilterMatchesOnly ? '' : autoColor(theme, '#fffce4');
 
   return {
     nameWrapper: css({
@@ -111,7 +103,7 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
     }),
     endpointName: css({
       label: 'endpointName',
-      color: theme.colors.text.secondary,
+      color: autoColor(theme, '#484848'),
       fontSize: '0.9em',
     }),
     view: css({
@@ -120,13 +112,13 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
     }),
     viewExpanded: css({
       label: 'viewExpanded',
-      background: theme.colors.background.secondary,
-      outline: `1px solid ${theme.colors.border.weak}`,
+      background: autoColor(theme, '#f8f8f8'),
+      outline: `1px solid ${autoColor(theme, '#ddd')}`,
     }),
     viewExpandedAndMatchingFilter: css({
       label: 'viewExpandedAndMatchingFilter',
-      background: theme.colors.warning.transparent,
-      outline: `1px solid ${theme.colors.warning.borderTransparent}`,
+      background: autoColor(theme, '#fff3d7'),
+      outline: `1px solid ${autoColor(theme, '#ddd')}`,
     }),
     row: css({
       label: 'row',
@@ -136,14 +128,19 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
         opacity: 1,
       },
       [`&:hover .${spanBarLabelClassName}`]: {
-        color: theme.colors.text.primary,
+        color: autoColor(theme, '#000'),
       },
       [`&:hover .${nameWrapperClassName}`]: {
-        background: theme.colors.action.hover,
+        background: `linear-gradient(
+          90deg,
+          ${autoColor(theme, '#fafafa')},
+          ${autoColor(theme, '#f8f8f8')} 75%,
+          ${autoColor(theme, '#eee')}
+        )`,
       },
       [`&:hover .${viewClassName}`]: {
-        backgroundColor: theme.colors.action.hover,
-        outline: `1px solid ${theme.colors.border.weak}`,
+        backgroundColor: autoColor(theme, '#f5f5f5'),
+        outline: `1px solid ${autoColor(theme, '#ddd')}`,
       },
       ['& .icon-wrapper']: {
         borderBottomColor: `${serviceColor}CF`,
@@ -160,8 +157,8 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
         width: '6px',
         backgroundImage: `linear-gradient(
           to right,
-          ${colorManipulator.alpha(theme.colors.text.primary, 0.25)},
-          ${colorManipulator.alpha(theme.colors.text.primary, 0)}
+          ${autoColor(theme, 'rgba(25, 25, 25, 0.25)')},
+          ${autoColor(theme, 'rgba(32, 32, 32, 0)')}
         )`,
         left: '100%',
         zIndex: -1,
@@ -176,8 +173,8 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
         width: '6px',
         backgroundImage: `linear-gradient(
           to left,
-          ${colorManipulator.alpha(theme.colors.text.primary, 0.25)},
-          ${colorManipulator.alpha(theme.colors.text.primary, 0.25)}
+          ${autoColor(theme, 'rgba(25, 25, 25, 0.25)')},
+          ${autoColor(theme, 'rgba(25, 25, 25, 0.25)')}
         )`,
         right: '0%',
         zIndex: 1,
@@ -189,28 +186,33 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
         opacity: 1,
       },
       [`& .${spanBarLabelClassName}`]: {
-        color: theme.colors.text.primary,
+        color: autoColor(theme, '#000'),
       },
       [`& .${nameWrapperClassName}, &:hover .${nameWrapperClassName}`]: {
-        background: theme.colors.background.secondary,
-        boxShadow: `0 1px 0 ${theme.colors.border.weak}`,
+        background: autoColor(theme, '#f0f0f0'),
+        boxShadow: `0 1px 0 ${autoColor(theme, '#ddd')}`,
       },
       [`& .${nameWrapperMatchingFilterClassName}`]: {
-        background: theme.colors.warning.transparent,
+        background: autoColor(theme, '#fff3d7'),
       },
       [`&:hover .${viewClassName}`]: {
-        background: theme.colors.action.hover,
+        background: autoColor(theme, '#eee'),
       },
     }),
     rowMatchingFilter: css({
       label: 'rowMatchingFilter',
 
       [`&:hover .${nameWrapperClassName}`]: {
-        background: theme.colors.warning.transparent,
+        background: `linear-gradient(
+          90deg,
+          ${autoColor(theme, '#fffbde')},
+          ${autoColor(theme, '#fffbde')} 75%,
+          ${autoColor(theme, '#f7f1c6')}
+        )`,
       },
       [`&:hover .${viewClassName}`]: {
-        backgroundColor: theme.colors.warning.transparent,
-        outline: `1px solid ${theme.colors.warning.borderTransparent}`,
+        backgroundColor: autoColor(theme, '#f7f1c6'),
+        outline: `1px solid ${autoColor(theme, '#ddd')}`,
       },
     }),
     rowFocused: css({
@@ -219,7 +221,7 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
         animation: `${animations.flash} 1s cubic-bezier(0.12, 0, 0.39, 0)`,
       },
       [`& .${viewClassName}`]: {
-        backgroundColor: theme.colors.info.transparent,
+        backgroundColor: autoColor(theme, '#cbe7ff'),
         [theme.transitions.handleMotion('no-preference')]: {
           animation: `${animations.flash} 1s cubic-bezier(0.12, 0, 0.39, 0)`,
         },
@@ -228,7 +230,7 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
         opacity: 1,
       },
       [`& .${spanBarLabelClassName}`]: {
-        color: theme.colors.text.primary,
+        color: autoColor(theme, '#000'),
       },
     }),
 
@@ -247,13 +249,13 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
     rowExpandedAndMatchingFilter: css({
       label: 'rowExpandedAndMatchingFilter',
       [`&:hover .${viewClassName}`]: {
-        background: theme.colors.warning.transparent,
+        background: autoColor(theme, '#ffeccf'),
       },
     }),
 
     name: css({
       label: 'name',
-      color: theme.colors.text.primary,
+      color: autoColor(theme, '#000'),
       cursor: 'pointer',
       flex: '1 1 auto',
       outline: 'none',
@@ -270,7 +272,7 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
         textDecoration: 'none',
       },
       '&:hover > span': {
-        color: theme.colors.text.primary,
+        color: autoColor(theme, '#000'),
       },
       textAlign: 'left',
       border: 'none',
@@ -297,7 +299,11 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
     }),
     errorIcon: css({
       label: 'errorIcon',
+      borderRadius: theme.shape.radius.md,
+      color: autoColor(theme, '#fff'),
+      fontSize: '0.6em',
       marginRight: '0.25rem',
+      padding: '1px',
     }),
     adaptiveTracesRestoredIconWrap: css({
       label: 'adaptiveTracesRestoredIconWrap',
@@ -307,12 +313,12 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
       flexShrink: 0,
       padding: '4px',
       '&:hover': {
-        color: theme.colors.text.primary,
+        color: `#fff`,
       },
     }),
     rpcColorMarker: css({
       label: 'rpcColorMarker',
-      borderRadius: theme.shape.radius.sm,
+      borderRadius: theme.shape.radius.md,
       display: 'inline-block',
       fontSize: '0.85em',
       height: '1em',
@@ -320,59 +326,6 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
       padding: '1px',
       width: '1em',
       verticalAlign: 'middle',
-    }),
-    summaryCountBadge: cx(
-      getSummaryCountBadgeStyle(theme),
-      css({ label: 'summaryCountBadge', marginInlineStart: '0.5rem', marginInlineEnd: '0.25rem' })
-    ),
-    // Summary-span label: a non-interactive flex wrapper holding the toggle button and the stats
-    // sibling. Carries the row underline + horizontal scroll that styles.name provides for normal
-    // spans, so the two look consistent.
-    summaryLabel: css({
-      label: 'summaryLabel',
-      alignItems: 'baseline',
-      display: 'flex',
-      flex: '1 1 auto',
-      overflowX: 'auto',
-      overflowY: 'hidden',
-      position: 'relative',
-      scrollbarWidth: 'none',
-      '&::-webkit-scrollbar': {
-        display: 'none',
-      },
-      borderBottomColor: `${serviceColor}CF`,
-      borderBottomWidth: '2px',
-      borderBottomStyle: 'solid',
-    }),
-    summaryToggle: css({
-      label: 'summaryToggle',
-      background: 'transparent',
-      border: 'none',
-      color: theme.colors.text.primary,
-      cursor: 'pointer',
-      // Do not shrink: the wrapper (summaryLabel) owns horizontal scroll, so the toggle keeps its
-      // natural width and pushes the stats along rather than shrinking and letting its nowrap text
-      // overflow on top of the adjacent stats when the name column is narrow.
-      flex: '0 0 auto',
-      outline: 'none',
-      padding: '4px',
-      textAlign: 'left',
-      whiteSpace: 'nowrap',
-      '&:focus': {
-        textDecoration: 'none',
-      },
-      '&:hover > span': {
-        color: theme.colors.text.primary,
-      },
-    }),
-    summaryStats: css({
-      label: 'summaryStats',
-      color: theme.colors.text.secondary,
-      flex: '0 0 auto',
-      fontSize: '0.9em',
-      paddingBlock: '4px',
-      paddingInlineEnd: '4px',
-      whiteSpace: 'nowrap',
     }),
     labelRight: css({
       label: 'labelRight',
@@ -387,6 +340,7 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
 
 export type SpanBarRowProps = {
   className?: string;
+  theme: GrafanaTheme2;
   color: string;
   spanBarOptions: SpanBarOptions | undefined;
   columnDivision: number;
@@ -429,7 +383,7 @@ export type SpanBarRowProps = {
   criticalPath: CriticalPathSection[];
 };
 
-export const SpanBarRow = memo((props: SpanBarRowProps) => {
+const UnthemedSpanBarRow = React.memo<SpanBarRowProps>((props) => {
   const {
     className = '',
     color,
@@ -452,6 +406,7 @@ export const SpanBarRow = memo((props: SpanBarRowProps) => {
     removeHoverIndentGuideId,
     clippingLeft,
     clippingRight,
+    theme,
     createSpanLink,
     datasourceType,
     showServiceName,
@@ -463,19 +418,13 @@ export const SpanBarRow = memo((props: SpanBarRowProps) => {
 
   const { duration, hasChildren: isParent, operationName, process } = span;
   const serviceDisplayName = getServiceDisplayName(process);
-  const isSummarySpan = span.aggregation?.isSummary === true;
-  // Summary spans show aggregated (min | median | max) stats in place of the single
-  // duration, falling back to the wall-clock duration when min/max are unavailable.
-  const summaryDurationStats = isSummarySpan && span.aggregation ? getSummaryDurationStats(span.aggregation) : null;
-  const summaryStats = summaryDurationStats?.map((stat) => stat.value).join(' | ') ?? null;
-  const label = summaryStats ?? formatDuration(duration);
+  const label = formatDuration(duration);
   const showAdaptiveTracesRestoredHint = spanHasAdaptiveTraceRestoredTag(span.tags ?? []);
 
   const viewBounds = getViewedBounds(span.startTime, span.startTime + span.duration);
   const viewStart = viewBounds.start;
   const viewEnd = viewBounds.end;
-  const theme = useTheme2();
-  const styles = useStyles2(getStyles, showSpanFilterMatchesOnly, color);
+  const styles = getStyles(theme, showSpanFilterMatchesOnly, color);
 
   const labelDetail = `${serviceDisplayName}::${operationName}`;
   let longLabel;
@@ -528,59 +477,6 @@ export const SpanBarRow = memo((props: SpanBarRowProps) => {
     []
   );
 
-  const links = useMemo(
-    () => (createSpanLink?.(span) || []).filter((link) => link.type === SpanLinkType.Traces),
-    [createSpanLink, span]
-  );
-
-  // Shared identity content of the label (icon, service, operation, count badge). Rendered inside the
-  // toggle button for both normal and summary spans; summary spans additionally render the duration
-  // stats as a sibling OUTSIDE the button (see below).
-  const labelIdentity = (
-    <>
-      {showErrorIcon && <SpanErrorIcon className={styles.errorIcon} />}
-      {showServiceName && (
-        <span
-          className={cx(styles.svcName, {
-            [styles.svcNameChildrenCollapsed]: isParent && !isChildrenExpanded,
-          })}
-        >
-          {`${serviceDisplayName} `}
-        </span>
-      )}
-      {rpc && (
-        <span>
-          <Icon name={'arrow-right'} /> <i className={styles.rpcColorMarker} style={{ background: rpc.color }} />
-          {rpc.serviceName}
-        </span>
-      )}
-      {noInstrumentedServer && (
-        <span>
-          <Icon name={'arrow-right'} />{' '}
-          <i className={styles.rpcColorMarker} style={{ background: noInstrumentedServer.color }} />
-          {noInstrumentedServer.serviceName}
-        </span>
-      )}
-      <span className={styles.endpointName}>{rpc ? rpc.operationName : operationName}</span>
-      {/* The processor only aggregates groups of >= min_spans_to_aggregate (>= 2), so a real
-          summary span never has a 0 or absent count; guard defensively anyway since span_count
-          arrives as an untrusted tag value and a bare "0" pill conveys nothing. */}
-      {isSummarySpan && span.aggregation && (span.aggregation.spanCount ?? 0) > 0 && (
-        <span
-          className={styles.summaryCountBadge}
-          style={{ background: color, color: theme.colors.getContrastText(color) }}
-          aria-label={t('explore.span-bar-row.summary-count-aria', '', {
-            count: span.aggregation.spanCount,
-            defaultValue_one: '{{count}} aggregated span',
-            defaultValue_other: '{{count}} aggregated spans',
-          })}
-        >
-          {span.aggregation.spanCount}
-        </span>
-      )}
-    </>
-  );
-
   return (
     <TimelineRow
       className={cx(
@@ -613,45 +509,51 @@ export const SpanBarRow = memo((props: SpanBarRowProps) => {
             removeHoverIndentGuideId={removeHoverIndentGuideId}
             visibleSpanIds={visibleSpanIds}
           />
-          {isSummarySpan ? (
-            // Summary spans render the toggle button (identity only) plus the duration stats as
-            // siblings inside a non-interactive wrapper. The stats tooltip trigger must NOT sit
-            // inside the button: @grafana/ui Tooltip clones its child with tabIndex={0}, and a
-            // <button> may not contain a tabindex/focusable descendant (invalid HTML + extra tab stop).
-            <div className={cx(styles.summaryLabel, { [styles.nameDetailExpanded]: isDetailExpanded })}>
-              <button
-                type="button"
-                className={styles.summaryToggle}
-                aria-checked={isDetailExpanded}
-                title={labelDetail}
-                onClick={handleDetailToggle}
-                role="switch"
-                tabIndex={0}
+          <button
+            type="button"
+            className={cx(styles.name, { [styles.nameDetailExpanded]: isDetailExpanded })}
+            aria-checked={isDetailExpanded}
+            title={labelDetail}
+            onClick={handleDetailToggle}
+            role="switch"
+            tabIndex={0}
+          >
+            {showErrorIcon && (
+              <Icon
+                name={'exclamation-circle'}
+                style={{
+                  backgroundColor: span.errorIconColor
+                    ? autoColor(theme, span.errorIconColor)
+                    : autoColor(theme, '#db2828'),
+                }}
+                className={styles.errorIcon}
+              />
+            )}
+            {showServiceName && (
+              <span
+                className={cx(styles.svcName, {
+                  [styles.svcNameChildrenCollapsed]: isParent && !isChildrenExpanded,
+                })}
               >
-                {labelIdentity}
-              </button>
-              {summaryDurationStats ? (
-                <SummaryDurationStatsTooltip stats={summaryDurationStats}>
-                  <span className={styles.summaryStats}>({label})</span>
-                </SummaryDurationStatsTooltip>
-              ) : (
-                <span className={styles.summaryStats}>({label})</span>
-              )}
-            </div>
-          ) : (
-            <button
-              type="button"
-              className={cx(styles.name, { [styles.nameDetailExpanded]: isDetailExpanded })}
-              aria-checked={isDetailExpanded}
-              title={labelDetail}
-              onClick={handleDetailToggle}
-              role="switch"
-              tabIndex={0}
-            >
-              {labelIdentity}
-              <span className={styles.endpointName}> {getSpanBarLabel(span, spanBarOptions, label)}</span>
-            </button>
-          )}
+                {`${serviceDisplayName} `}
+              </span>
+            )}
+            {rpc && (
+              <span>
+                <Icon name={'arrow-right'} /> <i className={styles.rpcColorMarker} style={{ background: rpc.color }} />
+                {rpc.serviceName}
+              </span>
+            )}
+            {noInstrumentedServer && (
+              <span>
+                <Icon name={'arrow-right'} />{' '}
+                <i className={styles.rpcColorMarker} style={{ background: noInstrumentedServer.color }} />
+                {noInstrumentedServer.serviceName}
+              </span>
+            )}
+            <span className={styles.endpointName}>{rpc ? rpc.operationName : operationName}</span>
+            <span className={styles.endpointName}> {getSpanBarLabel(span, spanBarOptions, label)}</span>
+          </button>
           {showAdaptiveTracesRestoredHint && (
             <Tooltip
               placement="top"
@@ -665,31 +567,45 @@ export const SpanBarRow = memo((props: SpanBarRowProps) => {
               </span>
             </Tooltip>
           )}
-          {links.length === 1 && (
-            <a
-              href={links[0].href}
-              // Needs to have target otherwise preventDefault would not work due to angularRouter.
-              target={'_blank'}
-              style={{
-                borderBottom: `2px solid ${color}CF`,
-                paddingInline: '4px',
-              }}
-              rel="noopener noreferrer"
-              onClick={
-                links[0].onClick
-                  ? (event) => {
-                      if (!(event.ctrlKey || event.metaKey || event.shiftKey) && links[0].onClick) {
-                        event.preventDefault();
-                        links[0].onClick(event);
-                      }
+          {createSpanLink &&
+            (() => {
+              const links = createSpanLink(span);
+              const count = links?.length || 0;
+              if (links && count === 1) {
+                if (!links[0]) {
+                  return null;
+                }
+
+                return (
+                  <a
+                    href={links[0].href}
+                    // Needs to have target otherwise preventDefault would not work due to angularRouter.
+                    target={'_blank'}
+                    style={{
+                      borderBottom: `2px solid ${color}CF`,
+                      paddingInline: '4px',
+                    }}
+                    rel="noopener noreferrer"
+                    onClick={
+                      links[0].onClick
+                        ? (event) => {
+                            if (!(event.ctrlKey || event.metaKey || event.shiftKey) && links[0].onClick) {
+                              event.preventDefault();
+                              links[0].onClick(event);
+                            }
+                          }
+                        : undefined
                     }
-                  : undefined
+                  >
+                    {links[0].content}
+                  </a>
+                );
+              } else if (links && count > 1) {
+                return <SpanLinksMenu links={links} datasourceType={datasourceType} color={color} />;
+              } else {
+                return null;
               }
-            >
-              {links[0].content}
-            </a>
-          )}
-          {links.length > 1 && <SpanLinksMenu links={links} datasourceType={datasourceType} color={color} />}
+            })()}
         </div>
       </TimelineRow.Cell>
       <TimelineRow.Cell
@@ -713,7 +629,6 @@ export const SpanBarRow = memo((props: SpanBarRowProps) => {
           color={color}
           shortLabel={label}
           longLabel={longLabel}
-          labelDetail={labelDetail}
           traceStartTime={traceStartTime}
           span={span}
           labelClassName={`${spanBarLabelClassName} ${hintClassName}`}
@@ -724,4 +639,6 @@ export const SpanBarRow = memo((props: SpanBarRowProps) => {
   );
 });
 
-SpanBarRow.displayName = 'SpanBarRow';
+UnthemedSpanBarRow.displayName = 'UnthemedSpanBarRow';
+
+export default withTheme2(UnthemedSpanBarRow);

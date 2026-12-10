@@ -19,17 +19,17 @@ func (s *Server) mutateResourcePermissions(ctx context.Context, store *zanzana.S
 	for _, operation := range operations {
 		switch op := operation.Operation.(type) {
 		case *authzextv1.MutateOperation_CreatePermission:
-			tuples, err := zanzana.GetResourcePermissionWriteTuples(op.CreatePermission)
+			tuple, err := zanzana.GetResourcePermissionWriteTuple(op.CreatePermission)
 			if err != nil {
 				return err
 			}
-			writeTuples = append(writeTuples, tuples...)
+			writeTuples = append(writeTuples, tuple)
 		case *authzextv1.MutateOperation_DeletePermission:
-			tuples, err := zanzana.GetResourcePermissionDeleteTuples(op.DeletePermission)
+			tuple, err := zanzana.GetResourcePermissionDeleteTuple(op.DeletePermission)
 			if err != nil {
 				return err
 			}
-			deleteTuples = append(deleteTuples, tuples...)
+			deleteTuples = append(deleteTuples, tuple)
 		default:
 			s.logger.Debug("unsupported mutate operation", "operation", op)
 		}

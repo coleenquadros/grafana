@@ -40,110 +40,62 @@ type OKResponse struct {
 // ForbiddenError is returned if the user/token has insufficient permissions to access the requested resource.
 //
 // swagger:response forbiddenError
-type ForbiddenError struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type ForbiddenError GenericError
 
 // NotFoundError is returned when the requested resource was not found.
 //
 // swagger:response notFoundError
-type NotFoundError struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type NotFoundError GenericError
 
 // BadRequestError is returned when the request is invalid and it cannot be processed.
 //
 // swagger:response badRequestError
-type BadRequestError struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type BadRequestError GenericError
 
 // NotAcceptableError is returned when the server cannot produce a response matching the accepted formats.
 //
 // swagger:response notAcceptableError
-type NotAcceptableError struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type NotAcceptableError GenericError
 
 // ConflictError
 //
 // swagger:response conflictError
-type ConflictError struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type ConflictError GenericError
 
 // PreconditionFailedError
 //
 // swagger:response preconditionFailedError
-type PreconditionFailedError struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type PreconditionFailedError GenericError
 
 // UnprocessableEntityError
 //
 // swagger:response unprocessableEntityError
-type UnprocessableEntityError struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type UnprocessableEntityError GenericError
 
 // InternalServerError is a general error indicating something went wrong internally.
 //
 // swagger:response internalServerError
-type InternalServerError struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type InternalServerError GenericError
 
 // UnauthorizedError is returned when the request is not authenticated.
 //
 // swagger:response unauthorisedError
-type UnauthorizedError struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type UnauthorizedError GenericError
 
 // GoneError is returned when the requested endpoint was removed.
 //
 // swagger:response goneError
-type GoneError struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type GoneError GenericError
 
 // AcceptedResponse
 //
 // swagger:response acceptedResponse
-type AcceptedResponse struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type AcceptedResponse GenericError
 
 // StatusMovedPermanently
 //
 // swagger:response statusMovedPermanently
-type StatusMovedPermanentlyRedirect struct {
-	// The response message
-	// in: body
-	Body ErrorResponseBody `json:"body"`
-}
+type StatusMovedPermanentlyRedirect GenericError
 
 // documentation for PublicError defined in errutil.Error
 
@@ -176,44 +128,24 @@ type PublicError struct {
 // NotFoundPublicError is returned when the requested resource was not found.
 //
 // swagger:response notFoundPublicError
-type NotFoundPublicError struct {
-	// The response message
-	// in: body
-	Body PublicError `json:"body"`
-}
+type NotFoundPublicError PublicErrorResponse
 
 // BadRequestPublicError is returned when the request is invalid and it cannot be processed.
 //
 // swagger:response badRequestPublicError
-type BadRequestPublicError struct {
-	// The response message
-	// in: body
-	Body PublicError `json:"body"`
-}
+type BadRequestPublicError PublicErrorResponse
 
 // UnauthorisedPublicError is returned when the request is not authenticated.
 //
 // swagger:response unauthorisedPublicError
-type UnauthorisedPublicError struct {
-	// The response message
-	// in: body
-	Body PublicError `json:"body"`
-}
+type UnauthorisedPublicError PublicErrorResponse
 
 // ForbiddenPublicError is returned if the user/token has insufficient permissions to access the requested resource.
 //
 // swagger:response forbiddenPublicError
-type ForbiddenPublicError struct {
-	// The response message
-	// in: body
-	Body PublicError `json:"body"`
-}
+type ForbiddenPublicError PublicErrorResponse
 
 // InternalServerPublicError is a general error indicating something went wrong internally.
 //
 // swagger:response internalServerPublicError
-type InternalServerPublicError struct {
-	// The response message
-	// in: body
-	Body PublicError `json:"body"`
-}
+type InternalServerPublicError PublicErrorResponse

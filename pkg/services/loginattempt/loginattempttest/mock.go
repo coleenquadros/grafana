@@ -6,7 +6,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/loginattempt"
 )
 
-var _ loginattempt.Service = (*MockLoginAttemptService)(nil)
+var _ loginattempt.Service = new(MockLoginAttemptService)
 
 type MockLoginAttemptService struct {
 	AddCalled      bool

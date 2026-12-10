@@ -15,23 +15,19 @@ import {
 import { FlameGraph } from '@grafana/flamegraph';
 import { Trans } from '@grafana/i18n';
 import { type TraceToProfilesOptions } from '@grafana/o11y-ds-frontend';
-import {
-  DataSourceWithBackend,
-  getTemplateSrv,
-  getDataSourceInstance,
-  useDataSourceInstanceSettings,
-} from '@grafana/runtime';
-import { useStyles2, useTheme2 } from '@grafana/ui';
-import { type PyroscopeQuery } from 'app/features/explore/TraceView/components/TraceTimelineViewer/SpanDetail/pyroscope-types';
+import { config, DataSourceWithBackend, getTemplateSrv } from '@grafana/runtime';
+import { useStyles2 } from '@grafana/ui';
+import { getDatasourceSrv } from 'app/features/plugins/datasource_srv';
+import { type Query } from 'app/plugins/datasource/grafana-pyroscope-datasource/types';
 
 import {
   defaultProfilingKeys,
+  getFormattedTags,
   pyroscopeProfileIdTagKey,
   scopedVarsFromSpan,
   scopedVarsFromTags,
+  scopedVarsFromTrace,
 } from '../../../createSpanLink';
-import { scopedVarsFromTrace } from '../../../createTraceLink';
-import { getFormattedTags, getSpanTags } from '../../../crossSignalConfig';
 import { type TraceSpan } from '../../types/trace';
 
 import { type TraceFlameGraphs } from '.';
@@ -60,11 +56,6 @@ export default function SpanFlameGraph(props: SpanFlameGraphProps) {
   } = props;
   const [sizeRef, { height: containerHeight }] = useMeasure<HTMLDivElement>();
   const styles = useStyles2(getStyles);
-  const profilesUid = traceToProfilesOptions?.datasourceUid;
-  const { settings: loadedProfilesSettings } = useDataSourceInstanceSettings(profilesUid);
-  // Undefined ref resolves to the default DS — only use settings when a profiles UID is configured.
-  const profilesDataSourceSettings = profilesUid ? loadedProfilesSettings : undefined;
-  const theme = useTheme2();
 
   const profileTag = span.tags.filter((tag) => tag.key === pyroscopeProfileIdTagKey);
   const profileTagValue = profileTag.length > 0 ? profileTag[0].value : undefined;
@@ -85,8 +76,8 @@ export default function SpanFlameGraph(props: SpanFlameGraphProps) {
     };
   }, [span.duration, span.startTime]);
 
-  const getFlameGraphData = async (request: DataQueryRequest<PyroscopeQuery>, datasourceUid: string) => {
-    const ds = await getDataSourceInstance(datasourceUid);
+  const getFlameGraphData = async (request: DataQueryRequest<Query>, datasourceUid: string) => {
+    const ds = await getDatasourceSrv().get(datasourceUid);
     if (ds instanceof DataSourceWithBackend) {
       const result = await lastValueFrom(ds.query(request));
       const frame = result.data.find((x: DataFrame) => {
@@ -117,7 +108,7 @@ export default function SpanFlameGraph(props: SpanFlameGraphProps) {
           traceToProfilesOptions.tags && traceToProfilesOptions.tags.length > 0
             ? traceToProfilesOptions.tags
             : defaultProfilingKeys;
-        labelSelector = `{${getFormattedTags(getSpanTags(span), tags)}}`;
+        labelSelector = `{${getFormattedTags(span, tags)}}`;
       }
 
       const request = {
@@ -158,6 +149,10 @@ export default function SpanFlameGraph(props: SpanFlameGraphProps) {
 
   useEffect(() => {
     if (!Object.keys(traceFlameGraphs).includes(profileTagValue)) {
+      let profilesDataSourceSettings: DataSourceInstanceSettings<DataSourceJsonData> | undefined;
+      if (traceToProfilesOptions && traceToProfilesOptions?.datasourceUid) {
+        profilesDataSourceSettings = getDatasourceSrv().getInstanceSettings(traceToProfilesOptions.datasourceUid);
+      }
       if (traceToProfilesOptions && profilesDataSourceSettings) {
         queryFlameGraph(profilesDataSourceSettings, traceToProfilesOptions, span);
       }
@@ -167,7 +162,6 @@ export default function SpanFlameGraph(props: SpanFlameGraphProps) {
     span,
     traceFlameGraphs,
     traceToProfilesOptions,
-    profilesDataSourceSettings,
     getTimeRangeForProfile,
     timeZone,
     queryFlameGraph,
@@ -189,7 +183,7 @@ export default function SpanFlameGraph(props: SpanFlameGraphProps) {
       </div>
       <FlameGraph
         data={traceFlameGraphs[profileTagValue]}
-        getTheme={() => theme}
+        getTheme={() => config.theme2}
         showFlameGraphOnly={true}
         disableCollapsing={true}
       />

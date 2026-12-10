@@ -5,9 +5,9 @@ import { ScaleDistributionEditor } from '@grafana/ui/internal';
 
 import { AxisEditor } from './AxisEditor';
 
-export function addHeatmapCalculationOptions<TOptions>(
+export function addHeatmapCalculationOptions(
   prefix: string,
-  builder: PanelOptionsEditorBuilder<TOptions>,
+  builder: PanelOptionsEditorBuilder<any>,
   source?: HeatmapCalculationOptions,
   category?: string[]
 ) {

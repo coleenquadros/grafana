@@ -68,7 +68,10 @@ func (uss *UsageStats) Run(ctx context.Context) error {
 
 	// calculate initial send delay
 	sendInterval := time.Hour * 24
-	nextSendInterval := max(time.Until(lastSent.Add(sendInterval)), time.Minute)
+	nextSendInterval := time.Until(lastSent.Add(sendInterval))
+	if nextSendInterval < time.Minute {
+		nextSendInterval = time.Minute
+	}
 
 	sendReportTicker := time.NewTicker(nextSendInterval)
 

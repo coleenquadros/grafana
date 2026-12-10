@@ -10,15 +10,13 @@ import {
   AUTO_GRID_DEFAULT_COLUMN_WIDTH,
   AUTO_GRID_DEFAULT_ROW_HEIGHT,
   type AutoGridColumnWidth,
-  type AutoGridMinHeight,
   type AutoGridRowHeight,
   getAutoRowsTemplate,
   getTemplateColumnsTemplate,
-  isAutoHeightPanelsEnabled,
   AutoGridLayoutManager,
 } from '../../scene/layout-auto-grid/AutoGridLayoutManager';
 import { dashboardSceneGraph, type PanelIdGenerator } from '../../utils/dashboardSceneGraph';
-import { getGridItemKeyForPanelId } from '../../utils/utils-panels';
+import { getGridItemKeyForPanelId } from '../../utils/utils';
 
 import { buildLibraryPanel, buildVizPanel, getConditionalRendering } from './utils';
 
@@ -26,47 +24,28 @@ export function serializeAutoGridLayout(
   layoutManager: AutoGridLayoutManager,
   isSnapshot?: boolean
 ): DashboardV2Spec['layout'] {
-  const {
-    maxColumnCount,
-    fillScreen,
-    fitContent,
-    minHeight,
-    maxHeightMode,
-    maxHeight,
-    matchRowHeights,
-    columnWidth,
-    rowHeight,
-    layout,
-  } = layoutManager.state;
+  const { maxColumnCount, fillScreen, columnWidth, rowHeight, layout } = layoutManager.state;
   const defaults = defaultAutoGridLayoutSpec();
 
   const items = isSnapshot
     ? layout.state.children.flatMap(getRepeatedPanelsForSnapshot)
-    : layout.state.children.map((item) => serializeAutoGridItem(item));
+    : layout.state.children.map(serializeAutoGridItem);
 
   return {
     kind: 'AutoGridLayout',
     spec: {
       maxColumnCount,
       fillScreen: fillScreen === defaults.fillScreen ? undefined : fillScreen,
-      fitContent: fitContent === defaults.fitContent ? undefined : fitContent,
-      maxHeightMode: !maxHeightMode || maxHeightMode === 'unlimited' ? undefined : maxHeightMode,
-      maxHeight: maxHeightMode === 'custom' ? maxHeight : undefined,
-      matchRowHeights: matchRowHeights === false ? false : undefined,
       ...serializeAutoGridColumnWidth(columnWidth),
       ...serializeAutoGridRowHeight(rowHeight),
-      ...serializeAutoGridMinHeight(minHeight),
       items,
     },
   };
 }
 
-export function serializeAutoGridItem(item: AutoGridItem, isSnapshot = false): AutoGridLayoutItemKind {
-  // For serialization we should retrieve the original element key. In snapshot mode we must also
-  // disambiguate panels that live inside a repeated row/tab clone (they reuse the source keys).
-  const elementKey = isSnapshot
-    ? dashboardSceneGraph.getSnapshotElementIdentifierForVizPanel(item.state?.body)
-    : dashboardSceneGraph.getElementIdentifierForVizPanel(item.state?.body);
+export function serializeAutoGridItem(item: AutoGridItem): AutoGridLayoutItemKind {
+  // For serialization we should retrieve the original element key
+  const elementKey = dashboardSceneGraph.getElementIdentifierForVizPanel(item.state?.body);
 
   const layoutItem: AutoGridLayoutItemKind = {
     kind: 'AutoGridLayoutItem',
@@ -91,16 +70,11 @@ export function serializeAutoGridItem(item: AutoGridItem, isSnapshot = false): A
     };
   }
 
-  // Tri-state: undefined follows the layout default, so only persist an explicit override.
-  if (item.state.fitContent !== undefined) {
-    layoutItem.spec.fitContent = item.state.fitContent;
-  }
-
   return layoutItem;
 }
 
 function getRepeatedPanelsForSnapshot(child: AutoGridItem): AutoGridLayoutItemKind[] {
-  const base = serializeAutoGridItem(child, true);
+  const base = serializeAutoGridItem(child);
   // Snapshots should contain explicit panels, not a repeater definition.
   delete base.spec.repeat;
 
@@ -118,7 +92,7 @@ function getRepeatedPanelsForSnapshot(child: AutoGridItem): AutoGridLayoutItemKi
       spec: {
         element: {
           kind: 'ElementReference',
-          name: dashboardSceneGraph.getSnapshotElementIdentifierForVizPanel(panel),
+          name: panel.state.key,
         },
       },
     };
@@ -140,52 +114,24 @@ export function deserializeAutoGridLayout(
   }
 
   const defaults = defaultAutoGridLayoutSpec();
-  const {
-    maxColumnCount,
-    columnWidthMode,
-    columnWidth,
-    rowHeightMode,
-    rowHeight,
-    fillScreen,
-    fitContent,
-    minHeightMode,
-    minHeight,
-    maxHeightMode,
-    maxHeight,
-    matchRowHeights,
-  } = layout.spec;
+  const { maxColumnCount, columnWidthMode, columnWidth, rowHeightMode, rowHeight, fillScreen } = layout.spec;
 
   const children = layout.spec.items.map((item) => deserializeAutoGridItem(item, elements, panelIdGenerator));
 
   const columnWidthCombined = columnWidthMode === 'custom' ? columnWidth : columnWidthMode;
   const rowHeightCombined = rowHeightMode === 'custom' ? rowHeight : rowHeightMode;
-  const minHeightCombined = minHeightMode === 'custom' ? minHeight : minHeightMode;
-  const fillScreenResolved = fillScreen ?? defaults.fillScreen ?? false;
-  const fitContentResolved = fitContent ?? defaults.fitContent ?? false;
 
   return new AutoGridLayoutManager({
     maxColumnCount,
     columnWidth: columnWidthCombined,
     rowHeight: rowHeightCombined,
-    fillScreen: fillScreenResolved,
-    fitContent: fitContentResolved,
-    minHeight: minHeightCombined,
-    maxHeightMode,
-    maxHeight,
-    matchRowHeights,
+    fillScreen: fillScreen ?? defaults.fillScreen,
     layout: new AutoGridLayout({
       templateColumns: getTemplateColumnsTemplate(
         maxColumnCount ?? defaults.maxColumnCount!,
         columnWidthCombined ?? AUTO_GRID_DEFAULT_COLUMN_WIDTH
       ),
-      autoRows: getAutoRowsTemplate(
-        rowHeightCombined ?? AUTO_GRID_DEFAULT_ROW_HEIGHT,
-        fillScreenResolved,
-        // Rows must be able to grow if the layout default OR any panel opts into fit-content.
-        isAutoHeightPanelsEnabled() &&
-          (fitContentResolved || children.some((child) => child.state.fitContent === true)),
-        minHeightCombined
-      ),
+      autoRows: getAutoRowsTemplate(rowHeightCombined ?? AUTO_GRID_DEFAULT_ROW_HEIGHT, fillScreen ?? false),
       children,
     }),
   });
@@ -202,16 +148,6 @@ function serializeAutoGridRowHeight(rowHeight: AutoGridRowHeight) {
   return {
     rowHeightMode: typeof rowHeight === 'number' ? 'custom' : rowHeight,
     rowHeight: typeof rowHeight === 'number' ? rowHeight : undefined,
-  };
-}
-
-function serializeAutoGridMinHeight(minHeight: AutoGridMinHeight | undefined) {
-  if (minHeight === undefined) {
-    return { minHeightMode: undefined, minHeight: undefined };
-  }
-  return {
-    minHeightMode: typeof minHeight === 'number' ? ('custom' as const) : minHeight,
-    minHeight: typeof minHeight === 'number' ? minHeight : undefined,
   };
 }
 
@@ -233,6 +169,5 @@ export function deserializeAutoGridItem(
     body: panel.kind === 'LibraryPanel' ? buildLibraryPanel(panel, id) : buildVizPanel(panel, id),
     variableName: item.spec.repeat?.value,
     conditionalRendering: getConditionalRendering(item),
-    fitContent: item.spec.fitContent,
   });
 }

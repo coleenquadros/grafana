@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"iter"
 
 	kvpkg "github.com/grafana/grafana/pkg/storage/unified/resource/kv"
@@ -49,7 +50,8 @@ func (s *PendingDeleteStore) Get(ctx context.Context, name string) (PendingDelet
 	if err != nil {
 		return PendingDeleteRecord{}, err
 	}
-	data, err := kvpkg.ReadAllAndClose(reader)
+	data, err := io.ReadAll(reader)
+	_ = reader.Close()
 	if err != nil {
 		return PendingDeleteRecord{}, fmt.Errorf("reading pending delete record: %w", err)
 	}

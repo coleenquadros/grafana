@@ -12,7 +12,7 @@ import (
 
 const rootStorageTypeDisk = "disk"
 
-var _ storageRuntime = (*rootStorageDisk)(nil)
+var _ storageRuntime = &rootStorageDisk{}
 
 type rootStorageDisk struct {
 	settings *StorageLocalDiskConfig

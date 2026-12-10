@@ -2,7 +2,6 @@ package historian
 
 import (
 	"fmt"
-	"maps"
 	"strings"
 	"time"
 
@@ -112,6 +111,8 @@ func (p PanelKey) PanelID() int64 {
 }
 
 func mergeLabels(base, into data.Labels) data.Labels {
-	maps.Copy(base, into)
+	for k, v := range into {
+		base[k] = v
+	}
 	return base
 }

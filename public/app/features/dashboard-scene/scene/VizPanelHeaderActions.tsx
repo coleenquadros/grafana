@@ -14,6 +14,7 @@ import {
 import { PanelGroupByAction } from './panel-actions/PanelGroupByAction/PanelGroupByAction';
 
 export interface VizPanelHeaderActionsState extends SceneObjectState {
+  hideGroupByAction?: boolean;
   isGroupByActionSupported?: boolean;
 }
 
@@ -25,7 +26,10 @@ export class VizPanelHeaderActions extends SceneObjectBase<VizPanelHeaderActions
   private _groupBySub?: Unsubscribable;
 
   constructor(state: Partial<VizPanelHeaderActionsState>) {
-    super(state);
+    super({
+      hideGroupByAction: state.hideGroupByAction ?? false,
+      ...state,
+    });
 
     this.addActivationHandler(this._onActivate);
   }
@@ -35,7 +39,9 @@ export class VizPanelHeaderActions extends SceneObjectBase<VizPanelHeaderActions
       throw new Error('VizPanelHeaderActions must be a child of a VizPanel');
     }
 
-    this.subscribeToGroupByChanges();
+    if (!this.state.hideGroupByAction) {
+      this.subscribeToGroupByChanges();
+    }
 
     return () => {
       this._groupBySub?.unsubscribe();
@@ -155,7 +161,7 @@ export class VizPanelHeaderActions extends SceneObjectBase<VizPanelHeaderActions
 }
 
 function VizPanelHeaderActionsRenderer({ model }: SceneComponentProps<VizPanelHeaderActions>) {
-  const { isGroupByActionSupported } = model.useState();
+  const { hideGroupByAction, isGroupByActionSupported } = model.useState();
   const variables = sceneGraph.getVariables(model);
   const groupByVariable = variables.state.variables.find(
     (variable): variable is GroupByVariable => variable instanceof GroupByVariable
@@ -169,7 +175,7 @@ function VizPanelHeaderActionsRenderer({ model }: SceneComponentProps<VizPanelHe
 
   return (
     <>
-      {isGroupByActionSupported && (groupByVariable || adhocGroupByVariable) && (
+      {!hideGroupByAction && isGroupByActionSupported && (groupByVariable || adhocGroupByVariable) && (
         <div className="show-on-hover">
           <PanelGroupByAction
             groupByVariable={groupByVariable}

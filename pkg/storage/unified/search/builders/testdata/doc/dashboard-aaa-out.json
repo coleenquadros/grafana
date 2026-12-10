@@ -7,8 +7,6 @@
   },
   "name": "aaa",
   "rv": 1234,
-  "_rv": "1234",
-  "groupResource": "dashboard.grafana.app/dashboards",
   "title": "Test title",
   "title_ngram": "Test title",
   "title_phrase": "test title",
@@ -32,6 +30,7 @@
     ],
     "errors_last_1_days": 1,
     "errors_last_7_days": 1,
+    "grafana.app/deprecatedInternalID": 141,
     "link_count": 0,
     "panel_title": [
       "green pie",

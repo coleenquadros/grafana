@@ -26,7 +26,7 @@ import { annotationEditActions } from './actions';
 
 export type AnnotationLayer = dataLayers.AnnotationsDataLayer | DashboardAnnotationsDataLayer;
 
-function useSidebarOptions(this: AnnotationEditableElement, isNewElement: boolean): OptionsPaneCategoryDescriptor[] {
+function useEditPaneOptions(this: AnnotationEditableElement, isNewElement: boolean): OptionsPaneCategoryDescriptor[] {
   const annotationCategoryId = useId();
   const annotationNameId = useId();
   const enabledId = useId();
@@ -78,7 +78,7 @@ function useSidebarOptions(this: AnnotationEditableElement, isNewElement: boolea
 
   const queryOptions = useMemo(() => {
     return new OptionsPaneCategoryDescriptor({
-      title: t('dashboard.sidebar.annotation.query', 'Query'),
+      title: t('dashboard.edit-pane.annotation.query', 'Query'),
       id: queryCategoryId,
     }).addItem(
       new OptionsPaneItemDescriptor({
@@ -99,17 +99,28 @@ export class AnnotationEditableElement implements EditableDashboardElement {
 
   public getEditableElementInfo(): EditableDashboardElementInfo {
     return {
-      typeName: t('dashboard.sidebar.elements.annotation', 'Annotation'),
+      typeName: t('dashboard.edit-pane.elements.annotation', 'Annotation'),
       icon: 'comment-alt',
       instanceName: this.layer.state.name,
       isHidden: this.layer.state.isHidden,
     };
   }
 
-  public useSidebarOptions = useSidebarOptions.bind(this);
+  public useEditPaneOptions = useEditPaneOptions.bind(this);
 
   public onDuplicate() {
-    annotationEditActions.duplicateAnnotation(this.layer);
+    const dataLayerSet = this.layer.parent;
+    if (!(dataLayerSet instanceof DashboardDataLayerSet)) {
+      return;
+    }
+
+    annotationEditActions.addAnnotation({
+      source: dataLayerSet,
+      addedObject: this.layer.clone({
+        key: undefined,
+        name: `${this.layer.state.name} - Copy`,
+      }),
+    });
   }
 
   public onConfirmDelete() {

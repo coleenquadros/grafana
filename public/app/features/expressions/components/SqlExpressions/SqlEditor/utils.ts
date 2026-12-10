@@ -1,12 +1,9 @@
-import { unquoteIdentifier } from '@grafana/sql';
 import type {
   CodeMirrorCompletion,
   CodeMirrorCompletionContext,
   CodeMirrorCompletionResult,
   CodeMirrorCompletionSource,
 } from '@grafana/ui/unstable';
-
-import { SQL_EXPRESSIONS_DIALECT } from '../../../utils/sqlIdentifier';
 
 import { getSqlCompletionSituation } from './completionSituation';
 
@@ -185,16 +182,13 @@ async function resolveKnownCompletionTable(
   table: string
 ): Promise<string | undefined> {
   const tables = await resolveTables(completionProvider);
-  // Table completions may carry quoted insert text (e.g. `table A`), but the parsed qualifier is unquoted.
-  const tableMatch = tables.find((t) =>
-    isSameIdentifier(unquoteIdentifier(getCompletionInsertText(t), SQL_EXPRESSIONS_DIALECT), table)
-  );
+  const tableMatch = tables.find((t) => isSameIdentifier(getCompletionInsertText(t), table));
 
-  return tableMatch ? unquoteIdentifier(getCompletionInsertText(tableMatch), SQL_EXPRESSIONS_DIALECT) : undefined;
+  return tableMatch ? getCompletionInsertText(tableMatch) : undefined;
 }
 
 function isSameIdentifier(identifier: string, otherIdentifier: string): boolean {
-  // Both identifiers are unquoted here, so matching should be case-insensitive like unquoted SQL names.
+  // Completion table names are currently unquoted identifiers, so matching should be case-insensitive.
   return identifier.toLowerCase() === otherIdentifier.toLowerCase();
 }
 

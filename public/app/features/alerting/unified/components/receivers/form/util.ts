@@ -16,9 +16,9 @@ export interface HTTPAuthConfig {
 }
 
 // convert the newer http_config to the older (deprecated) format
-export function normalizeFormValues<R extends ChannelValues>(
-  values?: ReceiverFormValues<R>
-): ReceiverFormValues<R> | undefined {
+export function normalizeFormValues(
+  values?: ReceiverFormValues<ChannelValues>
+): ReceiverFormValues<ChannelValues> | undefined {
   if (!values) {
     return;
   }

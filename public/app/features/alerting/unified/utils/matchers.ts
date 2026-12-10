@@ -7,7 +7,7 @@
 
 import { chain, compact } from 'lodash';
 
-import { type LabelMatcher } from '@grafana/alerting';
+import { type LabelMatcher } from '@grafana/alerting/unstable';
 import { parseFlags } from '@grafana/data';
 import {
   type Matcher,
@@ -88,7 +88,7 @@ export function parsePromQLStyleMatcher(matcher: string): Matcher[] {
  * In other words; it accepts both "{ foo=bar, bar=baz }" and "foo=bar,bar=baz"
  * @throws
  */
-export function parsePromQLStyleMatcherLoose(matcher: string, options?: { trimValue?: boolean }): Matcher[] {
+export function parsePromQLStyleMatcherLoose(matcher: string): Matcher[] {
   // split by `,` but not when it's used as a label value
   const commaUnlessQuoted = /,(?=(?:[^"]*"[^"]*")*[^"]*$)/;
   const parts = matcher.replace(/^\{/, '').replace(/\}$/, '').trim().split(commaUnlessQuoted);
@@ -98,7 +98,7 @@ export function parsePromQLStyleMatcherLoose(matcher: string, options?: { trimVa
     .map((matcher) => ({
       ...matcher,
       name: unquoteWithUnescape(matcher.name),
-      value: unquoteWithUnescape(options?.trimValue ? matcher.value.trim() : matcher.value),
+      value: unquoteWithUnescape(matcher.value),
     }));
 }
 
@@ -220,21 +220,21 @@ export function unquoteWithUnescape(input: string) {
     .replace(/\\\\/g, '\\');
 }
 
-export const matcherPartsFormatter = {
-  default: ([name, operator, value]: ObjectMatcher): ObjectMatcher => {
+export const matcherFormatter = {
+  default: ([name, operator, value]: ObjectMatcher): string => {
     // Value can be an empty string which we want to display as ""
     const formattedValue = value || '';
-    return [name, operator, formattedValue];
+    return `${name} ${operator} ${formattedValue}`;
   },
-  unquote: ([name, operator, value]: ObjectMatcher): ObjectMatcher => {
+  unquote: ([name, operator, value]: ObjectMatcher): string => {
     const unquotedName = unquoteWithUnescape(name);
     // Unquoted value can be an empty string which we want to display as ""
     const unquotedValue = unquoteWithUnescape(value) || '""';
-    return [unquotedName, operator, unquotedValue];
+    return `${unquotedName} ${operator} ${unquotedValue}`;
   },
 } as const;
 
-export type MatcherFormatter = keyof typeof matcherPartsFormatter;
+export type MatcherFormatter = keyof typeof matcherFormatter;
 
 export function isPromQLStyleMatcher(input: string): boolean {
   return input.startsWith('{') && input.endsWith('}');

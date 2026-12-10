@@ -1,4 +1,4 @@
-import { isEmpty, toNumber } from 'lodash';
+import { isEmpty } from 'lodash';
 
 import { DataFrameView } from '../dataframe/DataFrameView';
 import { getTimeField } from '../dataframe/processDataFrame';
@@ -256,10 +256,9 @@ export const getFieldDisplayValues = (options: GetFieldDisplayValuesOptions): Fi
             : undefined;
 
           let sparkline: FieldSparkline | undefined = undefined;
-
-          if (options.sparkline && field.values.length > 1) {
+          if (options.sparkline) {
             sparkline = {
-              y: field,
+              y: dataFrame.fields[i],
               x: timeField,
             };
             if (isReducerID(calc)) {
@@ -449,8 +448,8 @@ function createNoValuesFieldDisplay(options: GetFieldDisplayValuesOptions): Fiel
     name: displayName,
     field: {
       ...defaults,
-      max: toNumber(defaults.max) || 0,
-      min: toNumber(defaults.min) || 0,
+      max: defaults.max ?? 0,
+      min: defaults.min ?? 0,
     },
     display: {
       text,

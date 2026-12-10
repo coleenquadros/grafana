@@ -1,14 +1,15 @@
-import { Global } from '@emotion/react';
+import getDefaultMonacoLanguages from 'lib/monaco-languages';
 import { useState } from 'react';
 import { useAsync } from 'react-use';
 import SwaggerUI from 'swagger-ui-react';
 
-import { createTheme, ThemeContext, type SelectableValue } from '@grafana/data';
-import { t, Trans } from '@grafana/i18n';
-import { Alert, Button, Icon, Select, Stack, UserIcon, type UserView } from '@grafana/ui';
+import { createTheme, monacoLanguageRegistry, type SelectableValue } from '@grafana/data';
+import { Trans } from '@grafana/i18n';
+import { Icon, Stack, Select, UserIcon, type UserView, Button } from '@grafana/ui';
+import { setMonacoEnv } from 'app/core/monacoEnv';
+import { ThemeProvider } from 'app/core/utils/ConfigProvider';
 
-import { NamespaceContext } from './contexts';
-import { WrappedPlugins } from './plugins';
+import { NamespaceContext, WrappedPlugins } from './plugins';
 
 export const Page = () => {
   const theme = createTheme({ colors: { mode: 'light' } });
@@ -20,7 +21,7 @@ export const Page = () => {
 
     const rsp = await fetch('openapi/v3');
     const apis = await rsp.json();
-    for (const [key, val] of Object.entries<{ serverRelativeURL: string }>(apis.paths)) {
+    for (const [key, val] of Object.entries<any>(apis.paths)) {
       const parts = key.split('/');
       if (parts.length === 3) {
         urls.push({
@@ -42,6 +43,9 @@ export const Page = () => {
       });
     }
 
+    monacoLanguageRegistry.setInit(getDefaultMonacoLanguages);
+    setMonacoEnv();
+
     setURL(urls[idx]); // Remove to start at the generic landing page
     return urls;
   });
@@ -52,7 +56,7 @@ export const Page = () => {
     const response = await fetch('api/frontend/settings');
     if (!response.ok) {
       console.warn('No settings found');
-      return;
+      return 'default';
     }
     const val = await response.json();
     return val.namespace;
@@ -76,21 +80,10 @@ export const Page = () => {
 
   return (
     <div>
-      <ThemeContext.Provider value={theme}>
-        <Global
-          styles={{
-            html: {
-              fontSize: `${theme.typography.htmlFontSize}px`,
-            },
-            body: {
-              margin: 0,
-              ...theme.typography.body,
-            },
-          }}
-        />
+      <ThemeProvider value={theme}>
         <NamespaceContext.Provider value={namespace.value}>
           <div style={{ backgroundColor: '#000', padding: '10px' }}>
-            <Stack alignItems="center" justifyContent="space-between">
+            <Stack justifyContent={'space-between'}>
               <Icon name="grafana" size="xxl" />
               <Select
                 options={urls.value}
@@ -109,7 +102,7 @@ export const Page = () => {
                 value={url}
                 isLoading={urls.loading}
               />
-              <div>
+              <div style={{ marginTop: '5px' }}>
                 {userView ? (
                   <UserIcon userView={userView} />
                 ) : (
@@ -123,14 +116,7 @@ export const Page = () => {
             </Stack>
           </div>
 
-          {!namespace.loading && !namespace.value && (
-            <Alert title={t('swagger.namespace-unavailable-title', 'Unable to load namespace')} severity="warning">
-              <Trans i18nKey="swagger.namespace-unavailable">
-                Check the namespace before sending requests, or reload the page to try again.
-              </Trans>
-            </Alert>
-          )}
-          {url?.value && !namespace.loading && (
+          {url?.value && (
             <SwaggerUI
               url={url.value}
               presets={[WrappedPlugins]}
@@ -141,9 +127,9 @@ export const Page = () => {
               displayOperationId
             />
           )}
-          {(!url?.value || namespace.loading) && <div>...{/** TODO, we can make an api docs loading page here */}</div>}
+          {!url?.value && <div>...{/** TODO, we can make an api docs loading page here */}</div>}
         </NamespaceContext.Provider>
-      </ThemeContext.Provider>
+      </ThemeProvider>
     </div>
   );
 };

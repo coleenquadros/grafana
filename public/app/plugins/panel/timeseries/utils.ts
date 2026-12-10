@@ -2,7 +2,6 @@ import {
   type DataFrame,
   type Field,
   FieldType,
-  formatLabels,
   getDisplayProcessor,
   type GrafanaTheme2,
   isBooleanUnit,
@@ -12,45 +11,11 @@ import {
   nullToValue,
 } from '@grafana/data';
 import { convertFieldType } from '@grafana/data/internal';
-import { t } from '@grafana/i18n';
 import { type GraphFieldConfig, LineInterpolation } from '@grafana/schema';
-import { buildScaleKey } from '@grafana/ui/internal';
-import { findFrameWithNullTimeValue } from 'app/features/panel/frames/validation';
+import { type AdHocFilterItem } from '@grafana/ui';
+import { buildScaleKey, FILTER_FOR_OPERATOR } from '@grafana/ui/internal';
 
 type ScaleKey = string;
-
-/**
- * Stable identity for pairing a compare-series field with its current-period counterpart.
- * Can't reuse getFieldDisplayName since compare series get a " (comparison)" suffix.
- * Labels come first (precise per-series identity); config.displayName is not preferred over
- * them because it's often a shared, un-interpolated template that collapses all series.
- */
-export function getCompareSeriesIdentityKey(field: Field, frame?: DataFrame): string {
-  // The compare request runs under a distinct `<refId>-compare` refId (see PanelTimeRange.getExtraQueries)
-  // so query caches/panels don't collide. Datasources that embed the refId in the series name (e.g. TestData)
-  // then emit compare names like `A-compare-series1` while the current period is `A-series1`. Strip that
-  // infix so a compare series still pairs with its current-period counterpart. Label-based datasources
-  // (e.g. Prometheus) are unaffected since their names don't start with the refId.
-  const refId = frame?.refId ?? '';
-  const baseRefId = refId.replace(/-compare$/, '');
-  const name =
-    baseRefId !== refId && field.name.startsWith(refId) ? `${baseRefId}${field.name.slice(refId.length)}` : field.name;
-
-  const labels = field.labels ? formatLabels(field.labels) : '';
-  if (labels) {
-    return `${name} ${labels}`;
-  }
-  if (field.config?.displayName) {
-    return field.config.displayName;
-  }
-  if (field.config?.displayNameFromDS) {
-    return field.config.displayNameFromDS;
-  }
-  if (frame?.name) {
-    return `${frame.name} ${name}`;
-  }
-  return name;
-}
 
 // this will re-enumerate all enum fields on the same scale to create one ordinal progression
 // e.g. ['a','b'][0,1,0] + ['c','d'][1,0,1] -> ['a','b'][0,1,0] + ['c','d'][3,2,3]
@@ -102,7 +67,7 @@ function reEnumFields(frames: DataFrame[]): DataFrame[] {
 }
 
 /**
- * Returns graphable frames or a warning explaining why no graphable frames are available.
+ * Returns null if there are no graphable fields
  */
 export function prepareGraphableFields(
   series: DataFrame[],
@@ -110,9 +75,9 @@ export function prepareGraphableFields(
   timeRange?: TimeRange,
   // numeric X requires a single frame where the first field is numeric
   xNumFieldIdx?: number
-): { frames: DataFrame[]; warn?: string } {
+): DataFrame[] | null {
   if (!series?.length) {
-    return { frames: [] };
+    return null;
   }
 
   cacheFieldDisplayNames(series);
@@ -161,18 +126,12 @@ export function prepareGraphableFields(
     let hasTimeField = false;
     let hasValueField = false;
 
-    // Compare frames still sit in their own earlier window at this point - they are only shifted onto
-    // the current range afterwards, by the panel. Offsetting the pseudo range by the same amount keeps
-    // gap filling from reading the whole compare offset as a gap and padding it with nulls that end up
-    // outside the visible range once the frame is shifted.
-    const compareOffsetMs = Math.abs(frame.meta?.timeCompare?.diffMs ?? 0);
-
     let nulledFrame = useNumericX
       ? frame
       : applyNullInsertThreshold({
           frame,
-          refFieldPseudoMin: timeRange == null ? undefined : timeRange.from.valueOf() - compareOffsetMs,
-          refFieldPseudoMax: timeRange == null ? undefined : timeRange.to.valueOf() - compareOffsetMs,
+          refFieldPseudoMin: timeRange?.from.valueOf(),
+          refFieldPseudoMax: timeRange?.to.valueOf(),
         });
 
     const frameFields = nullToValue(nulledFrame).fields;
@@ -271,34 +230,10 @@ export function prepareGraphableFields(
   if (frames.length) {
     setClassicPaletteIdxs(frames, theme, 0);
     matchEnumColorToSeriesColor(frames, theme);
-
-    // The Data Plane timeseries spec requires non-null timestamps, and time-axis
-    // panels (timeseries, state-timeline, status-history, candlestick) crash on
-    // null time cells via the zoom-to-data path. Trend in numeric-X mode never
-    // mounts the zoom plugin, so it is exempt from this check.
-    if (!useNumericX) {
-      const invalidFrame = findFrameWithNullTimeValue(frames);
-      if (invalidFrame) {
-        return {
-          frames: [],
-          warn: invalidFrame.refId
-            ? t(
-                'timeseries.time-series-panel.null-time-value-query',
-                'Query {{refId}} returned a time field with null values; filter out rows with empty timestamps',
-                { refId: invalidFrame.refId }
-              )
-            : t(
-                'timeseries.time-series-panel.null-time-value',
-                'A query returned a time field with null values; filter out rows with empty timestamps'
-              ),
-        };
-      }
-    }
-
-    return { frames };
+    return frames;
   }
 
-  return { frames: [] };
+  return null;
 }
 
 const matchEnumColorToSeriesColor = (frames: DataFrame[], theme: GrafanaTheme2) => {
@@ -332,48 +267,67 @@ export const setClassicPaletteIdxs = (frames: DataFrame[], theme: GrafanaTheme2,
     );
   };
 
-  // Identity -> seriesIndex for current-period fields, keyed by refId so multi-query panels stay isolated.
-  const seriesIndexByIdentity = new Map<string, number>();
-
-  // Assign palette indices to current-period series first so compare frames can look them up by identity.
+  // Pre-pass to group main frames by refId
+  const mainFramesByRefId = new Map<string, DataFrame[]>();
   for (const frame of frames) {
-    if (frame.meta?.timeCompare?.isTimeShiftQuery) {
-      continue;
+    if (!frame.meta?.timeCompare?.isTimeShiftQuery && frame.refId) {
+      if (!mainFramesByRefId.has(frame.refId)) {
+        mainFramesByRefId.set(frame.refId, []);
+      }
+      mainFramesByRefId.get(frame.refId)!.push(frame);
     }
-
-    const refId = frame.refId ?? '';
-    frame.fields.forEach((field, fieldIdx) => {
-      if (!shouldProcessField(field, fieldIdx)) {
-        return;
-      }
-
-      const idx = seriesIndex++;
-      updateFieldDisplay(field, idx);
-
-      const identityKey = `${refId}\0${getCompareSeriesIdentityKey(field, frame)}`;
-      if (!seriesIndexByIdentity.has(identityKey)) {
-        seriesIndexByIdentity.set(identityKey, idx);
-      }
-    });
   }
 
-  // Pair compare series to the matching current-period series by labels/name, not result-list position.
+  // Counter for comparison indices per baseRefId
+  const compareIndicesByRefId = new Map<string, number>();
+
   for (const frame of frames) {
-    if (!frame.meta?.timeCompare?.isTimeShiftQuery) {
-      continue;
-    }
+    const isCompareFrame = frame.meta?.timeCompare?.isTimeShiftQuery;
 
-    const baseRefId = frame.refId?.replace(/-compare$/, '') ?? '';
+    if (isCompareFrame) {
+      const baseRefId = frame.refId?.replace('-compare', '');
 
-    frame.fields.forEach((field, fieldIdx) => {
-      if (!shouldProcessField(field, fieldIdx)) {
-        return;
+      if (baseRefId) {
+        // Get and increment the comparison index
+        let compareIndex = compareIndicesByRefId.get(baseRefId) ?? 0;
+        compareIndicesByRefId.set(baseRefId, compareIndex + 1);
+
+        // Get the matching main frame using the index
+        const mainFrames = mainFramesByRefId.get(baseRefId);
+        const mainFrame = mainFrames?.[compareIndex];
+
+        if (mainFrame && mainFrame.fields.length === frame.fields.length) {
+          // Match series indices with main frame
+          frame.fields.forEach((field, fieldIdx) => {
+            if (shouldProcessField(field, fieldIdx)) {
+              const mainField = mainFrame.fields[fieldIdx];
+              updateFieldDisplay(field, mainField.state?.seriesIndex ?? seriesIndex++);
+            }
+          });
+        } else {
+          // Fallback
+          frame.fields.forEach((field, fieldIdx) => {
+            if (shouldProcessField(field, fieldIdx)) {
+              updateFieldDisplay(field, seriesIndex++);
+            }
+          });
+        }
+      } else {
+        // Fallback when no baseRefId
+        frame.fields.forEach((field, fieldIdx) => {
+          if (shouldProcessField(field, fieldIdx)) {
+            updateFieldDisplay(field, seriesIndex++);
+          }
+        });
       }
-
-      const identityKey = `${baseRefId}\0${getCompareSeriesIdentityKey(field, frame)}`;
-      const matchedIndex = seriesIndexByIdentity.get(identityKey);
-      updateFieldDisplay(field, matchedIndex ?? seriesIndex++);
-    });
+    } else {
+      // Main frames
+      frame.fields.forEach((field, fieldIdx) => {
+        if (shouldProcessField(field, fieldIdx)) {
+          updateFieldDisplay(field, seriesIndex++);
+        }
+      });
+    }
   }
 };
 
@@ -384,41 +338,27 @@ export function getTimezones(timezones: string[] | undefined, defaultTimezone: s
   return timezones.map((v) => (v?.length ? v : defaultTimezone));
 }
 
-/**
- * Bidirectional pairing between a time-comparison series and its current-period counterpart, keyed
- * by index into `alignedFrame.fields`.
- */
-export function getComparisonFieldPairs(alignedFrame: DataFrame, allFrames: DataFrame[]): Map<number, number> {
-  const pairs = new Map<number, number>();
-  const bySeriesIndex = new Map<number, number[]>();
+export function getGroupedFilters(
+  frame: DataFrame,
+  seriesIdx: number,
+  getFiltersBasedOnGrouping: (filters: AdHocFilterItem[]) => AdHocFilterItem[]
+) {
+  const groupingFilters: AdHocFilterItem[] = [];
+  const xField = frame.fields[seriesIdx];
 
-  // field 0 is the join/x field and has no counterpart
-  for (let i = 1; i < alignedFrame.fields.length; i++) {
-    const seriesIndex = alignedFrame.fields[i].state?.seriesIndex;
-    if (seriesIndex == null) {
-      continue;
-    }
-    const group = bySeriesIndex.get(seriesIndex);
-    group == null ? bySeriesIndex.set(seriesIndex, [i]) : group.push(i);
+  if (xField && xField.labels && xField.config.filterable) {
+    const seriesFilters: AdHocFilterItem[] = [];
+
+    Object.entries(xField.labels).forEach(([key, value]) => {
+      seriesFilters.push({
+        key,
+        operator: FILTER_FOR_OPERATOR,
+        value,
+      });
+    });
+
+    groupingFilters.push(...getFiltersBasedOnGrouping(seriesFilters));
   }
 
-  const isCompare = (fieldIdx: number) => {
-    const frameIndex = alignedFrame.fields[fieldIdx].state?.origin?.frameIndex;
-    return frameIndex == null ? false : allFrames[frameIndex]?.meta?.timeCompare?.isTimeShiftQuery === true;
-  };
-
-  for (const group of bySeriesIndex.values()) {
-    // Only create pairs of two, in case a custom palette makes series with unrelated series on an index
-    if (group.length !== 2) {
-      continue;
-    }
-    const [a, b] = group;
-    if (isCompare(a) === isCompare(b)) {
-      continue;
-    }
-    pairs.set(a, b);
-    pairs.set(b, a);
-  }
-
-  return pairs;
+  return groupingFilters;
 }

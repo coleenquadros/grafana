@@ -12,7 +12,7 @@ import (
 
 type secureValueMutator struct{}
 
-var _ contracts.SecureValueMutator = (*secureValueMutator)(nil)
+var _ contracts.SecureValueMutator = &secureValueMutator{}
 
 func ProvideSecureValueMutator() contracts.SecureValueMutator {
 	return &secureValueMutator{}

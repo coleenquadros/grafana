@@ -43,7 +43,10 @@ func TestGetUsersIteration(t *testing.T) {
 			_ = getUsersIteration(logins, func(first int, last int) error {
 				assert.Equal(t, pageSize*i, first)
 
-				expectedLast := min(pageSize*i+pageSize, userCount)
+				expectedLast := pageSize*i + pageSize
+				if expectedLast > userCount {
+					expectedLast = userCount
+				}
 
 				assert.Equal(t, expectedLast, last)
 

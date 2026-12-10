@@ -5,7 +5,7 @@ import { type Key, useEffect, useMemo, useState } from 'react';
 
 import { type GrafanaTheme2, type StandardEditorProps } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { useFlagCanvasPanelNesting } from '@grafana/runtime/internal';
+import { config } from '@grafana/runtime';
 import { Button, Icon, Stack, useStyles2, useTheme2 } from '@grafana/ui';
 import { AddLayerButton } from 'app/core/components/Layers/AddLayerButton';
 import { type ElementState } from 'app/features/canvas/runtime/element';
@@ -23,7 +23,6 @@ import { getTreeData, onNodeDrop, type TreeElement } from './tree';
 let allowSelection = true;
 
 export const TreeNavigationEditor = ({ item }: StandardEditorProps<unknown, TreeViewEditorProps, Options>) => {
-  const canvasPanelNesting = useFlagCanvasPanelNesting();
   const [treeData, setTreeData] = useState(getTreeData(item?.settings?.scene.root));
   const [autoExpandParent, setAutoExpandParent] = useState(true);
   const [expandedKeys, setExpandedKeys] = useState<Key[]>([]);
@@ -171,7 +170,7 @@ export const TreeNavigationEditor = ({ item }: StandardEditorProps<unknown, Tree
             <Trans i18nKey="canvas.tree-navigation-editor.clear-selection">Clear selection</Trans>
           </Button>
         )}
-        {selection.length > 1 && canvasPanelNesting && (
+        {selection.length > 1 && config.featureToggles.canvasPanelNesting && (
           <Button size="sm" variant="secondary" onClick={onFrameSelection}>
             <Trans i18nKey="canvas.tree-navigation-editor.frame-selection">Frame selection</Trans>
           </Button>

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
-	"slices"
 	"strings"
 
 	"gocloud.dev/blob"
@@ -115,7 +113,9 @@ func (c cdkBlobStorage) Upsert(ctx context.Context, command *UpsertFileCommand) 
 
 		metadata = make(map[string]string)
 		if command.Properties != nil {
-			maps.Copy(metadata, command.Properties)
+			for k, v := range command.Properties {
+				metadata[k] = v
+			}
 		}
 		metadata[originalPathAttributeKey] = command.Path
 		return c.bucket.WriteAll(ctx, strings.ToLower(command.Path), contents, &blob.WriterOptions{
@@ -130,7 +130,9 @@ func (c cdkBlobStorage) Upsert(ctx context.Context, command *UpsertFileCommand) 
 
 	if command.Properties != nil {
 		metadata = make(map[string]string)
-		maps.Copy(metadata, command.Properties)
+		for k, v := range command.Properties {
+			metadata[k] = v
+		}
 	} else {
 		metadata = existing.Properties
 	}
@@ -181,7 +183,8 @@ func (c cdkBlobStorage) CreateFolder(ctx context.Context, path string) error {
 	folderToOriginalCasing := make(map[string]string)
 	foundFolderIndex := -1
 
-	for i, currentFolder := range slices.Backward(precedingFolders) {
+	for i := len(precedingFolders) - 1; i >= 0; i-- {
+		currentFolder := precedingFolders[i]
 		att, err := c.bucket.Attributes(ctx, strings.ToLower(currentFolder+Delimiter+directoryMarker))
 		if err != nil {
 			if gcerrors.Code(err) != gcerrors.NotFound {

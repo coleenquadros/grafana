@@ -122,7 +122,8 @@ func (s *Service) Authenticate(ctx context.Context, r *authn.Request) (*authn.Id
 			if err != nil {
 				// Note: special case for token rotation
 				// We don't want to fallthrough in this case
-				if _, ok := errors.AsType[authn.TokenNeedsRotationError](err); ok {
+				var tokenRotationErr authn.TokenNeedsRotationError
+				if errors.As(err, &tokenRotationErr) {
 					return nil, err
 				}
 
@@ -394,16 +395,16 @@ func (s *Service) RegisterClient(c authn.Client) {
 	}
 }
 
-func (s *Service) IsClientEnabled(ctx context.Context, name string) bool {
+func (s *Service) IsClientEnabled(name string) bool {
 	client, ok := s.clients[name]
 	if !ok {
 		return false
 	}
 
-	return client.IsEnabled(ctx)
+	return client.IsEnabled()
 }
 
-func (s *Service) GetClientConfig(ctx context.Context, name string) (authn.SSOClientConfig, bool) {
+func (s *Service) GetClientConfig(name string) (authn.SSOClientConfig, bool) {
 	client, ok := s.clients[name]
 	if !ok {
 		return nil, false
@@ -414,12 +415,7 @@ func (s *Service) GetClientConfig(ctx context.Context, name string) (authn.SSOCl
 		return nil, false
 	}
 
-	config := ssoSettingsAwareClient.GetConfig(ctx)
-	if config == nil {
-		return nil, false
-	}
-
-	return config, true
+	return ssoSettingsAwareClient.GetConfig(), true
 }
 
 func (s *Service) SyncIdentity(ctx context.Context, identity *authn.Identity) error {
@@ -481,7 +477,8 @@ func (s *Service) errorLogFunc(ctx context.Context, err error) func(msg string, 
 
 	l := s.log.FromContext(ctx)
 
-	if grfErr, ok := errors.AsType[errutil.Error](err); ok {
+	var grfErr errutil.Error
+	if errors.As(err, &grfErr) {
 		return grfErr.LogLevel.LogFunc(l)
 	}
 
@@ -537,12 +534,12 @@ func parseNamespace(path string) string {
 	// Possbile url paths can be found here:
 	// https://github.com/kubernetes/kubernetes/blob/803e9d64952407981b3815b1d749cc96a39ba3c6/staging/src/k8s.io/apiserver/pkg/endpoints/request/requestinfo.go#L104-L127
 	const namespacePath = "/namespaces/"
-	_, after, ok := strings.Cut(path, namespacePath)
-	if !ok {
+	index := strings.Index(path, namespacePath)
+	if index == -1 {
 		return ""
 	}
 
-	parts := strings.Split(after, "/")
+	parts := strings.Split(path[index+len(namespacePath):], "/")
 	if len(parts) == 0 {
 		return ""
 	}
@@ -550,26 +547,19 @@ func parseNamespace(path string) string {
 	return parts[0]
 }
 
-const (
-	orgIDQuery       = "orgId"       // sent by Grafana frontend (preferred)
-	orgIDTargetQuery = "targetOrgId" // legacy API caller param
-)
+// name of query string used to target specific org for request
+const orgIDTargetQuery = "targetOrgId"
 
 func orgIDFromQuery(req *http.Request) int64 {
 	params := req.URL.Query()
-	// Prefer orgId (frontend) over targetOrgId (legacy). Fall through on
-	// parse failure so a malformed value doesn't mask a valid one.
-	for _, key := range []string{orgIDQuery, orgIDTargetQuery} {
-		if !params.Has(key) {
-			continue
-		}
-		id, err := strconv.ParseInt(params.Get(key), 10, 64)
-		if err != nil {
-			continue
-		}
-		return id
+	if !params.Has(orgIDTargetQuery) {
+		return 0
 	}
-	return 0
+	id, err := strconv.ParseInt(params.Get(orgIDTargetQuery), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return id
 }
 
 // name of header containing org id for request

@@ -3,53 +3,15 @@ import { parseISO } from 'date-fns/parseISO';
 import { toDate } from 'date-fns/toDate';
 import { type Page } from 'playwright-core';
 
-import { test, expect, type DashboardPage, type E2ESelectorGroups, type Components } from '@grafana/plugin-e2e';
-
-import { Sidebar } from '../dashboard-new-layouts/page-objects';
+import { test, expect, type DashboardPage, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
 const TIMEZONE_DASHBOARD_UID = 'd41dbaa2-a39e-4536-ab2b-caca52f1a9c8';
 
 test.use({
   featureToggles: {
-    dashboardNewLayouts: true,
+    dashboardNewLayouts: process.env.FORCE_V2_DASHBOARDS_API === 'true',
   },
 });
-
-// New-layouts has no settings toolbar button; settings open from the dashboard sidebar
-// "Dashboard options" sidebar button, then the "View all settings" button it reveals.
-async function openDashboardSettings(
-  page: Page,
-  dashboardPage: DashboardPage,
-  selectors: E2ESelectorGroups,
-  components: Components
-) {
-  const sidebar = new Sidebar({
-    page,
-    getByGrafanaSelector: dashboardPage.getByGrafanaSelector.bind(dashboardPage),
-    selectors,
-    components,
-  });
-  const editButton = dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.editButton);
-  const optionsButton = sidebar.toolbar.getButton('Options');
-  // The first edit-button click can be swallowed before the scene is interactive, leaving the
-  // edit sidebar unmounted. Re-click only while still in view mode (the button is a toggle) until
-  // the Options button appears.
-  await expect(async () => {
-    if (
-      await editButton
-        .getByText('Edit', { exact: true })
-        .isVisible()
-        .catch(() => false)
-    ) {
-      await editButton.click();
-    }
-    await expect(optionsButton).toBeVisible({ timeout: 3000 });
-  }).toPass();
-  await optionsButton.click();
-  await page.getByRole('button', { name: 'View all settings' }).click();
-}
-
-const TZ_PANEL_TITLE = 'Panel in timezone';
 
 test.describe(
   'Dashboard time zone support',
@@ -57,23 +19,21 @@ test.describe(
     tag: ['@dashboards'],
   },
   () => {
-    test('Tests dashboard time zone scenarios', async ({ page, gotoDashboardPage, selectors, components }) => {
-      // Opening settings twice via the new-layouts sidebar flow takes longer than the default budget.
-      test.slow();
+    test('Tests dashboard time zone scenarios', async ({ page, gotoDashboardPage, selectors }) => {
       const dashboardPage = await gotoDashboardPage({ uid: TIMEZONE_DASHBOARD_UID });
 
       const fromTimeZone = 'UTC';
       const toTimeZone = 'America/Chicago';
       const offset = offsetBetweenTimeZones(toTimeZone, fromTimeZone);
 
-      // Wait for the dashboard to load, then open settings (new-layouts flow)
-      await expect(
-        dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title(TZ_PANEL_TITLE))
-      ).toBeVisible();
-      await openDashboardSettings(page, dashboardPage, selectors, components);
+      // Enter edit mode
+      await dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.editButton).click();
+
+      // Open dashboard settings
+      await dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.settingsButton).click();
 
       // Change timezone to UTC
-      await dashboardPage.getByGrafanaSelector(selectors.components.TimeZonePicker.containerV2).click();
+      await page.getByTestId(selectors.components.TimeZonePicker.containerV2).click();
       await page.getByRole('option', { name: 'Coordinated Universal Time ' }).click();
 
       // Close settings and refresh
@@ -86,8 +46,7 @@ test.describe(
 
       const timesInUtc: Record<string, string> = {};
 
-      // Verify all panels are visible and capture the UTC time once the panel has re-rendered
-      // in the new timezone (the cell text settles a moment after the refresh).
+      // Verify all panels are visible
       for (const title of panelsToCheck) {
         await expect(dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title(title))).toBeVisible();
         const timeCell = dashboardPage
@@ -96,18 +55,17 @@ test.describe(
           .nth(1)
           .getByRole('gridcell')
           .first();
-        await expect(timeCell).not.toBeEmpty();
         const time = await timeCell.textContent();
         if (time) {
           timesInUtc[title] = time;
         }
       }
 
-      // Open dashboard settings again (new-layouts flow)
-      await openDashboardSettings(page, dashboardPage, selectors, components);
+      // Open dashboard settings
+      await dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.settingsButton).click();
 
       // Change timezone to Chicago
-      await dashboardPage.getByGrafanaSelector(selectors.components.TimeZonePicker.containerV2).click();
+      await page.getByTestId(selectors.components.TimeZonePicker.containerV2).click();
       await page.getByRole('option', { name: 'Chicago' }).click();
 
       // Close settings and refresh
@@ -243,7 +201,7 @@ async function setTimeRange(
 
   if (options.zone) {
     await page.getByRole('button', { name: 'Change time settings' }).click();
-    await dashboardPage.getByGrafanaSelector(selectors.components.TimeZonePicker.containerV2).click();
+    await page.getByTestId(selectors.components.TimeZonePicker.containerV2).click();
     await page.getByRole('option', { name: options.zone }).click();
   }
 

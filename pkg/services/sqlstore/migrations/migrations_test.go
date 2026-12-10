@@ -212,21 +212,22 @@ func TestMigratorLocking(t *testing.T) {
 	migrations := &OSSMigrations{}
 	migrations.AddMigration(mg)
 
-	var errorNum atomic.Int64
+	var errorNum int64
 	t.Run("when concurrent migrations for the same migrator occur, the second one should fail", func(t *testing.T) {
-		for i := range 2 {
+		for i := 0; i < 2; i++ {
+			i := i // capture i variable
 			t.Run(fmt.Sprintf("run migration %d", i), func(t *testing.T) {
 				t.Parallel()
 				err := mg.Start(true, 0)
 				if err != nil {
 					if errors.Is(err, ErrMigratorIsLocked) {
-						errorNum.Add(1)
+						atomic.AddInt64(&errorNum, 1)
 					}
 				}
 			})
 		}
 	})
-	assert.Equal(t, int64(1), errorNum.Load())
+	assert.Equal(t, int64(1), atomic.LoadInt64(&errorNum))
 }
 
 func TestDatabaseLocking(t *testing.T) {
@@ -268,7 +269,8 @@ func TestDatabaseLocking(t *testing.T) {
 
 	var errorNum int64
 	t.Run("when concurrent migrations occur for different migrators occur, the second one should fail", func(t *testing.T) {
-		for i := range 2 {
+		for i := 0; i < 2; i++ {
+			i := i // capture i variable
 			t.Run(fmt.Sprintf("run migration %d", i), func(t *testing.T) {
 				mg, err := reg.get(i)
 				require.NoError(t, err)

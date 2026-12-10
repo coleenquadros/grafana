@@ -2,16 +2,11 @@ package resources
 
 import (
 	"context"
-	"maps"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
-
-func isManagedByRepository(manager utils.ManagerProperties, repositoryName string) bool {
-	return manager.Kind == utils.ManagerKindRepo && manager.Identity == repositoryName
-}
 
 // ResourceIdentifier uniquely identifies a resource for takeover allowlisting
 // during migration. It is keyed by name, group, and kind.
@@ -33,7 +28,9 @@ type TakeoverAllowlist struct {
 // The map is defensively copied so the caller is free to mutate ids afterwards.
 func NewTakeoverAllowlist(ids map[ResourceIdentifier]struct{}) *TakeoverAllowlist {
 	cp := make(map[ResourceIdentifier]struct{}, len(ids))
-	maps.Copy(cp, ids)
+	for k, v := range ids {
+		cp[k] = v
+	}
 	return &TakeoverAllowlist{ids: cp}
 }
 

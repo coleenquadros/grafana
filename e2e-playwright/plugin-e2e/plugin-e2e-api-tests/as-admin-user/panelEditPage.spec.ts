@@ -8,7 +8,7 @@ const PANEL_TITLE = 'Table panel E2E test';
 const TABLE_VIZ_NAME = 'Table';
 const TIME_SERIES_VIZ_NAME = 'Time series';
 const STANDARD_OTIONS_CATEGORY = 'Standard options';
-const UNIT_FIELD_LABEL = 'Standard options Unit';
+const DISPLAY_NAME_LABEL = 'Display name';
 const REACT_TABLE_DASHBOARD = { uid: 'U_bZIMRMk' };
 
 test.describe(
@@ -70,7 +70,11 @@ test.describe(
     });
 
     test.describe('edit panel plugin settings', () => {
-      test('change viz to table panel, set panel title and collapse section', async ({ panelEditPage, selectors }) => {
+      test('change viz to table panel, set panel title and collapse section', async ({
+        panelEditPage,
+        selectors,
+        page,
+      }) => {
         await panelEditPage.setVisualization(TABLE_VIZ_NAME);
         await expect(
           panelEditPage.getByGrafanaSelector(selectors.components.PanelEditor.OptionsPane.header),
@@ -83,7 +87,7 @@ test.describe(
         ).toBeVisible();
         await panelEditPage.collapseSection(STANDARD_OTIONS_CATEGORY);
         await expect(
-          panelEditPage.getByGrafanaSelector(selectors.components.PanelEditor.OptionsPane.fieldLabel(UNIT_FIELD_LABEL)),
+          page.getByText(DISPLAY_NAME_LABEL),
           formatExpectError('Expected section to be collapsed')
         ).toBeVisible();
       });
@@ -162,17 +166,11 @@ test.describe(
         const showBorder = axisOptions.getSwitch('Show border');
 
         await expect(showBorder).toBeChecked({ checked: false });
-        // Switch.check()/uncheck() force-click stale coordinates if the options pane is still
-        // laying out, so retry until the click lands. Both are no-ops once in the target state.
-        await expect(async () => {
-          await showBorder.check();
-          await expect(showBorder).toBeChecked({ timeout: 1000 });
-        }).toPass();
+        await showBorder.check();
+        await expect(showBorder).toBeChecked();
 
-        await expect(async () => {
-          await showBorder.uncheck();
-          await expect(showBorder).toBeChecked({ checked: false, timeout: 1000 });
-        }).toPass();
+        await showBorder.uncheck();
+        await expect(showBorder).toBeChecked({ checked: false });
       });
 
       test('checking switch', async ({ panelEditPage }) => {
@@ -181,10 +179,8 @@ test.describe(
         const showBorder = axisOptions.getSwitch('Show border');
 
         await expect(showBorder).toBeChecked({ checked: false });
-        await expect(async () => {
-          await showBorder.check();
-          await expect(showBorder).toBeChecked({ timeout: 1000 });
-        }).toPass();
+        await showBorder.check();
+        await expect(showBorder).toBeChecked();
       });
 
       test('re-selecting value in radio button group', async ({ panelEditPage }) => {

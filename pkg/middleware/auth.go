@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -49,7 +48,8 @@ func notAuthorized(c *contextmodel.ReqContext) {
 		writeRedirectCookie(c)
 	}
 
-	if _, ok := errors.AsType[authn.TokenNeedsRotationError](c.LookupTokenErr); ok {
+	var tokenRotationErr authn.TokenNeedsRotationError
+	if errors.As(c.LookupTokenErr, &tokenRotationErr) {
 		if !c.UseSessionStorageRedirect {
 			c.Redirect(setting.AppSubUrl + "/user/auth-tokens/rotate")
 			return
@@ -186,7 +186,13 @@ func normalizeIncludePath(p string) string {
 
 func RoleAuth(roles ...org.RoleType) web.Handler {
 	return func(c *contextmodel.ReqContext) {
-		ok := slices.Contains(roles, c.OrgRole)
+		ok := false
+		for _, role := range roles {
+			if role == c.OrgRole {
+				ok = true
+				break
+			}
+		}
 		if !ok {
 			accessForbidden(c)
 		}
@@ -210,7 +216,8 @@ func Auth(options *AuthOptions) web.Handler {
 		requireLogin := !c.AllowAnonymous || forceLogin || options.ReqNoAnonynmous
 
 		if !c.IsSignedIn && options.ReqSignedIn && requireLogin {
-			if revokedErr, ok := errors.AsType[*auth.TokenRevokedError](c.LookupTokenErr); ok {
+			var revokedErr *auth.TokenRevokedError
+			if errors.As(c.LookupTokenErr, &revokedErr) {
 				tokenRevoked(c, revokedErr)
 				return
 			}
