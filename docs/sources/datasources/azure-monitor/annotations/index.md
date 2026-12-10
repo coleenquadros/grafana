@@ -17,22 +17,12 @@ labels:
 menuTitle: Annotations
 title: Azure Monitor annotations
 weight: 450
-refs:
-  annotate-visualizations:
-    - pattern: /docs/grafana/
-      destination: /docs/grafana/<GRAFANA_VERSION>/dashboards/build-dashboards/annotate-visualizations/
-    - pattern: /docs/grafana-cloud/
-      destination: /docs/grafana/<GRAFANA_VERSION>/dashboards/build-dashboards/annotate-visualizations/
-  query-editor:
-    - pattern: /docs/grafana/
-      destination: /docs/grafana/<GRAFANA_VERSION>/datasources/azure-monitor/query-editor/
-    - pattern: /docs/grafana-cloud/
-      destination: /docs/grafana/<GRAFANA_VERSION>/datasources/azure-monitor/query-editor/
+review_date: 2026-08-11
 ---
 
 # Azure Monitor annotations
 
-[Annotations](ref:annotate-visualizations) overlay rich event information on top of graphs. You can use Azure Monitor Log Analytics queries to create annotations that mark important events, deployments, alerts, or other significant occurrences on your dashboards.
+[Annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/dashboards/build-dashboards/annotate-visualizations/) overlay rich event information on top of graphs. You can use Azure Monitor Log Analytics queries to create annotations that mark important events, deployments, alerts, or other significant occurrences on your dashboards.
 
 ## Before you begin
 
@@ -48,7 +38,7 @@ To add an Azure Monitor annotation to a dashboard:
 1. Click **Dashboard settings** (gear icon) in the top navigation.
 1. Select **Annotations** in the left menu.
 1. Click **Add annotation query**.
-1. Enter a **Name** for the annotation (e.g., "Azure Activity", "Deployments").
+1. Enter a **Name** for the annotation (for example, "Azure Activity", "Deployments").
 1. Select your **Azure Monitor** data source.
 1. Choose the **Logs** service.
 1. Select a **Resource** (Log Analytics workspace or Application Insights resource).
@@ -193,7 +183,7 @@ Follow these recommendations when creating annotations:
 
 4. **Add relevant tags**: Include columns like `ResourceGroup`, `Severity`, or `Status` that become clickable tags for filtering.
 
-5. **Use descriptive names**: Name your annotations clearly (e.g., "Production Deployments", "Critical Alerts") so dashboard users understand what they represent.
+5. **Use descriptive names**: Name your annotations clearly (for example, "Production Deployments", "Critical Alerts") so dashboard users understand what they represent.
 
 ## Troubleshoot annotations
 

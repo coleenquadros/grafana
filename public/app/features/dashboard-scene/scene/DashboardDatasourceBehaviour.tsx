@@ -1,7 +1,13 @@
-import { Unsubscribable } from 'rxjs';
+import { type Unsubscribable } from 'rxjs';
 
 import { LoadingState } from '@grafana/data';
-import { SceneDataTransformer, SceneObjectBase, SceneObjectState, SceneQueryRunner, VizPanel } from '@grafana/scenes';
+import {
+  SceneDataTransformer,
+  SceneObjectBase,
+  type SceneObjectState,
+  SceneQueryRunner,
+  VizPanel,
+} from '@grafana/scenes';
 import { SHARED_DASHBOARD_QUERY } from 'app/plugins/datasource/dashboard/constants';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 
@@ -13,8 +19,8 @@ import {
   getVizPanelKeyForPanelId,
 } from '../utils/utils';
 
-import { DashboardScene } from './DashboardScene';
-import { LibraryPanelBehaviorState } from './LibraryPanelBehavior';
+import { type DashboardScene } from './DashboardScene';
+import { type LibraryPanelBehaviorState } from './LibraryPanelBehavior';
 
 interface DashboardDatasourceBehaviourState extends SceneObjectState {}
 
@@ -114,6 +120,28 @@ export class DashboardDatasourceBehaviour extends SceneObjectBase<DashboardDatas
         shouldRunQueries = true;
       }
 
+      // Only re-run if there's actually new data to process.
+      // We trigger when:
+      // 1. requestId changed (new query completed)
+      // 2. isStreaming (continuous data updates)
+      // 3. a terminal -> terminal (Done/Error) transition: a chained dashboard-DS
+      //    source forwarded fresh data under an unchanged requestId. A cancel
+      //    (Loading -> Done) is excluded since oldState is not terminal.
+      const isTerminal = (state?: LoadingState) => state === LoadingState.Done || state === LoadingState.Error;
+      const onSourceDataChange = (
+        newState: { data?: typeof sourcePanelQueryRunner.state.data },
+        oldState: { data?: typeof sourcePanelQueryRunner.state.data }
+      ) => {
+        const newRequestId = newState.data?.request?.requestId;
+        const oldRequestId = oldState.data?.request?.requestId;
+        const hasNewRequest = newRequestId !== oldRequestId;
+        const isStreaming = newState.data?.state === LoadingState.Streaming;
+        const forwardedNewData = isTerminal(oldState.data?.state) && isTerminal(newState.data?.state);
+        if (newState.data !== oldState.data && (hasNewRequest || isStreaming || forwardedNewData)) {
+          queryRunner.runQueries();
+        }
+      };
+
       const dataTransformer = sourcePanelQueryRunner.parent;
 
       if (dataTransformer instanceof SceneDataTransformer && dataTransformer.state.transformations.length) {
@@ -121,23 +149,15 @@ export class DashboardDatasourceBehaviour extends SceneObjectBase<DashboardDatas
         // the data transformer will emit but there will be no subscription and thus no visual update
         // on the panel. Similar thing happens when going to edit mode and back, where we unsubscribe and
         // since we never re-run the query, only reprocess the transformations, the panel will not update.
-        const transformerSub = dataTransformer.subscribeToState((newState, oldState) => {
-          // Only re-run if there's actually new data to process.
-          // This prevents re-running when the source panel is cancelled, which only changes
-          // the loading state but keeps the same requestId.
-          // We trigger when:
-          // 1. requestId changed (new query completed)
-          // 2. isStreaming (continuous data updates)
-          const newRequestId = newState.data?.request?.requestId;
-          const oldRequestId = oldState.data?.request?.requestId;
-          const hasNewRequest = newRequestId !== oldRequestId;
-          const isStreaming = newState.data?.state === LoadingState.Streaming;
-
-          if (newState.data !== oldState.data && (hasNewRequest || isStreaming)) {
-            queryRunner.runQueries();
-          }
-        });
+        const transformerSub = dataTransformer.subscribeToState(onSourceDataChange);
         transformerSubs.push(transformerSub);
+      } else {
+        // Source panel has no transformer (or empty transformations). Subscribe to the query runner
+        // so we re-run when the source panel's data updates (e.g. after variable resolution or
+        // time range change). Without this, the dashboard-datasource panel can read stale data
+        // when it runs before the source panels complete and never updates.
+        const queryRunnerSub = sourcePanelQueryRunner.subscribeToState(onSourceDataChange);
+        transformerSubs.push(queryRunnerSub);
       }
     }
 

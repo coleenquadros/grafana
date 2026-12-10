@@ -8,27 +8,12 @@ import (
 	"io"
 	"io/fs"
 	"mime"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"strconv"
 	"time"
-
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
-
-var netTransport = &http.Transport{
-	Proxy: http.ProxyFromEnvironment,
-	Dial: (&net.Dialer{
-		Timeout: 30 * time.Second,
-	}).Dial,
-	TLSHandshakeTimeout: 5 * time.Second,
-}
-
-var netClient = &http.Client{
-	Transport: otelhttp.NewTransport(netTransport),
-}
 
 const authTokenHeader = "X-Auth-Token" //#nosec G101 -- This is a false positive
 const rateLimiterHeader = "X-Tenant-ID"
@@ -82,8 +67,16 @@ func (rs *RenderingService) generateImageRendererURL(renderType RenderType, opts
 		return nil, err
 	}
 
+	callbackPath, err := url.Parse(opts.Path)
+	if err != nil {
+		return nil, err
+	}
+	callbackQuery := callbackPath.Query()
+	callbackQuery.Set("orgId", strconv.FormatInt(opts.OrgID, 10))
+	callbackPath.RawQuery = callbackQuery.Encode()
+
 	queryParams := imageRendererURL.Query()
-	url := rs.getGrafanaCallbackURL(opts.Path)
+	url := rs.getGrafanaCallbackURL(callbackPath.String())
 	queryParams.Add("url", url)
 	queryParams.Add("renderKey", renderKey)
 	queryParams.Add("domain", rs.domain)
@@ -170,7 +163,7 @@ func (rs *RenderingService) doRequest(ctx context.Context, u *url.URL, headers m
 	logger.Debug("calling remote rendering service", "url", u)
 
 	// make request to renderer server
-	resp, err := netClient.Do(req)
+	resp, err := rs.netClient.Do(req)
 	if err != nil {
 		logger.Error("Failed to send request to remote rendering service", "error", err)
 		var urlErr *url.Error
