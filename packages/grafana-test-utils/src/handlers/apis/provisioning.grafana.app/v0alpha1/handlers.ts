@@ -8,14 +8,6 @@ const defaultSettings = {
   items: [],
   allowImageRendering: true,
   availableRepositoryTypes: ['github', 'gitlab', 'bitbucket', 'git', 'local'],
-  availableConnectionTypes: [
-    'github',
-    'githubEnterprise',
-    'githubOAuth',
-    'githubEnterpriseOAuth',
-    'gitlabOAuth',
-    'bitbucketOAuth',
-  ],
 };
 
 const defaultStats = {

@@ -15,6 +15,7 @@ import { AccessControlAction } from 'app/types/accessControl';
 import { PromAlertingRuleState } from 'app/types/unified-alerting-dto';
 
 import { silenceConsoleOutput } from '../../../../../test/core/utils/silenceConsoleOutput';
+import * as store from '../../../../store/store';
 
 import { UnifiedAlertStatesWorker } from './UnifiedAlertStatesWorker';
 import { type DashboardQueryRunnerOptions } from './types';
@@ -39,10 +40,10 @@ function getDefaultOptions(): DashboardQueryRunnerOptions {
 
 function getTestContext() {
   jest.clearAllMocks();
-  const getMock = jest.spyOn(backendSrv, 'get');
+  const dispatchMock = jest.spyOn(store, 'dispatch');
   const options = getDefaultOptions();
 
-  return { options, getMock };
+  return { options, dispatchMock };
 }
 
 describe('UnifiedAlertStatesWorker', () => {
@@ -104,8 +105,8 @@ describe('UnifiedAlertStatesWorker', () => {
 
   describe('when run repeatedly for the same dashboard and no alert rules are found', () => {
     const nameSpaces = [mockPromRuleNamespace({ groups: [] })];
-    const { getMock, options } = getTestContext();
-    getMock.mockResolvedValue({ data: { groups: nameSpaces.flatMap((namespace) => namespace.groups) } });
+    const { dispatchMock, options } = getTestContext();
+    dispatchMock.mockResolvedValue(nameSpaces);
     it('then canWork should start returning false', async () => {
       const worker = new UnifiedAlertStatesWorker();
       expect(worker.canWork(options)).toBe(true);
@@ -161,8 +162,8 @@ describe('UnifiedAlertStatesWorker', () => {
           ],
         }),
       ];
-      const { getMock, options } = getTestContext();
-      getMock.mockResolvedValue({ data: { groups: nameSpaces.flatMap((namespace) => namespace.groups) } });
+      const { dispatchMock, options } = getTestContext();
+      dispatchMock.mockResolvedValue({ data: nameSpaces });
 
       await expect(worker.work(options)).toEmitValuesWith((received) => {
         expect(received).toHaveLength(1);
@@ -176,15 +177,15 @@ describe('UnifiedAlertStatesWorker', () => {
         });
       });
 
-      expect(getMock).toHaveBeenCalledTimes(1);
+      expect(dispatchMock).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('when run is called with correct props and request fails', () => {
     silenceConsoleOutput();
     it('then it should return the correct results', async () => {
-      const { options, getMock } = getTestContext();
-      getMock.mockRejectedValue(new Error('An error'));
+      const { options, dispatchMock } = getTestContext();
+      dispatchMock.mockResolvedValue({ error: 'An error' });
 
       await expect(worker.work(options)).toEmitValuesWith((received) => {
         expect(received).toHaveLength(1);
@@ -196,8 +197,8 @@ describe('UnifiedAlertStatesWorker', () => {
   describe('when run is called with correct props and request is cancelled', () => {
     silenceConsoleOutput();
     it('then it should return the correct results', async () => {
-      const { options, getMock } = getTestContext();
-      getMock.mockRejectedValue(new Error('Get error'));
+      const { options, dispatchMock } = getTestContext();
+      dispatchMock.mockResolvedValue({ error: { message: 'Get error' } });
 
       await expect(worker.work(options)).toEmitValuesWith((received) => {
         expect(received).toHaveLength(1);

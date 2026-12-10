@@ -8,7 +8,6 @@ import (
 	"github.com/grafana/grafana-app-sdk/logging"
 	advisor "github.com/grafana/grafana/apps/advisor/pkg/apis/advisor/v0alpha1"
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checks"
-	"github.com/grafana/grafana/apps/advisor/pkg/translations"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -22,19 +21,19 @@ type securityConfigStep struct {
 }
 
 func (s *securityConfigStep) Title() string {
-	return translations.StepTitle(CheckID, SecurityConfigStepID)
+	return "Security config check"
 }
 
 func (s *securityConfigStep) Description() string {
-	return translations.StepDescription(CheckID, SecurityConfigStepID)
+	return "Checks if the Grafana security configuration is set correctly."
 }
 
 func (s *securityConfigStep) Resolution() string {
-	return translations.StepResolution(CheckID, SecurityConfigStepID)
+	return "Follow the documentation for each element."
 }
 
 func (s *securityConfigStep) ID() string {
-	return SecurityConfigStepID
+	return "security_config"
 }
 
 func (s *securityConfigStep) Run(ctx context.Context, log logging.Logger, _ *advisor.CheckSpec, it any) ([]advisor.CheckReportFailure, error) {
@@ -61,7 +60,10 @@ func (s *securityConfigStep) Run(ctx context.Context, log logging.Logger, _ *adv
 				"secret_key",
 				itemPath,
 				[]advisor.CheckErrorLink{
-					checks.NewErrorLink("avoid-default-value", "https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-database-encryption/"),
+					{
+						Message: "Avoid default value",
+						Url:     "https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-database-encryption/",
+					},
 				},
 			)}, nil
 		}

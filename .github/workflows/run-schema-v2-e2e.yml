@@ -8,10 +8,6 @@ on:
     branches:
       - '**'
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
-
 jobs:
   dashboard-schema-v2-e2e:
     runs-on: ubuntu-x64-large
@@ -34,12 +30,8 @@ jobs:
         uses: ./.github/actions/yarn-install
       - name: Install Playwright browsers
         run: yarn playwright install --with-deps chromium
-      - name: Build Grafana backend
-        run: make build-go
-      - name: Build Grafana frontend
-        env:
-          NO_SOURCEMAP: '1' # Don't generate sourcemaps for CI builds to speed up webpack + packaging
-        run: make build-js
+      - name: Build grafana
+        run: make build
       - name: Run dashboard scenes e2e
         run: yarn e2e:schema-v2 || echo "Test failed but marking as success since schema V2 is behind a feature flag and should not block PRs"
 

@@ -1,8 +1,9 @@
 import { Suspense, lazy } from 'react';
 
+import { config } from '@grafana/runtime';
 import { type RulerGrafanaRuleDTO } from 'app/types/unified-alerting-dto';
 
-import { StateHistoryImplementation, useStateHistoryImplementation } from '../../../utils/config';
+import { StateHistoryImplementation } from '../../../hooks/useStateHistoryModal';
 
 const AnnotationsStateHistory = lazy(() => import('../../../components/rules/state-history/StateHistory'));
 const LokiStateHistory = lazy(() => import('../../../components/rules/state-history/LokiStateHistory'));
@@ -12,12 +13,18 @@ interface HistoryProps {
 }
 
 const History = ({ rule }: HistoryProps) => {
-  const implementation = useStateHistoryImplementation();
+  // can be "loki", "multiple" or "annotations"
+  const stateHistoryBackend = config.unifiedAlerting.stateHistory?.backend;
+  // can be "loki" or "annotations"
+  const stateHistoryPrimary = config.unifiedAlerting.stateHistory?.primary;
 
-  // no backend can answer history queries, so there is nothing to show
-  if (implementation === StateHistoryImplementation.Unavailable) {
-    return null;
-  }
+  // if "loki" is either the backend or the primary, show the new state history implementation
+  const usingNewAlertStateHistory = [stateHistoryBackend, stateHistoryPrimary].some(
+    (implementation) => implementation === StateHistoryImplementation.Loki
+  );
+  const implementation = usingNewAlertStateHistory
+    ? StateHistoryImplementation.Loki
+    : StateHistoryImplementation.Annotations;
 
   const ruleUID = rule.grafana_alert.uid;
 

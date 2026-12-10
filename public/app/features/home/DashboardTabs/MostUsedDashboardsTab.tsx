@@ -1,14 +1,11 @@
 import { css } from '@emotion/css';
 
-import { type GrafanaTheme2 } from '@grafana/data';
-import { t, Trans } from '@grafana/i18n';
-import { useFlagGrafanaGrowthHomepage } from '@grafana/runtime/internal';
-import { useStyles2 } from '@grafana/ui';
+import { t } from '@grafana/i18n';
+import { EmptyState, useStyles2 } from '@grafana/ui';
 import PageLoader from 'app/core/components/PageLoader/PageLoader';
 import { type DashboardQueryResult, type LocationInfo } from 'app/features/search/service/types';
 import { DashListItem } from 'app/plugins/panel/dashlist/DashListItem';
 
-import { DashboardTabEmptyState } from './DashboardTabEmptyState';
 import { DashboardTabError } from './DashboardTabError';
 
 interface Props {
@@ -17,21 +14,19 @@ interface Props {
   error: Error | undefined;
   retry: () => void;
   foldersByUid: Record<string, LocationInfo>;
-  density?: 'default' | 'compact';
 }
 
-export function MostUsedDashboardsTab({ dashboards, loading, error, retry, foldersByUid, density }: Props) {
-  const redesignEnabled = useFlagGrafanaGrowthHomepage();
-  const styles = useStyles2(getStyles, redesignEnabled);
+export function MostUsedDashboardsTab({ dashboards, loading, error, retry, foldersByUid }: Props) {
+  const styles = useStyles2(getStyles);
 
   if (loading) {
-    return <PageLoader text={t('home.most-used-dashboards-tab.loading', 'Loading most used dashboards...')} />;
+    return <PageLoader text={t('home.most-used-dashboards-tab.loading', 'Loading most viewed dashboards...')} />;
   }
 
   if (error) {
     return (
       <DashboardTabError
-        title={t('home.most-used-dashboards-tab.error-title', 'Could not load most used dashboards')}
+        title={t('home.most-used-dashboards-tab.error-title', 'Could not load most viewed dashboards')}
         retry={retry}
       />
     );
@@ -39,16 +34,14 @@ export function MostUsedDashboardsTab({ dashboards, loading, error, retry, folde
 
   if (dashboards.length === 0) {
     return (
-      <DashboardTabEmptyState
-        message={t('home.most-used-dashboards-tab.empty', 'Most used dashboards will appear here.')}
+      <EmptyState
+        hideImage
         variant="completed"
-        density={density}
-      >
-        <Trans i18nKey="home.most-used-dashboards-tab.empty-description">
-          Once your organization has dashboards and usage data has been collected, dashboards with the most views over
-          the last 30 days will be displayed here.
-        </Trans>
-      </DashboardTabEmptyState>
+        message={t(
+          'home.most-used-dashboards-tab.empty',
+          'Most viewed dashboards in your organization will appear here once usage data is collected.'
+        )}
+      />
     );
   }
 
@@ -63,7 +56,6 @@ export function MostUsedDashboardsTab({ dashboards, loading, error, retry, folde
             locationInfo={foldersByUid[dash.location]}
             layoutMode="list"
             source="homepage_mostUsedTab"
-            density={density}
           />
         </li>
       ))}
@@ -71,10 +63,10 @@ export function MostUsedDashboardsTab({ dashboards, loading, error, retry, folde
   );
 }
 
-const getStyles = (theme: GrafanaTheme2, redesign: boolean) => ({
+const getStyles = () => ({
   list: css({
     listStyle: 'none',
-    padding: theme.spacing(0, redesign ? 0 : 0.5),
+    padding: 0,
     margin: 0,
   }),
 });

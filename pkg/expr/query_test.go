@@ -89,7 +89,7 @@ func TestQueryTypeDefinitions(t *testing.T) {
 		},
 	}, {
 		Discriminators: data.NewDiscriminators("type", QueryTypeClassic),
-		GoType:         reflect.TypeFor[*ClassicQuery](),
+		GoType:         reflect.TypeOf(&ClassicQuery{}),
 		Examples: []data.QueryExample{
 			{
 				Name: "Where query A > 5",
@@ -116,7 +116,7 @@ func TestQueryTypeDefinitions(t *testing.T) {
 		},
 	}, {
 		Discriminators: data.NewDiscriminators("type", QueryTypeThreshold),
-		GoType:         reflect.TypeFor[*ThresholdQuery](),
+		GoType:         reflect.TypeOf(&ThresholdQuery{}),
 		Examples: []data.QueryExample{
 			{
 				Name: "Where query A > 5",
@@ -148,7 +148,7 @@ func TestQueryTypeDefinitions(t *testing.T) {
 							  ],
 							  "type": "lt"
 							},
-							"loadedFingerprints": ["18446744073709551615","2","3","4","5"]
+							"loadedDimensions": {"schema":{"name":"test","meta":{"type":"fingerprints","typeVersion":[1,0]},"fields":[{"name":"fingerprints","type":"number","typeInfo":{"frame":"uint64"}}]},"data":{"values":[[18446744073709551615,2,3,4,5]]}}
 						  }
 						]
 					  }`),

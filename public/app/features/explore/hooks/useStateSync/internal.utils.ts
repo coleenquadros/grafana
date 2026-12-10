@@ -1,9 +1,9 @@
 import { isEqual } from 'lodash';
 
 import { CoreApp, type DataSourceApi, type ExploreUrlState, isTruthy } from '@grafana/data';
-import { getDataSourceInstance } from '@grafana/runtime';
 import { type DataQuery, type DataSourceRef } from '@grafana/schema';
 import { getLastUsedDatasourceUID } from 'app/core/utils/explore';
+import { getDatasourceSrv } from 'app/features/plugins/datasource_srv';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 
 import { DEFAULT_RANGE } from '../../state/constants';
@@ -59,7 +59,7 @@ export async function getPaneDatasource(
   // If there's a root datasource, use it unless it's unavailable
   if (rootDatasource) {
     try {
-      return await getDataSourceInstance(rootDatasource);
+      return await getDatasourceSrv().get(rootDatasource);
     } catch (_) {}
   }
 
@@ -75,27 +75,28 @@ export async function getPaneDatasource(
 
   try {
     if (queriesDatasources.length >= 1) {
-      const datasources = (await Promise.allSettled(queriesDatasources.map((ds) => getDataSourceInstance(ds)))).filter(
+      const datasources = (await Promise.allSettled(queriesDatasources.map((ds) => getDatasourceSrv().get(ds)))).filter(
         isFulfilled
       );
 
       // if queries have multiple (valid) datasources, we return the mixed datasource
       if (datasources.length > 1) {
-        return await getDataSourceInstance(MIXED_DATASOURCE_NAME);
+        return await getDatasourceSrv().get(MIXED_DATASOURCE_NAME);
       }
 
       // otherwise we return the first datasource.
       if (datasources.length === 1) {
-        return await getDataSourceInstance(queriesDatasources[0]);
+        return await getDatasourceSrv().get(queriesDatasources[0]);
       }
     }
   } catch (_) {}
 
   // If none of the queries specify a valid datasource, we use the last used one
   return (
-    getDataSourceInstance(getLastUsedDatasourceUID(orgId))
+    getDatasourceSrv()
+      .get(getLastUsedDatasourceUID(orgId))
       // Or the default one
-      .catch(() => getDataSourceInstance())
+      .catch(() => getDatasourceSrv().get())
       .catch(() => undefined)
   );
 }
@@ -132,10 +133,12 @@ export function getQueryFilter(datasource?: DataSourceApi) {
 export async function removeQueriesWithInvalidDatasource(queries: DataQuery[]) {
   const results = await Promise.allSettled(
     queries.map((query) => {
-      return getDataSourceInstance(query.datasource).then((ds) => ({
-        query,
-        ds,
-      }));
+      return getDatasourceSrv()
+        .get(query.datasource)
+        .then((ds) => ({
+          query,
+          ds,
+        }));
     })
   );
 

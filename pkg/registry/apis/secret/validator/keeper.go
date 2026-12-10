@@ -18,7 +18,7 @@ type keeperValidator struct {
 	features featuremgmt.FeatureToggles
 }
 
-var _ contracts.KeeperValidator = (*keeperValidator)(nil)
+var _ contracts.KeeperValidator = &keeperValidator{}
 
 func ProvideKeeperValidator(features featuremgmt.FeatureToggles) contracts.KeeperValidator {
 	return &keeperValidator{features: features}

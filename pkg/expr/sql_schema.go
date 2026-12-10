@@ -69,10 +69,13 @@ func (s *Service) GetSQLSchemas(ctx context.Context, req Request) (queryV0.SQLSc
 
 		// Cap at 3 rows.
 		const maxRows = 3
-		n := min(frame.Rows(), maxRows)
+		n := frame.Rows()
+		if n > maxRows {
+			n = maxRows
+		}
 		sampleRows := make([][]any, 0, n)
 		for i := range n {
-			sampleRows = append(sampleRows, sql.SampleRow(frame, i))
+			sampleRows = append(sampleRows, frame.RowCopy(i))
 		}
 
 		schemas[dsNode.RefID()] = queryV0.SchemaInfo{

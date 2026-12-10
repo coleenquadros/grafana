@@ -2,14 +2,11 @@ import { css } from '@emotion/css';
 import { useMemo, type JSX } from 'react';
 
 import { type GrafanaTheme2, PluginContextProvider, type UrlQueryMap, PluginType } from '@grafana/data';
-import { selectors } from '@grafana/e2e-selectors';
 import { Trans } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
-import { type PageInfoItem, useFlagDatasourceConnectionsTab } from '@grafana/runtime/internal';
+import { type PageInfoItem } from '@grafana/runtime/internal';
 import { type CellProps, type Column, InteractiveTable, Stack, useStyles2, Carousel } from '@grafana/ui';
 
-import { AssistantOverview } from '../components/AssistantOverview/AssistantOverview';
-import { ASSISTANT_PLUGIN_ID } from '../components/AssistantOverview/constants';
 import { Changelog } from '../components/Changelog';
 import { PluginDetailsPanel } from '../components/PluginDetailsPanel';
 import { VersionList } from '../components/VersionList';
@@ -32,8 +29,7 @@ type Cell<T extends keyof Permission = keyof Permission> = CellProps<Permission,
 
 export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetails }: Props): JSX.Element {
   const styles = useStyles2(getStyles);
-  const { value: pluginConfig, loading: pluginConfigLoading } = usePluginConfig(plugin);
-  const isDatasourceConnectionsTabEnabled = useFlagDatasourceConnectionsTab();
+  const { value: pluginConfig } = usePluginConfig(plugin);
   const columns: Array<Column<Permission>> = useMemo(
     () => [
       {
@@ -55,7 +51,7 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
   };
 
   if (pageId === PluginTabIds.OVERVIEW) {
-    const readme = (
+    return (
       <div
         className={styles.readme}
         dangerouslySetInnerHTML={{
@@ -63,19 +59,6 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
         }}
       />
     );
-
-    if (plugin.id === ASSISTANT_PLUGIN_ID) {
-      return (
-        <AssistantOverview
-          plugin={plugin}
-          pluginConfig={pluginConfig}
-          pluginConfigLoading={pluginConfigLoading}
-          fallback={readme}
-        />
-      );
-    }
-
-    return readme;
   }
 
   if (pageId === PluginTabIds.VERSIONS) {
@@ -107,7 +90,7 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
   }
 
   if (
-    isDatasourceConnectionsTabEnabled &&
+    config.featureToggles.datasourceConnectionsTab &&
     pageId === PluginTabIds.DATASOURCE_CONNECTIONS &&
     plugin.type === PluginType.datasource
   ) {
@@ -149,10 +132,7 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
     for (const configPage of pluginConfig.configPages) {
       if (pageId === configPage.id) {
         return (
-          <div
-            data-testid={selectors.components.Plugins.configPage(plugin.id, configPage.id)}
-            data-plugin-id={plugin.id}
-          >
+          <div>
             <PluginContextProvider meta={pluginConfig.meta}>
               <configPage.body plugin={pluginConfig} query={queryParams} />
             </PluginContextProvider>

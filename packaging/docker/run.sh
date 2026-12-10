@@ -1,5 +1,4 @@
-#!/bin/sh
-
+#!/bin/bash
 set -e
 
 PERMISSIONS_OK=0
@@ -35,16 +34,12 @@ if [ ! -z ${GF_AWS_PROFILES+x} ]; then
         secret_key_varname="GF_AWS_${profile}_SECRET_ACCESS_KEY"
         region_varname="GF_AWS_${profile}_REGION"
 
-        access_key="$(printenv "$access_key_varname")" || access_key=""
-        secret_key="$(printenv "$secret_key_varname")" || secret_key=""
-        if [ ! -z "${access_key}" ] && [ ! -z "${secret_key}" ]; then
+        if [ ! -z "${!access_key_varname}" ] && [ ! -z "${!secret_key_varname}" ]; then
             echo "[${profile}]" >> "$GF_PATHS_HOME/.aws/credentials"
-            echo "aws_access_key_id = ${access_key}" >> "$GF_PATHS_HOME/.aws/credentials"
-            echo "aws_secret_access_key = ${secret_key}" >> "$GF_PATHS_HOME/.aws/credentials"
-
-            region="$(printenv "$region_varname")" || region=""
-            if [ ! -z "${region}" ]; then
-                echo "region = ${region}" >> "$GF_PATHS_HOME/.aws/credentials"
+            echo "aws_access_key_id = ${!access_key_varname}" >> "$GF_PATHS_HOME/.aws/credentials"
+            echo "aws_secret_access_key = ${!secret_key_varname}" >> "$GF_PATHS_HOME/.aws/credentials"
+            if [ ! -z "${!region_varname}" ]; then
+                echo "region = ${!region_varname}" >> "$GF_PATHS_HOME/.aws/credentials"
             fi
         fi
     done
@@ -57,14 +52,12 @@ fi
 # This can be used to carry in Docker secrets.
 for VAR_NAME in $(env | grep '^GF_[^=]\+__FILE=.\+' | sed -r "s/([^=]*)__FILE=.*/\1/g"); do
     VAR_NAME_FILE="$VAR_NAME"__FILE
-    VAR="$(printenv "$VAR_NAME")" || VAR=""
-    if [ "${VAR}" ]; then
+    if [ "${!VAR_NAME}" ]; then
         echo >&2 "ERROR: Both $VAR_NAME and $VAR_NAME_FILE are set (but are exclusive)"
         exit 1
     fi
-    FILE="$(printenv "$VAR_NAME_FILE")" || FILE=""
-    echo "Getting secret $VAR_NAME from ${FILE}"
-    export "$VAR_NAME"="$(cat "${FILE}")"
+    echo "Getting secret $VAR_NAME from ${!VAR_NAME_FILE}"
+    export "$VAR_NAME"="$(< "${!VAR_NAME_FILE}")"
     unset "$VAR_NAME_FILE"
 done
 
@@ -77,16 +70,13 @@ if [ ! -z "${GF_INSTALL_PLUGINS}" ]; then
     IFS=','
     for plugin in ${GF_INSTALL_PLUGINS}; do
         IFS=$OLDIFS
-        case "$plugin" in
-        *\;*)
+        if [[ $plugin =~ .*\;.* ]]; then
             pluginUrl=$(echo "$plugin" | cut -d';' -f 1)
             pluginInstallFolder=$(echo "$plugin" | cut -d';' -f 2)
-            grafana cli --pluginUrl "${pluginUrl}" --pluginsDir "${GF_PATHS_PLUGINS}" plugins install "${pluginInstallFolder}"
-            ;;
-        *)
+            grafana cli --pluginUrl ${pluginUrl} --pluginsDir "${GF_PATHS_PLUGINS}" plugins install "${pluginInstallFolder}"
+        else
             grafana cli --pluginsDir "${GF_PATHS_PLUGINS}" plugins install ${plugin}
-            ;;
-        esac
+        fi
     done
   fi
 fi

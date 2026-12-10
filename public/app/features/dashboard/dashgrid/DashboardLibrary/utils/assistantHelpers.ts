@@ -30,7 +30,7 @@ export interface TemplateContextData {
  */
 export function buildTemplateContextData(
   dashboard: PluginDashboard | GnetDashboard,
-  kind: 'template_dashboard' | 'suggested_dashboard' | 'custom_dashboard_template'
+  kind: 'template_dashboard' | 'suggested_dashboard'
 ): TemplateContextData {
   const isGnet = isGnetDashboard(dashboard);
 
@@ -106,7 +106,7 @@ export function buildTemplateContextData(
  */
 export function buildTemplateContextTitle(
   dashboard: PluginDashboard | GnetDashboard,
-  kind: 'template_dashboard' | 'suggested_dashboard' | 'custom_dashboard_template'
+  kind: 'template_dashboard' | 'suggested_dashboard'
 ): string {
   const isGnet = isGnetDashboard(dashboard);
   const name = isGnet ? dashboard.name : dashboard.title;
@@ -118,9 +118,7 @@ export function buildTemplateContextTitle(
  * For suggested dashboards (already rendered), asks to adapt the existing dashboard.
  * For template dashboards, asks to create a new dashboard from the template.
  */
-export function buildAssistantPrompt(
-  kind: 'template_dashboard' | 'suggested_dashboard' | 'custom_dashboard_template'
-): string {
+export function buildAssistantPrompt(kind: 'template_dashboard' | 'suggested_dashboard'): string {
   if (kind === 'suggested_dashboard') {
     return `Adapt this dashboard to my environment by connecting it to my available data sources and adjusting queries as needed.`;
   }

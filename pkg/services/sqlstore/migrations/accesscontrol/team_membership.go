@@ -21,7 +21,7 @@ func AddTeamMembershipMigrations(mg *migrator.Migrator) {
 	mg.AddMigration(TeamsMigrationID, &teamPermissionMigrator{})
 }
 
-var _ migrator.CodeMigration = (*teamPermissionMigrator)(nil)
+var _ migrator.CodeMigration = new(teamPermissionMigrator)
 
 type teamPermissionMigrator struct {
 	permissionMigrator

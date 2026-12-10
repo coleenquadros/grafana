@@ -31,9 +31,7 @@ function clientSubpath(variant: Variant, groupName: string, version: string): st
 
 export function hasAPIConfigEntry(basePath: string, variant: Variant, groupName: string, version: string): boolean {
   const configPath = path.join(basePath, variant.codegenScript);
-  return ['createAPIConfig', 'createAPIConfigWithSearch'].some((helper) =>
-    fileContains(configPath, `${helper}('${groupName}', '${version}'`)
-  );
+  return fileContains(configPath, `createAPIConfig('${groupName}', '${version}'`);
 }
 
 export function getExistingClientFiles(

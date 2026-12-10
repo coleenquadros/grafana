@@ -1,7 +1,11 @@
+import { chain } from 'lodash';
+
 import { stringToJsRegex } from '@grafana/data';
-import { getTemplateSrv, getDataSourceInstanceList, getDefaultDataSourceInstanceListItem } from '@grafana/runtime';
+import { getTemplateSrv } from '@grafana/runtime';
 import { type ThunkResult } from 'app/types/store';
 
+import { getDatasourceSrv } from '../../plugins/datasource_srv';
+import { changeVariableEditorExtended } from '../editor/reducer';
 import { validateVariableSelectionState } from '../state/actions';
 import { toKeyedAction } from '../state/keyedVariablesReducer';
 import { getVariable } from '../state/selectors';
@@ -11,22 +15,17 @@ import { toVariablePayload } from '../utils';
 import { createDataSourceOptions } from './reducer';
 
 export interface DataSourceVariableActionDependencies {
-  getDataSourceInstanceList: typeof getDataSourceInstanceList;
-  getDefaultDataSourceInstanceListItem: typeof getDefaultDataSourceInstanceListItem;
+  getDatasourceSrv: typeof getDatasourceSrv;
 }
 
 export const updateDataSourceVariableOptions =
   (
     identifier: KeyedVariableIdentifier,
-    dependencies: DataSourceVariableActionDependencies = {
-      getDataSourceInstanceList,
-      getDefaultDataSourceInstanceListItem,
-    }
+    dependencies: DataSourceVariableActionDependencies = { getDatasourceSrv: getDatasourceSrv }
   ): ThunkResult<void> =>
   async (dispatch, getState) => {
     const { rootStateKey } = identifier;
-    const sources = await dependencies.getDataSourceInstanceList({ metrics: true, variables: false });
-    const defaultDataSourceInstance = await dependencies.getDefaultDataSourceInstanceListItem(sources);
+    const sources = dependencies.getDatasourceSrv().getList({ metrics: true, variables: false });
     const variableInState = getVariable(identifier, getState());
     if (variableInState.type !== 'datasource') {
       return;
@@ -39,13 +38,25 @@ export const updateDataSourceVariableOptions =
       regex = stringToJsRegex(regex);
     }
 
-    dispatch(
-      toKeyedAction(
-        rootStateKey,
-        createDataSourceOptions(
-          toVariablePayload(identifier, { sources, regex, defaultDataSourceUid: defaultDataSourceInstance?.uid })
-        )
-      )
-    );
+    dispatch(toKeyedAction(rootStateKey, createDataSourceOptions(toVariablePayload(identifier, { sources, regex }))));
     await dispatch(validateVariableSelectionState(identifier));
+  };
+
+export const initDataSourceVariableEditor =
+  (
+    key: string,
+    dependencies: DataSourceVariableActionDependencies = { getDatasourceSrv: getDatasourceSrv }
+  ): ThunkResult<void> =>
+  (dispatch) => {
+    const dataSources = dependencies.getDatasourceSrv().getList({ metrics: true, variables: true });
+    const dataSourceTypes = chain(dataSources)
+      .uniqBy('meta.id')
+      .map((ds) => {
+        return { text: ds.meta.name, value: ds.meta.id };
+      })
+      .value();
+
+    dataSourceTypes.unshift({ text: '', value: '' });
+
+    dispatch(toKeyedAction(key, changeVariableEditorExtended({ dataSourceTypes })));
   };

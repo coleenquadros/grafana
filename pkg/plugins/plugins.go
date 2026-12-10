@@ -14,7 +14,6 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 
-	v3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins/auth"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
@@ -448,14 +447,6 @@ func (p *Plugin) Client() (PluginClient, bool) {
 		return p.client, true
 	}
 	return nil, false
-}
-
-func (p *Plugin) ClientV3(ctx context.Context) (v3.Client, bool) {
-	client, ok := p.client.(backendplugin.PluginV3)
-	if !ok {
-		return nil, false
-	}
-	return client.ClientV3(ctx)
 }
 
 func (p *Plugin) ExecutablePath() string {

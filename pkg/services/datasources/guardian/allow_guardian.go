@@ -4,7 +4,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/datasources"
 )
 
-var _ DatasourceGuardian = (*AllowGuardian)(nil)
+var _ DatasourceGuardian = new(AllowGuardian)
 
 // AllowGuardian is used whenever an enterprise build is running without a license.
 // It allows every one to Query all data sources and will not filter out any of them

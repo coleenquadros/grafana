@@ -394,14 +394,14 @@ describe('Field', () => {
   });
 
   describe('FileDropzone', () => {
-    it('associates with the field label correctly when no id is set', async () => {
+    it('associates with the field label correctly when no id is set', () => {
       render(
         <Field label="My label">
           <FileDropzone />
         </Field>
       );
 
-      expect(await screen.findByLabelText('My label')).toBeInTheDocument();
+      expect(screen.getByLabelText('My label')).toBeInTheDocument();
     });
   });
 

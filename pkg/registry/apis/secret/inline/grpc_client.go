@@ -10,7 +10,6 @@ import (
 	"github.com/fullstorydev/grpchan"
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
-	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -23,13 +22,12 @@ import (
 )
 
 type GRPCInlineClient struct {
-	conn                       *grpc.ClientConn
-	tracer                     trace.Tracer
-	tokenExchanger             authnlib.TokenExchanger
-	tokenExchangerNamespaceAll bool
+	conn           *grpc.ClientConn
+	tracer         trace.Tracer
+	tokenExchanger authnlib.TokenExchanger
 }
 
-var _ contracts.InlineSecureValueSupport = (*GRPCInlineClient)(nil)
+var _ contracts.InlineSecureValueSupport = &GRPCInlineClient{}
 
 type TLSConfig struct {
 	UseTLS             bool
@@ -38,14 +36,7 @@ type TLSConfig struct {
 	InsecureSkipVerify bool
 }
 
-func NewGRPCInlineClient(
-	tokenExchanger authnlib.TokenExchanger,
-	tracer trace.Tracer,
-	address string,
-	tlsConfig TLSConfig,
-	clientLoadBalancingEnabled bool,
-	tokenExchangerNamespaceAll bool,
-) (*GRPCInlineClient, error) {
+func NewGRPCInlineClient(tokenExchanger authnlib.TokenExchanger, tracer trace.Tracer, address string, tlsConfig TLSConfig, clientLoadBalancingEnabled bool) (*GRPCInlineClient, error) {
 	var opts []grpc.DialOption
 	if tlsConfig.UseTLS {
 		creds, err := createTLSCredentials(tlsConfig)
@@ -57,8 +48,6 @@ func NewGRPCInlineClient(
 	} else {
 		opts = append(opts, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	}
-
-	opts = append(opts, grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
 
 	if clientLoadBalancingEnabled {
 		// Use round_robin to balances requests more evenly over the available replicas.
@@ -75,10 +64,9 @@ func NewGRPCInlineClient(
 	}
 
 	return &GRPCInlineClient{
-		conn:                       conn,
-		tracer:                     tracer,
-		tokenExchanger:             tokenExchanger,
-		tokenExchangerNamespaceAll: tokenExchangerNamespaceAll,
+		conn:           conn,
+		tracer:         tracer,
+		tokenExchanger: tokenExchanger,
 	}, nil
 }
 
@@ -195,15 +183,10 @@ func (g *GRPCInlineClient) getClient(namespace string) (inlinev1beta1.InlineSecu
 		return nil, err
 	}
 
-	tokenExchangerNamespace := namespace
-	if g.tokenExchangerNamespaceAll {
-		tokenExchangerNamespace = "*"
-	}
-
 	tokenExchangerInterceptor := authnlib.NewGrpcClientInterceptor(
 		g.tokenExchanger,
 		authnlib.WithClientInterceptorTracer(g.tracer),
-		authnlib.WithClientInterceptorNamespace(tokenExchangerNamespace),
+		authnlib.WithClientInterceptorNamespace(namespace),
 		authnlib.WithClientInterceptorAudience([]string{secretv1beta1.APIGroup}),
 	)
 

@@ -7,7 +7,6 @@ import (
 	"github.com/grafana/grafana-app-sdk/logging"
 	advisor "github.com/grafana/grafana/apps/advisor/pkg/apis/advisor/v0alpha1"
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checks"
-	"github.com/grafana/grafana/apps/advisor/pkg/translations"
 	"github.com/grafana/grafana/pkg/plugins/repo"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginchecker"
 )
@@ -23,15 +22,16 @@ type deprecationStep struct {
 }
 
 func (s *deprecationStep) Title() string {
-	return translations.StepTitle(CheckID, DeprecationStepID)
+	return "Deprecation check"
 }
 
 func (s *deprecationStep) Description() string {
-	return translations.StepDescription(CheckID, DeprecationStepID)
+	return "Check if any installed plugins are deprecated."
 }
 
 func (s *deprecationStep) Resolution() string {
-	return translations.StepResolution(CheckID, DeprecationStepID)
+	return "Check the <a href='https://grafana.com/legal/plugin-deprecation/#a-plugin-i-use-is-deprecated-what-should-i-do'" +
+		"target=_blank>documentation</a> for recommended steps or delete the plugin."
 }
 
 func (s *deprecationStep) ID() string {
@@ -65,7 +65,10 @@ func (s *deprecationStep) Run(ctx context.Context, log logging.Logger, _ *adviso
 			p.Name,
 			p.ID,
 			[]advisor.CheckErrorLink{
-				checks.NewErrorLink("view-plugin", fmt.Sprintf("/plugins/%s", p.ID)),
+				{
+					Message: "View plugin",
+					Url:     fmt.Sprintf("/plugins/%s", p.ID),
+				},
 			},
 		)}, nil
 	}

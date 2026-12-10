@@ -20,8 +20,7 @@ import {
 import { convertSpecToWireFormat } from 'app/features/dashboard-scene/serialization/transformationCompat';
 import { getDashboardUrl } from 'app/features/dashboard-scene/utils/getDashboardUrl';
 import { type DeleteDashboardResponse } from 'app/features/manage-dashboards/types';
-import { isManagedByRepository } from 'app/features/provisioning/utils/managedResource';
-import { removeExistingSourceLinks } from 'app/features/provisioning/utils/sourceLink';
+import { buildSourceLink, removeExistingSourceLinks } from 'app/features/provisioning/utils/sourceLink';
 import { isRootFolderUID } from 'app/features/search/constants';
 import { type DashboardDTO, type SaveDashboardResponseDTO } from 'app/types/dashboard';
 
@@ -36,7 +35,7 @@ import {
   type ListDashboardHistoryOptions,
   type ListDeletedDashboardsOptions,
 } from './types';
-import { buildRestorePayload, fetchDeletedDashboard, getRequestOptions, isV0V1StoredVersion } from './utils';
+import { buildRestorePayload, isV0V1StoredVersion } from './utils';
 
 export function getK8sV2DashboardApiConfig() {
   return {
@@ -85,10 +84,11 @@ export class K8sDashboardV2API
         dashboard.metadata.annotations[AnnoKeyFolder] = '';
       }
 
-      // Strip runtime-injected source links that older Grafana versions committed to the
-      // dashboard JSON. Source links now live in the managed badge and are never persisted.
-      if (isManagedByRepository(dashboard) && dashboard.spec.links?.length) {
-        dashboard.spec.links = removeExistingSourceLinks(dashboard.spec.links);
+      // Inject source link for repo-managed dashboards
+      const sourceLink = await buildSourceLink(dashboard.metadata.annotations);
+      if (sourceLink) {
+        const linksWithoutSource = removeExistingSourceLinks(dashboard.spec.links);
+        dashboard.spec.links = [sourceLink, ...linksWithoutSource];
       }
 
       return dashboard;
@@ -155,19 +155,16 @@ export class K8sDashboardV2API
       [AnnoKeyGrantPermissions]: 'default',
     };
 
-    // remove resource version when updating
-    delete obj.metadata.resourceVersion;
-
-    const requestOptions = getRequestOptions(options);
-
-    if (obj.metadata.name && !options.create) {
+    if (obj.metadata.name) {
+      // remove resource version when updating
+      delete obj.metadata.resourceVersion;
       delete obj.metadata.labels?.[DeprecatedInternalId];
-      return this.client.update(obj, undefined, requestOptions).then((v) => this.asSaveDashboardResponseDTO(v));
+      return this.client.update(obj).then((v) => this.asSaveDashboardResponseDTO(v));
     }
 
     // clear the deprecated id label so the backend generates a new unique id to prevent duplicate ids.
     delete obj.metadata.labels?.[DeprecatedInternalId];
-    return await this.client.create(obj, undefined, requestOptions).then((v) => this.asSaveDashboardResponseDTO(v));
+    return await this.client.create(obj).then((v) => this.asSaveDashboardResponseDTO(v));
   }
 
   asSaveDashboardResponseDTO(v: Resource<DashboardV2Spec>): SaveDashboardResponseDTO {
@@ -258,10 +255,6 @@ export class K8sDashboardV2API
 
   async listDeletedDashboards(options: ListDeletedDashboardsOptions): Promise<TableResponse> {
     return this.client.listAsTable({ ...options, labelSelector: 'grafana.app/get-trash=true' });
-  }
-
-  async getDeletedDashboard(name: string): Promise<Resource<DashboardV2Spec> | undefined> {
-    return fetchDeletedDashboard(this.client, name);
   }
 
   async getDashboard(name: string, params?: Record<string, unknown>): Promise<Resource<DashboardV2Spec>> {

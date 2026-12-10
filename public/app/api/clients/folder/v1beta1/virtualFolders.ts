@@ -1,6 +1,4 @@
-import { type Folder } from '@grafana/api-clients/rtkq/folder/v1beta1';
-
-export const rootFolder: Folder = {
+export const rootFolder = {
   kind: 'Folder',
   apiVersion: 'folder.grafana.app/v1beta1',
   metadata: {
@@ -16,9 +14,10 @@ export const rootFolder: Folder = {
     title: 'Dashboards',
     description: '',
   },
+  status: {},
 };
 
-export const sharedWithMeFolder: Folder = {
+export const sharedWithMeFolder = {
   kind: 'Folder',
   apiVersion: 'folder.grafana.app/v1beta1',
   metadata: {
@@ -34,4 +33,5 @@ export const sharedWithMeFolder: Folder = {
     title: 'Shared with me',
     description: 'Dashboards and folders shared with me',
   },
+  status: {},
 };

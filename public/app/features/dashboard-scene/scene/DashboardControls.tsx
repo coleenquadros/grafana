@@ -4,7 +4,8 @@ import Skeleton from 'react-loading-skeleton';
 import { type GrafanaTheme2, VariableHide } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
-import { config, locationService } from '@grafana/runtime';
+import { config } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import {
   type SceneObjectState,
   SceneObjectBase,
@@ -24,35 +25,35 @@ import {
 import { Box, Button, ButtonGroup, useStyles2 } from '@grafana/ui';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { contextSrv } from 'app/core/services/context_srv';
-import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 import { ContextualNavigationPaneToggle } from 'app/features/scopes/dashboards/ContextualNavigationPaneToggle';
 import { KioskMode } from 'app/types/dashboard';
 
 import { PanelEditControls } from '../panel-edit/PanelEditControls';
-import { type PanelEditor } from '../panel-edit/PanelEditor';
-import { usePanelEditDirty } from '../panel-edit/usePanelEditDirty';
 import { findVizPanelByPathId } from '../utils/pathId';
-import { getDashboardSceneFor, isLibraryPanel } from '../utils/utils';
+import { getDashboardSceneFor } from '../utils/utils';
 import { filterSectionRepeatLocalVariables } from '../variables/utils';
 
-import { AddControlsButton } from './ControlsAddButton';
 import { DashboardDataLayerControls } from './DashboardDataLayerControls';
 import { DashboardLinksControls } from './DashboardLinksControls';
-import { DashboardModePicker } from './DashboardModePicker';
 import { type DashboardScene } from './DashboardScene';
 import { VariableControls } from './VariableControls';
 import { DashboardControlsButton } from './dashboard-controls-menu/DashboardControlsMenuButton';
 import { hasDashboardControls, useHasDashboardControls } from './dashboard-controls-menu/utils';
 import { DashboardFiltersOverviewPaneToggle } from './dashboard-filters-overview/DashboardFiltersOverviewPaneToggle';
-import { dashboardModesEnabled, getDashboardMode } from './dashboardModes';
 import { EditDashboardSwitch } from './new-toolbar/actions/EditDashboardSwitch';
 import { MakeDashboardEditableButton } from './new-toolbar/actions/MakeDashboardEditableButton';
 import { SaveDashboard } from './new-toolbar/actions/SaveDashboard';
 import { ShareDashboardButton } from './new-toolbar/actions/ShareDashboardButton';
-import { type ToolbarActionProps } from './new-toolbar/types';
 
-function getPanelEditVariables(dashboard: DashboardScene): SceneVariable[] | undefined {
+function getPanelEditVariables(
+  dashboard: DashboardScene,
+  sectionVariablesEnabled: boolean
+): SceneVariable[] | undefined {
+  if (!sectionVariablesEnabled) {
+    return undefined;
+  }
+
   const viewPanelKey = dashboard.state.viewPanel;
   const panel =
     dashboard.state.editPanel?.state.panelRef?.resolve() ??
@@ -184,7 +185,13 @@ export class DashboardControls extends SceneObjectBase<DashboardControlsState> {
 
   public hasControls(): boolean {
     const dashboard = getDashboardSceneFor(this);
-    const panelEditVariables = getPanelEditVariables(dashboard);
+    // OpenFeature is not initialized for anonymous users, so fall back to
+    // the static feature toggle to ensure section variables work without auth.
+    const sectionVariablesEnabled = getFeatureFlagClient().getBooleanValue(
+      FlagKeys.DashboardSectionVariables,
+      Boolean(config.featureToggles.dashboardSectionVariables)
+    );
+    const panelEditVariables = getPanelEditVariables(dashboard, sectionVariablesEnabled);
     const variables = panelEditVariables ?? sceneGraph.getVariables(this)?.state.variables ?? [];
     const hasVariables = variables.some((v) => v.state.hide !== VariableHide.hideVariable);
     const hasAnnotations = sceneGraph.getDataLayers(this).some((d) => d.state.isEnabled && !d.state.isHidden);
@@ -211,38 +218,41 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
 
   const dashboard = getDashboardSceneFor(model);
   const { links, editPanel } = dashboard.useState();
-  const styles = useStyles2(getStyles);
+  const isQueryEditorNext = Boolean(editPanel?.state.useQueryExperienceNext);
+  const styles = useStyles2(getStyles, isQueryEditorNext);
   const showDebugger = window.location.search.includes('scene-debugger');
   const hasDashboardControls = useHasDashboardControls(dashboard);
-  const panelEditVariables = getPanelEditVariables(dashboard);
+  // OpenFeature is not initialized for anonymous users, so fall back to
+  // the static feature toggle to ensure section variables work without auth.
+  const sectionVariablesEnabled = getFeatureFlagClient().getBooleanValue(
+    FlagKeys.DashboardSectionVariables,
+    Boolean(config.featureToggles.dashboardSectionVariables)
+  );
+  const panelEditVariables = getPanelEditVariables(dashboard, sectionVariablesEnabled);
   const { chrome } = useGrafana();
   const { kioskMode } = chrome.useState();
-  const dashboardNewLayoutsEnabled = isDashboardNewLayoutsEnabled();
 
   if (!model.hasControls()) {
-    // The controls row hosts the dashboard action buttons (with new layouts) and the panel edit
-    // actions, so it must render even when the dashboard itself contributes no other controls.
-    // DashboardControlActions handles the per-button visibility, including the sidebar cases.
-    if ((dashboardNewLayoutsEnabled || editPanel) && kioskMode !== KioskMode.Full) {
+    // If dynamic dashboards is enabled, we need to show the edit/share/playlist buttons
+    // However we shouldn't do it if we're in edit panel view
+    // `DashboardControlActions` already check for edit panel view but we need to prevent showing the container as well
+    if (config.featureToggles.dashboardNewLayouts && !editPanel && kioskMode !== KioskMode.Full) {
       return (
         <>
           <div data-testid={selectors.pages.Dashboard.Controls} className={styles.controls}>
             {!hideVariableControls && <VariableControls dashboard={dashboard} />}
-            {!hideVariableControls && dashboardNewLayoutsEnabled && <AddControlsButton dashboard={dashboard} />}
-            <div className={cx(styles.rightControls, editPanel && styles.rightControlsWrap)}>
+            <div className={styles.rightControls}>
               <div className={styles.fixedControls}>
                 <DashboardControlActions dashboard={dashboard} hidePlaylistNav={hidePlaylistNav} />
               </div>
             </div>
-            {editPanel && <PanelEditControls panelEditor={editPanel} />}
           </div>
           <RenderHiddenVariables dashboard={dashboard} />
         </>
       );
     }
 
-    // To still have spacing when no controls are rendered. Panel edit keeps its controls here too,
-    // for the cases the full row above is suppressed (e.g. kiosk mode).
+    // To still have spacing when no controls are rendered
     return (
       <Box padding={1}>
         <RenderHiddenVariables dashboard={dashboard} />
@@ -252,7 +262,10 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
   }
 
   return (
-    <div data-testid={selectors.pages.Dashboard.Controls} className={styles.controls}>
+    <div
+      data-testid={selectors.pages.Dashboard.Controls}
+      className={cx(styles.controls, editPanel && styles.controlsPanelEdit)}
+    >
       <div className={cx(styles.rightControls, editPanel && styles.rightControlsWrap)}>
         {!hideTimeControls && (
           <div className={styles.fixedControls}>
@@ -260,16 +273,17 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
             <refreshPicker.Component model={refreshPicker} />
           </div>
         )}
-        {(dashboardNewLayoutsEnabled || editPanel) && (
+        {config.featureToggles.dashboardNewLayouts && (
           <div className={styles.fixedControls}>
             <DashboardControlActions dashboard={dashboard} hidePlaylistNav={hidePlaylistNav} />
           </div>
         )}
-        {!dashboardNewLayoutsEnabled && (
-          <div className={styles.fixedControls}>
-            <DashboardFiltersOverviewPaneToggle dashboard={dashboard} />
-          </div>
-        )}
+        {(config.featureToggles.dashboardFiltersOverview || config.featureToggles.dashboardUnifiedDrilldownControls) &&
+          !config.featureToggles.dashboardNewLayouts && (
+            <div className={styles.fixedControls}>
+              <DashboardFiltersOverviewPaneToggle dashboard={dashboard} />
+            </div>
+          )}
       </div>
       {config.featureToggles.scopeFilters && !editPanel && (
         <ContextualNavigationPaneToggle className={styles.contextualNavToggle} hideWhenOpen={true} />
@@ -282,7 +296,6 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
       )}
       {!hideLinksControls && !editPanel && <DashboardLinksControls links={links} dashboard={dashboard} />}
       {!hideDashboardControls && hasDashboardControls && <DashboardControlsButton dashboard={dashboard} />}
-      {!hideVariableControls && dashboardNewLayoutsEnabled && <AddControlsButton dashboard={dashboard} />}
       <DefaultControlsLoadingSkeleton
         dashboard={dashboard}
         hideVariableControls={hideVariableControls}
@@ -306,6 +319,10 @@ function DashboardControlActions({
   const { chrome } = useGrafana();
   const { kioskMode } = chrome.useState();
 
+  if (editPanel) {
+    return null;
+  }
+
   if (kioskMode === KioskMode.Full) {
     return null;
   }
@@ -318,29 +335,18 @@ function DashboardControlActions({
   const isSnapshot = Boolean(meta.isSnapshot);
   const isEmbedded = meta.isEmbedded;
   const isEditable = Boolean(editable);
-  const isEditingLibraryPanel = Boolean(editPanel && isLibraryPanel(editPanel.state.panelRef.resolve()));
 
-  const showShareButton = hasUid && !isSnapshot && !isEmbedded && !isPlaying && !editPanel;
-  const modesEnabled = dashboardModesEnabled();
-  const hasChanges = dashboard.state.isDirty;
-  const showSaveButton =
-    isEditing &&
-    (canSave || canSaveAs) &&
-    !isEditingLibraryPanel &&
-    (!modesEnabled || getDashboardMode(dashboard.state) !== 'view' || hasChanges || !hasUid);
-  // A draft (a new dashboard proposed as pending changes) has no uid until it's saved.
-  const isDraft = Boolean(meta.newDashboardUid);
-  const showEditButton = (hasUid || isDraft || isEditing) && !isPlaying && canEditDashboard && isEditable && !editPanel;
+  const showShareButton = hasUid && !isSnapshot && !isEmbedded && !isPlaying;
+  const showSaveButton = isEditing && (canSave || canSaveAs);
+  const showEditButton = hasUid && !isPlaying && canEditDashboard && isEditable;
   const showMakeEditableButton = !isPlaying && canEditDashboard && !isEditable && !isEditing;
-  const showPanelEditButtons = Boolean(editPanel);
 
   return (
     <>
       {showShareButton && <ShareDashboardButton dashboard={dashboard} />}
       {showSaveButton && <SaveDashboard dashboard={dashboard} />}
-      {!modesEnabled && showEditButton && <EditDashboardSwitch dashboard={dashboard} />}
+      {showEditButton && <EditDashboardSwitch dashboard={dashboard} />}
       {showMakeEditableButton && <MakeDashboardEditableButton dashboard={dashboard} />}
-      {showPanelEditButtons && <PanelEditButtons dashboard={dashboard} />}
       {isPlaying && (
         <ButtonGroup>
           {!hidePlaylistNav && (
@@ -370,90 +376,6 @@ function DashboardControlActions({
           )}
         </ButtonGroup>
       )}
-      {modesEnabled && !isPlaying && <DashboardModePicker dashboard={dashboard} />}
-    </>
-  );
-}
-
-function PanelEditButtons({ dashboard }: ToolbarActionProps) {
-  const { editPanel } = dashboard.useState();
-
-  if (!editPanel) {
-    return null;
-  }
-
-  return <PanelEditButtonsContent editPanel={editPanel} />;
-}
-
-function PanelEditButtonsContent({ editPanel }: { editPanel: PanelEditor }) {
-  const isEditedPanelDirty = usePanelEditDirty(editPanel);
-  const panel = editPanel.state.panelRef.resolve();
-  // Subscribe to the panel so unlinking a library panel (which removes the library behavior) swaps
-  // the library actions back to the regular discard/back set without needing an unrelated re-render.
-  panel.useState();
-
-  // Library panels have their own set of actions (the changes are saved to the shared library
-  // panel rather than the dashboard), so they replace the regular discard/back buttons.
-  if (isLibraryPanel(panel)) {
-    return <LibraryPanelEditButtons editPanel={editPanel} />;
-  }
-
-  return (
-    <>
-      <Button
-        tooltip={t('dashboard.toolbar.panel-edit-discard-tooltip', 'Discard panel changes')}
-        data-testid={selectors.components.NavToolbar.editDashboard.discardChangesButton}
-        disabled={!isEditedPanelDirty}
-        fill="outline"
-        variant="destructive"
-        onClick={editPanel.onDiscard}
-      >
-        <Trans i18nKey="dashboard.toolbar.panel-edit-discard">Discard</Trans>
-      </Button>
-      <Button
-        tooltip={t('dashboard.toolbar.panel-edit-back-tooltip', 'Back to dashboard view')}
-        data-testid={selectors.components.NavToolbar.editDashboard.backToDashboardButton}
-        icon="arrow-left"
-        variant="secondary"
-        onClick={() => {
-          locationService.partial({ viewPanel: null, editPanel: null });
-        }}
-      >
-        <Trans i18nKey="dashboard.toolbar.panel-edit-back">Back</Trans>
-      </Button>
-    </>
-  );
-}
-
-function LibraryPanelEditButtons({ editPanel }: { editPanel: PanelEditor }) {
-  return (
-    <>
-      <Button
-        onClick={editPanel.onDiscard}
-        tooltip={t('dashboard.toolbar.discard-library-panel-changes', 'Discard library panel changes')}
-        data-testid={selectors.components.NavToolbar.editDashboard.discardChangesButton}
-        fill="outline"
-        variant="destructive"
-      >
-        <Trans i18nKey="dashboard.toolbar.discard-library-panel-changes-short">Discard</Trans>
-      </Button>
-      <Button
-        onClick={editPanel.onUnlinkLibraryPanel}
-        tooltip={t('dashboard.toolbar.unlink-library-panel', 'Unlink library panel')}
-        data-testid={selectors.components.NavToolbar.editDashboard.unlinkLibraryPanelButton}
-        fill="outline"
-        variant="secondary"
-      >
-        <Trans i18nKey="dashboard.toolbar.unlink-library-panel-short">Unlink</Trans>
-      </Button>
-      <Button
-        onClick={editPanel.onSaveLibraryPanel}
-        tooltip={t('dashboard.toolbar.save-library-panel', 'Save library panel')}
-        data-testid={selectors.components.NavToolbar.editDashboard.saveLibraryPanelButton}
-        variant="primary"
-      >
-        <Trans i18nKey="dashboard.toolbar.save-library-panel-short">Save</Trans>
-      </Button>
     </>
   );
 }
@@ -505,7 +427,7 @@ const getSkeletonStyles = (theme: GrafanaTheme2) => ({
   }),
 });
 
-function getStyles(theme: GrafanaTheme2) {
+function getStyles(theme: GrafanaTheme2, isQueryEditorNext: boolean) {
   return {
     // Original controls style
     controls: css({
@@ -516,12 +438,7 @@ function getStyles(theme: GrafanaTheme2) {
       position: 'relative',
       width: '100%',
       marginLeft: 'auto',
-      // flow-root, not inline-block: both establish a BFC that contains the floated rightControls,
-      // but inline-block participates in inline layout, so its height depends on baseline alignment
-      // (an inline-block with only floated children has its baseline at its bottom edge), adding a
-      // few px of phantom space below the bar that varies between view/edit/panel-edit. flow-root is
-      // a block-level box and avoids that.
-      display: 'flow-root',
+      display: 'inline-block',
       [theme.breakpoints.down('sm')]: {
         flexDirection: 'column-reverse',
         alignItems: 'stretch',
@@ -530,6 +447,14 @@ function getStyles(theme: GrafanaTheme2) {
       '&:hover .dashboard-canvas-controls': {
         opacity: 1,
       },
+    }),
+    controlsPanelEdit: css({
+      flexWrap: 'wrap-reverse',
+      ...(isQueryEditorNext && {
+        padding: 0,
+        marginBottom: theme.spacing(-1),
+      }),
+      paddingRight: 0,
     }),
     embedded: css({
       background: 'unset',

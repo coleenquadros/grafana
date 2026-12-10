@@ -154,15 +154,10 @@ export interface ExploreItemState {
    */
   initialized: boolean;
   /**
-   * UID of the saved query being edited in this pane (from "Edit in Explore").
-   * Seeded from the `?editSavedQueryRef=` URL param; not persisted in panes JSON.
+   * Query library reference identifier when editing a query from the query library
+   *
    */
-  editSavedQueryRef?: string;
-  /**
-   * True when this pane was opened to compose and save a brand-new saved query (no existing
-   * query to reference). Drives the "Adding a new saved query" banner above the query editor.
-   */
-  addingSavedQuery?: boolean;
+  queryLibraryRef?: string;
   /**
    * Log query result to be displayed in the logs result viewer.
    */

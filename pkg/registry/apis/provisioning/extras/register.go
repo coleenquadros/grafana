@@ -6,15 +6,12 @@ import (
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
 	ghconnection "github.com/grafana/grafana/apps/provisioning/pkg/connection/github"
-	"github.com/grafana/grafana/apps/provisioning/pkg/connection/githuboauth"
-	"github.com/grafana/grafana/apps/provisioning/pkg/connection/gitoauth"
 	"github.com/grafana/grafana/apps/provisioning/pkg/quotas"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository/git"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository/github"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository/local"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
-	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
@@ -38,9 +35,7 @@ func ProvideProvisioningOSSRepositoryExtras(
 	reg prometheus.Registerer,
 ) []repository.Extra {
 	decrypter := repository.ProvideDecrypter(decryptSvc, repository.RegisterDecryptMetrics(reg))
-	operationMetrics := repository.RegisterOperationMetrics(reg)
-	clientMetrics := git.RegisterClientMetrics(reg)
-	resources.RegisterFolderMetadataMetrics(reg)
+	folderMetadataEnabled := resources.IsFolderMetadataEnabled(cfg)
 	// http:// URLs with a token are only allowed in development or when explicitly opted in,
 	// since the token would otherwise travel in cleartext.
 	allowInsecure := cfg.Env == setting.Dev || cfg.ProvisioningAllowInsecure
@@ -48,34 +43,27 @@ func ProvideProvisioningOSSRepositoryExtras(
 		local.Extra(
 			cfg.HomePath,
 			cfg.PermittedProvisioningPaths,
-			operationMetrics,
 		),
-		git.Extra(decrypter, allowInsecure, operationMetrics, clientMetrics),
+		git.Extra(decrypter, allowInsecure),
 		github.Extra(
 			decrypter,
 			ghFactory,
 			webhooksBuilder,
+			repository.NewIncrementalSyncPolicy(folderMetadataEnabled, cfg.ProvisioningMaxIncrementalChanges),
 			allowInsecure,
-			operationMetrics,
-			clientMetrics,
 		),
 	}
 }
 
 func ProvideProvisioningOSSConnectionExtras(
-	cfg *setting.Cfg,
+	_ *setting.Cfg,
 	decryptSvc decrypt.DecryptService,
 	ghFactory ghconnection.GithubFactory,
-	ghRepoFactory *github.Factory,
 	reg prometheus.Registerer,
 ) []connection.Extra {
 	decrypter := connection.ProvideDecrypter(decryptSvc, connection.RegisterDecryptMetrics(reg))
 	return []connection.Extra{
 		ghconnection.Extra(decrypter, ghFactory),
-		githuboauth.Extra(decrypter, ghRepoFactory),
-		// http:// OAuth endpoints are only allowed in development or when explicitly opted in,
-		// since the client secret and tokens would otherwise travel in cleartext.
-		gitoauth.Extra(decrypter, cfg.Env == setting.Dev || cfg.ProvisioningAllowInsecure),
 	}
 }
 
@@ -83,7 +71,7 @@ func ProvideExtraWorkers(pullRequestWorker *pullrequest.PullRequestWorker) []job
 	return []jobs.Worker{pullRequestWorker}
 }
 
-func ProvideFactoryFromConfig(cfg *setting.Cfg, tracer tracing.Tracer, extras []repository.Extra) (repository.Factory, error) {
+func ProvideFactoryFromConfig(cfg *setting.Cfg, extras []repository.Extra) (repository.Factory, error) {
 	types := cfg.ProvisioningRepositoryTypes
 	if len(types) == 0 {
 		// Enforcing default repository values if settings are not set
@@ -94,7 +82,7 @@ func ProvideFactoryFromConfig(cfg *setting.Cfg, tracer tracing.Tracer, extras []
 		enabledTypes[apisprovisioning.RepositoryType(e)] = struct{}{}
 	}
 
-	return repository.ProvideFactory(enabledTypes, extras, tracer)
+	return repository.ProvideFactory(enabledTypes, extras)
 }
 
 func ProvideQuotaGetter(cfg *setting.Cfg) quotas.QuotaGetter {
@@ -104,12 +92,16 @@ func ProvideQuotaGetter(cfg *setting.Cfg) quotas.QuotaGetter {
 	})
 }
 
-func ProvideConnectionFactoryFromConfig(cfg *setting.Cfg, tracer tracing.Tracer, extras []connection.Extra) (connection.Factory, error) {
-	types := cfg.ProvisioningConnectionTypes
+func ProvideConnectionFactoryFromConfig(cfg *setting.Cfg, extras []connection.Extra) (connection.Factory, error) {
+	types := cfg.ProvisioningRepositoryTypes
 	if len(types) == 0 {
 		// Enforcing default connection values if settings are not set
-		types = []string{string(apisprovisioning.GithubConnectionType)}
+		types = []string{"github"}
+	}
+	enabledTypes := make(map[apisprovisioning.ConnectionType]struct{}, len(types))
+	for _, e := range types {
+		enabledTypes[apisprovisioning.ConnectionType(e)] = struct{}{}
 	}
 
-	return connection.ProvideFactory(connection.ToConnectionTypes(types), extras, tracer)
+	return connection.ProvideFactory(enabledTypes, extras)
 }

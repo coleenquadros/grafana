@@ -8,17 +8,15 @@
  * @param stripBOMs - If true, strips Byte Order Mark (BOM) characters from all strings.
  * BOMs (U+FEFF) can cause CUE validation errors ("illegal byte order mark").
  */
-export function sortedDeepCloneWithoutNulls<T>(value: T, convertInfinity?: boolean, stripBOMs?: boolean): T;
-export function sortedDeepCloneWithoutNulls(value: unknown, convertInfinity?: boolean, stripBOMs?: boolean): unknown {
+export function sortedDeepCloneWithoutNulls<T>(value: T, convertInfinity?: boolean, stripBOMs?: boolean): T {
   if (isArray(value)) {
-    return value.map((item) => sortedDeepCloneWithoutNulls(item, convertInfinity, stripBOMs));
+    return value.map((item) => sortedDeepCloneWithoutNulls(item, convertInfinity, stripBOMs)) as unknown as T;
   }
   if (isPlainObject(value)) {
-    const valueAsObject = value as Record<string, unknown>;
-    return Object.keys(valueAsObject)
+    return Object.keys(value as { [key: string]: any })
       .sort()
-      .reduce<Record<string, unknown>>((acc, key) => {
-        let v = valueAsObject[key];
+      .reduce((acc: any, key) => {
+        let v = (value as any)[key];
         // Remove null values
         if (v != null) {
           // Strip BOMs from strings

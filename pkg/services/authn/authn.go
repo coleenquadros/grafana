@@ -139,10 +139,10 @@ type Service interface {
 	// Example:
 	// - "saml" = "auth.client.saml"
 	// - "github" = "auth.client.github"
-	IsClientEnabled(ctx context.Context, client string) bool
+	IsClientEnabled(client string) bool
 
 	// GetClientConfig returns the client configuration for the given client and a boolean indicating if the config was present.
-	GetClientConfig(ctx context.Context, client string) (SSOClientConfig, bool)
+	GetClientConfig(client string) (SSOClientConfig, bool)
 }
 
 type IdentitySynchronizer interface {
@@ -154,7 +154,7 @@ type Client interface {
 	// Name returns the name of a client
 	Name() string
 	// IsEnabled returns the enabled status of the client
-	IsEnabled(ctx context.Context) bool
+	IsEnabled() bool
 }
 
 // ContextAwareClient is an optional interface that auth client can implement.
@@ -193,7 +193,7 @@ type LogoutClient interface {
 
 type SSOSettingsAwareClient interface {
 	Client
-	GetConfig(ctx context.Context) SSOClientConfig
+	GetConfig() SSOClientConfig
 }
 
 type PasswordClient interface {
@@ -335,7 +335,7 @@ func WriteSessionCookie(w http.ResponseWriter, cfg *setting.Cfg, token *usertoke
 		maxAge = -1
 	}
 
-	cookies.WriteCookie(w, cfg.LoginCookieName, url.QueryEscape(token.UnhashedToken), maxAge, cookieOptions(cfg))
+	cookies.WriteCookie(w, cfg.LoginCookieName, url.QueryEscape(token.UnhashedToken), maxAge, nil)
 	expiry := token.NextRotation(time.Duration(cfg.TokenRotationIntervalMinutes) * time.Minute)
 	cookies.WriteCookie(w, sessionExpiryCookie, url.QueryEscape(strconv.FormatInt(expiry.Unix(), 10)), maxAge, func() cookies.CookieOptions {
 		opts := cookieOptions(cfg)()

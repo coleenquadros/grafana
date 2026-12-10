@@ -2,7 +2,6 @@ package authnimpl
 
 import (
 	"context"
-	"maps"
 
 	"github.com/grafana/grafana/pkg/services/authn"
 )
@@ -44,7 +43,9 @@ func (s *Service) getUsageStats(ctx context.Context) (map[string]any, error) {
 				s.log.Warn("Failed to get usage stats from client", "client", client.Name(), "error", err)
 			}
 
-			maps.Copy(m, clientStats)
+			for k, v := range clientStats {
+				m[k] = v
+			}
 		}
 	}
 

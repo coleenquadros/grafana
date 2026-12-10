@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { byTestId } from 'testing-library-selector';
 
 import { VariableSupportType } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -103,18 +104,20 @@ describe('GroupByVariableForm', () => {
 
   it('should not render code editor when no default options provided', async () => {
     const {
-      renderer: { queryByRole },
+      renderer: { queryByTestId },
     } = setup();
-    const codeEditor = queryByRole('textbox', { name: 'Static dimensions CSV' });
+    const codeEditor = queryByTestId(selectors.components.CodeEditor.container);
 
     expect(codeEditor).not.toBeInTheDocument();
   });
 
   it('should render code editor when default options provided', async () => {
     const {
-      renderer: { findByRole },
+      renderer: { getByTestId },
     } = setup({ defaultOptions: [{ text: 'test', value: 'test' }] });
-    const codeEditor = await findByRole('textbox', { name: 'Static dimensions CSV' });
+    const codeEditor = getByTestId(selectors.components.CodeEditor.container);
+
+    await byTestId(selectors.components.CodeEditor.container).find();
 
     expect(codeEditor).toBeInTheDocument();
   });
@@ -154,7 +157,7 @@ describe('GroupByVariableForm', () => {
       onDefaultValueChange: mockOnDefaultValueChange,
     });
 
-    const combobox = screen.getByRole('combobox', { name: 'Default value' });
+    const combobox = screen.getByRole('combobox');
     await user.click(combobox);
     await user.click(await screen.findByRole('option', { name: 'job' }));
     expect(mockOnDefaultValueChange).toHaveBeenCalledWith([expect.objectContaining({ label: 'job', value: 'job' })]);
@@ -186,7 +189,7 @@ describe('GroupByVariableForm', () => {
       onDefaultValueChange: mockOnDefaultValueChange,
     });
 
-    const combobox = screen.getByRole('combobox', { name: 'Default value' });
+    const combobox = screen.getByRole('combobox');
     await user.click(combobox);
 
     expect(await screen.findByRole('option', { name: 'job' })).toBeInTheDocument();

@@ -2,13 +2,11 @@ import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Alert, Box, Tab, TabContent, TabsBar, Text, TextLink, useStyles2 } from '@grafana/ui';
+import { config } from '@grafana/runtime';
+import { Box, Tab, TabContent, TabsBar, Text, useStyles2 } from '@grafana/ui';
 import { useQueryParams } from 'app/core/hooks/useQueryParams';
 
-import { isNotificationHistoryEnabled } from '../../../featureToggles';
 import { NotificationsScene } from '../../../notifications/NotificationsScene';
-import { StateHistoryImplementation, useStateHistoryImplementation } from '../../../utils/config';
-import { DOCS_URL_CONFIGURE_ALERT_STATE_HISTORY } from '../../../utils/docs';
 import { withPageErrorBoundary } from '../../../withPageErrorBoundary';
 import { AlertingPageWrapper } from '../../AlertingPageWrapper';
 
@@ -22,10 +20,7 @@ enum ActiveTab {
 function HistoryPage() {
   const styles = useStyles2(getStyles);
   const [queryParams, setQueryParams] = useQueryParams();
-  const notificationsEnabled = isNotificationHistoryEnabled();
-  const implementation = useStateHistoryImplementation();
-  // only Loki can answer history queries that are not scoped to a single rule
-  const alertHistoryEnabled = implementation === StateHistoryImplementation.Loki;
+  const notificationsEnabled = config.featureToggles.alertingNotificationHistoryGlobal;
 
   const activeTab =
     notificationsEnabled && queryParams.tab === ActiveTab.Notifications
@@ -63,25 +58,7 @@ function HistoryPage() {
             )}
           </Text>
         </Box>
-        {activeTab === ActiveTab.AlertEvents &&
-          (alertHistoryEnabled ? (
-            <CentralAlertHistoryScene />
-          ) : (
-            <Alert
-              severity="info"
-              title={t('alerting.central-alert-history.configure-loki-title', 'Configure Loki to view alert history')}
-            >
-              <Trans i18nKey="alerting.central-alert-history.configure-loki-description">
-                Viewing history across alert rules requires Loki. Ask your Grafana administrator to configure Loki for
-                alert state history.
-              </Trans>{' '}
-              <TextLink href={DOCS_URL_CONFIGURE_ALERT_STATE_HISTORY} external>
-                <Trans i18nKey="alerting.central-alert-history.configure-loki-link">
-                  Configure alert state history
-                </Trans>
-              </TextLink>
-            </Alert>
-          ))}
+        {activeTab === ActiveTab.AlertEvents && <CentralAlertHistoryScene />}
         {activeTab === ActiveTab.Notifications && notificationsEnabled && <NotificationsScene />}
       </TabContent>
     </AlertingPageWrapper>

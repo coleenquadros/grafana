@@ -14,7 +14,7 @@ func Test_NewAlertmanagerConfigMetrics(t *testing.T) {
 		l := log.NewNopLogger()
 
 		require.NotPanics(t, func() {
-			for range 3 {
+			for i := 0; i < 3; i++ {
 				m := NewAlertmanagerConfigMetrics(r, l)
 				m.ConfigHash.WithLabelValues("test").Set(1)
 				m.Matchers.Set(1)
@@ -25,7 +25,7 @@ func Test_NewAlertmanagerConfigMetrics(t *testing.T) {
 				mf, err := r.Gather()
 				require.NoError(t, err)
 
-				for j := range mf {
+				for j := 0; j < len(mf); j++ {
 					require.Equal(t, float64(1), mf[j].GetMetric()[0].GetGauge().GetValue())
 				}
 			}

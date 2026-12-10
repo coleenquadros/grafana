@@ -11,7 +11,7 @@ import { getDataSourceSrv } from '@grafana/runtime';
 import { Alert, Button, Stack, useStyles2 } from '@grafana/ui';
 
 import { previewAlertRule } from '../../api/preview';
-import { getAlertQueriesStatus, useAlertQueryDataSources } from '../../hooks/alertQueriesStatus';
+import { useAlertQueriesStatus } from '../../hooks/useAlertQueriesStatus';
 import { type PreviewRuleRequest, type PreviewRuleResponse } from '../../types/preview';
 import { RuleFormType, type RuleFormValues } from '../../types/rule-form';
 import { isDataSourceManagedRuleByType } from '../../utils/rules';
@@ -25,30 +25,23 @@ export function PreviewRule(): React.ReactElement | null {
   const [preview, onPreview] = usePreview();
   const { watch } = useFormContext<RuleFormValues>();
   const [type, condition, queries] = watch(['type', 'condition', 'queries']);
-  const { dataSourcesByUid, isLoading: isDsLoading } = useAlertQueryDataSources(queries);
-  const { allDataSourcesAvailable } = getAlertQueriesStatus(queries, dataSourcesByUid);
+  const { allDataSourcesAvailable } = useAlertQueriesStatus(queries);
 
   if (!type || isDataSourceManagedRuleByType(type)) {
     return null;
   }
 
-  const isPreviewAvailable = Boolean(condition) && !isDsLoading && allDataSourcesAvailable;
+  const isPreviewAvailable = Boolean(condition) && allDataSourcesAvailable;
 
   return (
     <div className={styles.container}>
       <Stack>
-        {(isDsLoading || allDataSourcesAvailable) && (
-          <Button
-            disabled={!isPreviewAvailable}
-            type="button"
-            variant="primary"
-            icon={isDsLoading ? 'spinner' : undefined}
-            onClick={onPreview}
-          >
+        {allDataSourcesAvailable && (
+          <Button disabled={!isPreviewAvailable} type="button" variant="primary" onClick={onPreview}>
             <Trans i18nKey="alerting.preview-rule.preview-alerts">Preview alerts</Trans>
           </Button>
         )}
-        {!isDsLoading && !allDataSourcesAvailable && (
+        {!allDataSourcesAvailable && (
           <Alert
             title={t('alerting.preview-rule.title-preview-is-not-available', 'Preview is not available')}
             severity="warning"

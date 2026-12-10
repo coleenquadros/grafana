@@ -13,7 +13,7 @@ describe('useListFocus', () => {
 
   const testid = 'test';
   const getListElement = (
-    ref: RefObject<HTMLUListElement | null>,
+    ref: RefObject<HTMLUListElement>,
     handleKeys?: (event: KeyboardEvent) => void,
     onClick?: () => void
   ) => (

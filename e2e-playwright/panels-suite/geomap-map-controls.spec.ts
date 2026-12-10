@@ -31,7 +31,7 @@ test.describe(
       await zoomCheckbox.check({ force: true });
       await expect(zoomCheckbox).toBeChecked();
 
-      // Show optional attribution
+      // Show attribution
       const showAttributionField = dashboardPage.getByGrafanaSelector(
         selectors.components.PanelEditor.showAttributionField
       );

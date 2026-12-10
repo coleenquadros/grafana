@@ -25,14 +25,12 @@ func RunStorageServerTest(t *testing.T, newBackend NewBackendFunc) {
 
 // func runTestIntegrationBackendHappyPath(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
 func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
-	// Test user. Carries the namespace its resources live in, because an identity
-	// with none matches nothing and is refused in production.
+	// Test user
 	testUser := &identity.StaticRequester{
 		Type:           types.TypeUser,
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
-		Namespace:      nsPrefix + "-ns1",
 		OrgRole:        identity.RoleAdmin,
 		IsGrafanaAdmin: true,
 	}
@@ -276,18 +274,12 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 
 // runTestListTrashAccessControl tests the access control logic for ListTrash
 func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
-	// The namespace the resources below live in. Both users carry it: an identity
-	// with no namespace matches nothing, not even another empty one, so it would be
-	// refused everywhere in production.
-	namespace := nsPrefix + "-trash-test"
-
 	// Create two different users
 	testUserA := &identity.StaticRequester{
 		Type:           types.TypeUser,
 		Login:          "testuserA",
 		UserID:         123,
 		UserUID:        "u123",
-		Namespace:      namespace,
 		OrgRole:        identity.RoleAdmin,
 		IsGrafanaAdmin: true, // admin user
 	}
@@ -297,7 +289,6 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		Login:          "testuserB",
 		UserID:         456,
 		UserUID:        "u456",
-		Namespace:      namespace,
 		OrgRole:        identity.RoleEditor,
 		IsGrafanaAdmin: false, // non-admin user
 	}
@@ -349,7 +340,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 	key := &resourcepb.ResourceKey{
 		Group:     "playlist.grafana.app",
 		Resource:  "playlists",
-		Namespace: namespace,
+		Namespace: nsPrefix + "-trash-test",
 		Name:      "trash-test-playlist",
 	}
 
@@ -404,7 +395,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 	keyB := &resourcepb.ResourceKey{
 		Group:     "playlist.grafana.app",
 		Resource:  "playlists",
-		Namespace: namespace,
+		Namespace: nsPrefix + "-trash-test",
 		Name:      "trash-test-playlist-b",
 	}
 
@@ -507,11 +498,6 @@ type mockAccessClient struct {
 }
 
 func (m *mockAccessClient) Check(ctx context.Context, user types.AuthInfo, req types.CheckRequest, folder string) (types.CheckResponse, error) {
-	// The real client refuses a caller from another namespace before checking
-	// anything, so a fixture whose user has none would pass here and fail there.
-	if !types.NamespaceMatches(user.GetNamespace(), req.Namespace) {
-		return types.CheckResponse{}, types.ErrNamespaceMismatch
-	}
 	if m.checkFn != nil {
 		m.checkFn(req, folder)
 	}

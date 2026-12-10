@@ -20,11 +20,14 @@ func NewFake() *Fake {
 		wg:      &sync.WaitGroup{},
 	}
 
-	c.wg.Go(func() {
+	c.wg.Add(1)
+
+	go func() {
 		entry := <-c.entries
 		c.Labels = entry.Labels
 		c.Entry = entry.Line
-	})
+		c.wg.Done()
+	}()
 
 	return c
 }

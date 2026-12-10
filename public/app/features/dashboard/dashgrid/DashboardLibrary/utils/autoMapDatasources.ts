@@ -1,5 +1,5 @@
-import { getDataSourceInstanceList, getDataSourceInstanceSettings } from '@grafana/runtime';
-import { type Input } from 'app/features/dashboard-scene/scene/export/exporters';
+import { getDataSourceSrv } from '@grafana/runtime';
+import { type Input } from 'app/features/dashboard/components/DashExportModal/DashboardExporter';
 import { type DashboardInput, type DataSourceInput, InputType } from 'app/features/manage-dashboards/types';
 
 export interface InputMapping {
@@ -33,16 +33,15 @@ export interface AutoMapResult {
  * @param currentDatasourceUid - UID of the datasource selected in "build dashboard" flow
  * @returns Result containing mappings, unmapped inputs, and whether all inputs were mapped
  */
-export async function tryAutoMapDatasources(
-  inputs: DataSourceInput[],
-  currentDatasourceUid: string
-): Promise<AutoMapResult> {
+export function tryAutoMapDatasources(inputs: DataSourceInput[], currentDatasourceUid: string): AutoMapResult {
   const mappings: InputMapping[] = [];
   const unmappedDsInputs: DataSourceInput[] = [];
 
   for (const input of inputs) {
-    const allCompatible = await getDataSourceInstanceList({ type: input.pluginId });
-    const compatibleDs = allCompatible.filter((ds) => ds.uid);
+    // Get all datasources compatible with this input's plugin type
+    const compatibleDs = getDataSourceSrv()
+      .getList({ type: input.pluginId })
+      .filter((ds) => ds.uid);
 
     let selectedDs: string | undefined;
 
@@ -53,7 +52,7 @@ export async function tryAutoMapDatasources(
     // Option 2: Auto-select if only one option exists AND it's not the current datasource's type
     // (example: only auto-select if we are confident it's the right choice)
     else if (compatibleDs.length === 1) {
-      const currentDs = await getDataSourceInstanceSettings(currentDatasourceUid);
+      const currentDs = getDataSourceSrv().getInstanceSettings(currentDatasourceUid);
 
       // Only auto-select if:
       // - The single option matches the input's plugin type exactly

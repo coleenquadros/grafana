@@ -7,7 +7,7 @@ labels:
     - enterprise
     - oss
     - cloud
-weight: 1000
+weight: 900
 canonical: https://grafana.com/docs/grafana/latest/developer-resources/
 aliases:
   - developers/

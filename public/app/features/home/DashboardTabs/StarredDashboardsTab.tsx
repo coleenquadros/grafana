@@ -1,14 +1,11 @@
 import { css } from '@emotion/css';
 
-import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
-import { useFlagGrafanaGrowthHomepage } from '@grafana/runtime/internal';
-import { Icon, useStyles2 } from '@grafana/ui';
+import { EmptyState, Icon, Stack, useStyles2 } from '@grafana/ui';
 import PageLoader from 'app/core/components/PageLoader/PageLoader';
 import { type DashboardQueryResult, type LocationInfo } from 'app/features/search/service/types';
 import { DashListItem } from 'app/plugins/panel/dashlist/DashListItem';
 
-import { DashboardTabEmptyState } from './DashboardTabEmptyState';
 import { DashboardTabError } from './DashboardTabError';
 
 interface Props {
@@ -17,12 +14,10 @@ interface Props {
   error: Error | undefined;
   retry: () => void;
   foldersByUid: Record<string, LocationInfo>;
-  density?: 'default' | 'compact'; // 'compact' is only used in the homepage redesign
 }
 
-export function StarredDashboardsTab({ dashboards, loading, error, retry, foldersByUid, density }: Props) {
-  const redesignEnabled = useFlagGrafanaGrowthHomepage();
-  const styles = useStyles2(getStyles, redesignEnabled);
+export function StarredDashboardsTab({ dashboards, loading, error, retry, foldersByUid }: Props) {
+  const styles = useStyles2(getStyles);
 
   if (loading) {
     return <PageLoader text={t('home.starred-dashboards-tab.loading', 'Loading starred dashboards...')} />;
@@ -39,15 +34,17 @@ export function StarredDashboardsTab({ dashboards, loading, error, retry, folder
 
   if (dashboards.length === 0) {
     return (
-      <DashboardTabEmptyState
-        message={t('home.starred-dashboards-tab.empty', 'Your starred dashboards will appear here.')}
-        variant="completed"
-        density={density}
-      >
-        <Trans i18nKey="home.starred-dashboards-tab.empty-description">
-          You can star your favorite dashboards by clicking the <Icon name="star" /> from the dashboard page.
-        </Trans>
-      </DashboardTabEmptyState>
+      <Stack grow={1} direction="column" alignItems="center" justifyContent="center">
+        <EmptyState
+          hideImage
+          variant="completed"
+          message={t('home.starred-dashboards-tab.empty', 'Your starred dashboards will appear here.')}
+        >
+          <Trans i18nKey="home.starred-dashboards-tab.empty-description">
+            You can star your favorite dashboards by clicking the <Icon name="star" /> from the dashboard page.
+          </Trans>
+        </EmptyState>
+      </Stack>
     );
   }
 
@@ -63,7 +60,6 @@ export function StarredDashboardsTab({ dashboards, loading, error, retry, folder
             layoutMode="list"
             source="homepage_starredTab"
             onStarChange={retry}
-            density={density}
           />
         </li>
       ))}
@@ -71,10 +67,10 @@ export function StarredDashboardsTab({ dashboards, loading, error, retry, folder
   );
 }
 
-const getStyles = (theme: GrafanaTheme2, redesign: boolean) => ({
+const getStyles = () => ({
   list: css({
     listStyle: 'none',
-    padding: theme.spacing(0, redesign ? 0 : 0.5),
+    padding: 0,
     margin: 0,
   }),
 });

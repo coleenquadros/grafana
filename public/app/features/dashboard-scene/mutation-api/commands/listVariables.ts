@@ -1,10 +1,9 @@
 /**
  * LIST_VARIABLES command
  *
- * List template variables for a scope (dashboard or row/tab section) in v2beta1 VariableKind format.
+ * List all template variables in the current dashboard in v2beta1 VariableKind format.
+ * Returns an ordered array matching the dashboard schema variable ordering.
  */
-
-import type * as z from 'zod';
 
 import { SceneVariableSet } from '@grafana/scenes';
 
@@ -12,13 +11,8 @@ import { sceneVariablesSetToSchemaV2Variables } from '../../serialization/sceneV
 
 import { payloads } from './schemas';
 import { readOnly, type MutationCommand } from './types';
-import { resolveVariableScope } from './variableScope';
 
-const listVariablesPayloadSchema = payloads.listVariables;
-
-type ListVariablesPayload = z.infer<typeof listVariablesPayloadSchema>;
-
-export const listVariablesCommand: MutationCommand<ListVariablesPayload> = {
+export const listVariablesCommand: MutationCommand<Record<string, never>> = {
   name: 'LIST_VARIABLES',
   description: payloads.listVariables.description ?? '',
 
@@ -26,18 +20,15 @@ export const listVariablesCommand: MutationCommand<ListVariablesPayload> = {
   permission: readOnly,
   readOnly: true,
 
-  handler: async (payload, context) => {
+  handler: async (_payload, context) => {
     const { scene } = context;
 
     try {
-      const effectiveParentPath = payload.parentPath ?? '/';
-      const { scopeOwner } = resolveVariableScope(scene, effectiveParentPath);
-
-      const varSet = scopeOwner.state.$variables;
+      const varSet = scene.state.$variables;
       if (!varSet || !(varSet instanceof SceneVariableSet)) {
         return {
           success: true,
-          data: { variables: [], scopePath: effectiveParentPath },
+          data: { variables: [] },
           changes: [],
         };
       }
@@ -46,7 +37,7 @@ export const listVariablesCommand: MutationCommand<ListVariablesPayload> = {
 
       return {
         success: true,
-        data: { variables, scopePath: effectiveParentPath },
+        data: { variables },
         changes: [],
       };
     } catch (error) {

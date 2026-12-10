@@ -11,8 +11,6 @@ import { ALL_VARIABLE_VALUE } from 'app/features/variables/constants';
 export interface VariableValuesPreviewProps {
   options: VariableValueOption[];
   staticOptions: VariableValueOption[];
-  pageSize?: number;
-  hideTitle?: boolean;
 }
 
 export const useGetAllVariableOptions = (
@@ -50,50 +48,43 @@ function flattenProperties(properties?: VariableValueOptionProperties, path = ''
   return result;
 }
 
-export function getPropertiesFromOptions(
-  options: VariableValueOption[],
-  staticOptions: VariableValueOption[] = []
-): string[] {
-  const staticValues = new Set(staticOptions?.map((s) => s.value) ?? []);
-  const queryOption = options.find((o) => o.value !== ALL_VARIABLE_VALUE && !staticValues.has(o.value));
-  const flattened = flattenProperties(queryOption?.properties);
-  const keys = Object.keys(flattened).filter((p) => !['value', 'text'].includes(p));
-  return ['value', 'text', ...keys];
-}
-
+// Use the first non-static option which is not the "All" option to derive properties
 export const useGetPropertiesFromOptions = (
   options: VariableValueOption[],
   staticOptions: VariableValueOption[] = []
-) => useMemo(() => getPropertiesFromOptions(options, staticOptions), [options, staticOptions]);
+) =>
+  useMemo(() => {
+    const staticValues = new Set(staticOptions?.map((s) => s.value) ?? []);
+    const queryOption = options.find((o) => o.value !== ALL_VARIABLE_VALUE && !staticValues.has(o.value));
+    const flattened = flattenProperties(queryOption?.properties);
+    const keys = Object.keys(flattened).filter((p) => !['value', 'text'].includes(p));
+    return ['value', 'text', ...keys];
+  }, [options, staticOptions]);
 
-export const VariableValuesPreview = ({ options, staticOptions, pageSize, hideTitle }: VariableValuesPreviewProps) => {
+export const VariableValuesPreview = ({ options, staticOptions }: VariableValuesPreviewProps) => {
   const styles = useStyles2(getStyles);
   const properties = useGetPropertiesFromOptions(options, staticOptions);
   const hasOptions = options.length > 0;
   const displayMultiPropsPreview = hasOptions && properties.length > 2;
 
   return (
-    <div className={styles.previewContainer}>
-      {!hideTitle && (
-        <Text variant="bodySmall" weight="medium">
-          <Trans
-            i18nKey="dashboard-scene.variable-values-preview.preview-of-values"
-            values={{ count: options.length }}
-            tOptions={{
-              defaultValue_one: 'Preview of values ({{count}})',
-              defaultValue_other: 'Preview of values ({{count}})',
-            }}
-          >
-            Preview of values ({'{{count}}'})
-          </Trans>
-        </Text>
-      )}
-      {hasOptions && displayMultiPropsPreview && (
-        <VariableValuesWithPropsPreview options={options} properties={properties} pageSize={pageSize} />
-      )}
-      {hasOptions && !displayMultiPropsPreview && (
-        <VariableValuesWithoutPropsPreview options={options} pageSize={pageSize} />
-      )}
+    <div className={styles.previewContainer} style={{ gap: '8px' }}>
+      <Text variant="bodySmall" weight="medium">
+        <Trans
+          i18nKey="dashboard-scene.variable-values-preview.preview-of-values"
+          values={{ count: options.length }}
+          tOptions={{
+            defaultValue_one: 'Preview of values ({{count}})',
+            defaultValue_other: 'Preview of values ({{count}})',
+          }}
+        >
+          Preview of values ({'{{count}}'})
+        </Trans>
+        {hasOptions && displayMultiPropsPreview && (
+          <VariableValuesWithPropsPreview options={options} properties={properties} />
+        )}
+        {hasOptions && !displayMultiPropsPreview && <VariableValuesWithoutPropsPreview options={options} />}
+      </Text>
     </div>
   );
 };
@@ -101,11 +92,9 @@ export const VariableValuesPreview = ({ options, staticOptions, pageSize, hideTi
 function VariableValuesWithPropsPreview({
   options,
   properties,
-  pageSize,
 }: {
   options: VariableValueOption[];
   properties: string[];
-  pageSize?: number;
 }) {
   const styles = useStyles2(getStyles);
 
@@ -133,7 +122,7 @@ function VariableValuesWithPropsPreview({
         columns={columns}
         data={data}
         getRowId={(r) => JSON.stringify(r)}
-        pageSize={Number(pageSize) > 0 ? Number(pageSize) : 8}
+        pageSize={8}
       />
     </div>
   );
@@ -141,22 +130,14 @@ function VariableValuesWithPropsPreview({
 const sanitizeKey = (key: string) => key.replace(/\./g, '__dot__');
 const unsanitizeKey = (key: string) => key.replace(/__dot__/g, '.');
 
-const DEFAULT_PAGE_SIZE = 20;
-
-function VariableValuesWithoutPropsPreview({
-  options,
-  pageSize,
-}: {
-  options: VariableValueOption[];
-  pageSize?: number;
-}) {
+function VariableValuesWithoutPropsPreview({ options }: { options: VariableValueOption[] }) {
   const styles = useStyles2(getStyles);
-  const [previewLimit, setPreviewLimit] = useState(Number(pageSize) > 0 ? Number(pageSize) : DEFAULT_PAGE_SIZE);
+  const [previewLimit, setPreviewLimit] = useState(20);
   const [previewOptions, setPreviewOptions] = useState<VariableValueOption[]>([]);
   const showMoreOptions = useCallback(
     (event: MouseEvent) => {
       event.preventDefault();
-      setPreviewLimit(previewLimit + DEFAULT_PAGE_SIZE);
+      setPreviewLimit(previewLimit + 20);
     },
     [previewLimit, setPreviewLimit]
   );
@@ -191,6 +172,7 @@ function getStyles(theme: GrafanaTheme2) {
       display: 'flex',
       flexDirection: 'column',
       gap: theme.spacing(1),
+      marginTop: theme.spacing(2),
     }),
     optionContainer: css({
       marginLeft: theme.spacing(0.5),

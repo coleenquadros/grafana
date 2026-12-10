@@ -14,7 +14,6 @@ interface Props {
   hideControlsMenuOption?: boolean;
   topPlacementLabel?: string;
   minWidth?: number;
-  disabled?: boolean;
 }
 
 export function VariableDisplaySelect({
@@ -24,7 +23,6 @@ export function VariableDisplaySelect({
   hideControlsMenuOption = false,
   topPlacementLabel,
   minWidth = 52,
-  disabled = false,
 }: PropsWithChildren<Props>) {
   const displayId = useId();
   const resolvedTopPlacementLabel = topPlacementLabel ? topPlacementLabel : getDefaultTopPlacementLabel();
@@ -36,11 +34,15 @@ export function VariableDisplaySelect({
       },
       {
         value: VariableHide.hideLabel,
-        label: t('dashboard.sidebar.variable.display-options.label-hidden', '{{placement}}, label hidden', {
-          placement: resolvedTopPlacementLabel,
-        }),
+        label: t(
+          'dashboard-scene.variable-display-select.options.top-placement-hidden-label.label',
+          '{{placement}}, label hidden',
+          {
+            placement: resolvedTopPlacementLabel,
+          }
+        ),
         description: t(
-          'dashboard.sidebar.variable.display-options.label-hidden-description',
+          'dashboard-scene.variable-display-select.options.top-placement-hidden-label.description',
           '{{placement}}, but without showing the name of variable',
           { placement: resolvedTopPlacementLabel }
         ),
@@ -49,9 +51,9 @@ export function VariableDisplaySelect({
         ? [
             {
               value: VariableHide.inControlsMenu,
-              label: t('dashboard.sidebar.variable.display-options.controls-menu', 'Controls menu'),
+              label: t('dashboard-scene.variable-display-select.options.controls-menu.label', 'Controls menu'),
               description: t(
-                'dashboard.sidebar.variable.display-options.controls-menu-description',
+                'dashboard-scene.variable-display-select.options.controls-menu.description',
                 'Visible when the controls menu is open'
               ),
             },
@@ -59,8 +61,11 @@ export function VariableDisplaySelect({
         : []),
       {
         value: VariableHide.hideVariable,
-        label: t('dashboard.sidebar.variable.display-options.hidden', 'Hidden'),
-        description: t('dashboard.sidebar.variable.display-options.hidden-description', 'Only visible in edit mode'),
+        label: t('dashboard-scene.variable-display-select.options.hidden.label', 'Hidden'),
+        description: t(
+          'dashboard-scene.variable-display-select.options.hidden.description',
+          'Only visible in edit mode'
+        ),
       },
     ],
     [hideControlsMenuOption, resolvedTopPlacementLabel]
@@ -73,14 +78,13 @@ export function VariableDisplaySelect({
   }
 
   return (
-    <Field label={t('dashboard.sidebar.variable.display', 'Display')} noMargin>
+    <Field label={t('dashboard-scene.variable-display-select.label', 'Display')} noMargin>
       <Combobox
         id={displayId}
         data-testid={selectors.pages.Dashboard.Settings.Variables.Edit.General.generalDisplaySelect}
         options={OPTIONS}
         onChange={(option) => option && onChange(option.value)}
         value={value}
-        disabled={disabled}
         width="auto"
         minWidth={minWidth}
       />

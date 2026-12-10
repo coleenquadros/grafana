@@ -1,27 +1,25 @@
 import { skipToken } from '@reduxjs/toolkit/query/react';
-import { useState } from 'react';
 import { useParams } from 'react-router-dom-v5-compat';
 
-import { textUtil } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { isFetchError } from '@grafana/runtime';
-import { Card, Collapse, EmptyState, Stack, Text, TextLink } from '@grafana/ui';
+import { Alert, Card, EmptyState, Stack, Text, TextLink } from '@grafana/ui';
 import { useGetConnectionRepositoriesQuery, useListRepositoryQuery } from 'app/api/clients/provisioning/v0alpha1';
 import { Page } from 'app/core/components/Page/Page';
 
 import { CONNECTIONS_URL, PROVISIONING_URL } from '../constants';
 import { useConnectionStatus } from '../hooks/useConnectionStatus';
 import { type ExternalRepository } from '../types';
-import { canListRepositories } from '../utils/connectionOAuth';
 
 import { ConnectionForm } from './ConnectionForm';
 
 export default function ConnectionFormPage() {
   const { name = '' } = useParams();
   const isCreate = !name;
-  const [availableReposOpen, setAvailableReposOpen] = useState(false);
 
-  const { connection, isLoading, isError, error } = useConnectionStatus(isCreate ? undefined : name);
+  const { connection, isLoading, isError, error, isDisconnected, disconnectMessage } = useConnectionStatus(
+    isCreate ? undefined : name
+  );
 
   // Grafana repositories that use this connection
   const connectedReposQuery = useListRepositoryQuery(
@@ -30,12 +28,11 @@ export default function ConnectionFormPage() {
   const connectedRepos = connectedReposQuery.data?.items ?? [];
 
   // Available external repositories from the provider
-  const availableReposQuery = useGetConnectionRepositoriesQuery(
-    isCreate || !connection || !canListRepositories(connection.spec?.type) ? skipToken : { name }
-  );
+  const availableReposQuery = useGetConnectionRepositoriesQuery(isCreate ? skipToken : { name });
   const availableRepos = availableReposQuery.data?.items ?? [];
 
   const notFound = !isCreate && isError && isFetchError(error) && error.status === 404;
+  const showDisconnectMessage = disconnectMessage && !connection?.status?.fieldErrors?.length;
 
   const pageTitle = isCreate
     ? t('provisioning.connection-form.page-title-create', 'Create connection')
@@ -65,7 +62,20 @@ export default function ConnectionFormPage() {
             </TextLink>
           </EmptyState>
         ) : (
-          <ConnectionForm data={isCreate ? undefined : connection}>
+          <Stack direction="column" gap={2}>
+            {isDisconnected && (
+              <Alert
+                severity="error"
+                title={t('provisioning.connection.disconnected-title', 'Connection is disconnected')}
+              >
+                <Trans i18nKey="provisioning.connection.disconnected-message">
+                  This GitHub App connection has lost access. The app may have been uninstalled or the repository access
+                  was revoked.
+                </Trans>
+                {/* Field errors are shown inline in the form */}
+                {showDisconnectMessage && <Text element="p">{disconnectMessage}</Text>}
+              </Alert>
+            )}
             {!isCreate && connectedRepos.length > 0 && (
               <div style={{ maxWidth: 700 }}>
                 <Card noMargin>
@@ -87,44 +97,33 @@ export default function ConnectionFormPage() {
               </div>
             )}
 
-            {!isCreate && (availableReposQuery.isLoading || availableRepos.length > 0) && (
+            {!isCreate && availableRepos.length > 0 && (
               <div style={{ maxWidth: 700 }}>
-                <Collapse
-                  label={
-                    availableReposQuery.isLoading
-                      ? t('provisioning.connection-form.available-repositories-loading', 'Loading repositories...')
-                      : t('provisioning.connection-form.available-repositories-count', '', {
-                          count: availableRepos.length,
-                          defaultValue_one: 'This connection has access to {{count}} repository',
-                          defaultValue_other: 'This connection has access to {{count}} repositories',
-                        })
-                  }
-                  loading={availableReposQuery.isLoading}
-                  isOpen={availableReposOpen && !availableReposQuery.isLoading}
-                  onToggle={() => {
-                    if (!availableReposQuery.isLoading) {
-                      setAvailableReposOpen(!availableReposOpen);
-                    }
-                  }}
-                >
-                  <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+                <Card noMargin>
+                  <Card.Heading>
+                    <Trans i18nKey="provisioning.connection-form.available-repositories">
+                      This connection has access to the following repositories
+                    </Trans>
+                  </Card.Heading>
+                  <Card.Description>
                     <Stack direction="column" gap={0.5}>
-                      {availableRepos.map((repo: ExternalRepository, index: number) => {
-                        const label = repo.owner && repo.name ? `${repo.owner}/${repo.name}` : repo.name || repo.owner;
-                        return repo.url ? (
-                          <TextLink key={label || index} href={textUtil.sanitizeUrl(repo.url)} external>
-                            {label || repo.url}
+                      {availableRepos.map((repo: ExternalRepository, index: number) =>
+                        repo.url ? (
+                          <TextLink key={repo.name || index} href={repo.url} external>
+                            {repo.name || repo.url}
                           </TextLink>
                         ) : (
-                          <Text key={label || index}>{label || 'Unknown'}</Text>
-                        );
-                      })}
+                          <Text key={repo.name || index}>{repo.name || 'Unknown'}</Text>
+                        )
+                      )}
                     </Stack>
-                  </div>
-                </Collapse>
+                  </Card.Description>
+                </Card>
               </div>
             )}
-          </ConnectionForm>
+
+            <ConnectionForm data={isCreate ? undefined : connection} />
+          </Stack>
         )}
       </Page.Contents>
     </Page>

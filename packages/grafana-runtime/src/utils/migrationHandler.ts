@@ -7,7 +7,7 @@ import { getBackendSrv } from '../services';
 import { DataSourceWithBackend } from './DataSourceWithBackend';
 
 /**
- * @alpha Plugins implementing MigrationHandler interface will automatically have their queries migrated.
+ * @alpha Experimental: Plugins implementing MigrationHandler interface will automatically have their queries migrated.
  */
 export interface MigrationHandler {
   hasBackendMigration: boolean;
@@ -19,6 +19,11 @@ export function isMigrationHandler(object: unknown): object is MigrationHandler 
 }
 
 async function postMigrateRequest<TQuery extends DataQuery>(queries: TQuery[]): Promise<TQuery[]> {
+  if (!(config.featureToggles.grafanaAPIServerWithExperimentalAPIs || config.featureToggles.datasourceAPIServers)) {
+    console.warn('migrateQuery is only available with the experimental API server');
+    return queries;
+  }
+
   // Obtaining the GroupName from the plugin ID as done in the backend, this is temporary until we have a better way to obtain it
   // https://github.com/grafana/grafana/blob/e013cd427cb0457177e11f19ebd30bc523b36c76/pkg/plugins/apiserver.go#L10
   const dsnameURL = queries[0].datasource?.type?.replace(/^(grafana-)?(.*?)(-datasource)?$/, '$2');
@@ -39,7 +44,7 @@ async function postMigrateRequest<TQuery extends DataQuery>(queries: TQuery[]): 
 }
 
 /**
- * @alpha Calls migration endpoint with one query.
+ * @alpha Experimental: Calls migration endpoint with one query. Requires grafanaAPIServerWithExperimentalAPIs or datasourceAPIServers feature toggle.
  */
 export async function migrateQuery<TQuery extends DataQuery>(
   datasource: MigrationHandler,
@@ -53,7 +58,7 @@ export async function migrateQuery<TQuery extends DataQuery>(
 }
 
 /**
- * @alpha Calls migration endpoint with multiple queries.
+ * @alpha Experimental: Calls migration endpoint with multiple queries. Requires grafanaAPIServerWithExperimentalAPIs or datasourceAPIServers feature toggle.
  */
 export async function migrateRequest<TQuery extends DataQuery>(
   datasource: MigrationHandler,

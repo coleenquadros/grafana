@@ -363,7 +363,8 @@ func schema_pkg_apis_dashboard_v2_DashboardAction(ref common.ReferenceCallback) 
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardActionVariable{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardActionVariable{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -451,8 +452,9 @@ func schema_pkg_apis_dashboard_v2_DashboardAdHocFilterWithLabels(ref common.Refe
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -470,8 +472,9 @@ func schema_pkg_apis_dashboard_v2_DashboardAdHocFilterWithLabels(ref common.Refe
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -531,8 +534,9 @@ func schema_pkg_apis_dashboard_v2_DashboardAdhocVariableKind(ref common.Referenc
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -578,7 +582,8 @@ func schema_pkg_apis_dashboard_v2_DashboardAdhocVariableSpec(ref common.Referenc
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardAdHocFilterWithLabels{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardAdHocFilterWithLabels{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -590,7 +595,8 @@ func schema_pkg_apis_dashboard_v2_DashboardAdhocVariableSpec(ref common.Referenc
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardAdHocFilterWithLabels{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardAdHocFilterWithLabels{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -602,7 +608,8 @@ func schema_pkg_apis_dashboard_v2_DashboardAdhocVariableSpec(ref common.Referenc
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardMetricFindValue{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardMetricFindValue{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -716,8 +723,9 @@ func schema_pkg_apis_dashboard_v2_DashboardAnnotationPanelFilter(ref common.Refe
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"number"},
-										Format: "double",
+										Default: 0,
+										Type:    []string{"integer"},
+										Format:  "int64",
 									},
 								},
 							},
@@ -824,7 +832,8 @@ func schema_pkg_apis_dashboard_v2_DashboardAnnotationQuerySpec(ref common.Refere
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardAnnotationEventFieldMapping{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardAnnotationEventFieldMapping{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -902,12 +911,6 @@ func schema_pkg_apis_dashboard_v2_DashboardAutoGridLayoutItemSpec(ref common.Ref
 					"conditionalRendering": {
 						SchemaProps: spec.SchemaProps{
 							Ref: ref(DashboardConditionalRenderingGroupKind{}.OpenAPIModelName()),
-						},
-					},
-					"fitContent": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"boolean"},
-							Format: "",
 						},
 					},
 				},
@@ -1015,49 +1018,14 @@ func schema_pkg_apis_dashboard_v2_DashboardAutoGridLayoutSpec(ref common.Referen
 							Format: "",
 						},
 					},
-					"fitContent": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"boolean"},
-							Format: "",
-						},
-					},
-					"minHeightMode": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-					"minHeight": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"number"},
-							Format: "double",
-						},
-					},
-					"maxHeightMode": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-					"maxHeight": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"number"},
-							Format: "double",
-						},
-					},
-					"matchRowHeights": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"boolean"},
-							Format: "",
-						},
-					},
 					"items": {
 						SchemaProps: spec.SchemaProps{
 							Type: []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardAutoGridLayoutItemKind{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardAutoGridLayoutItemKind{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -1576,7 +1544,8 @@ func schema_pkg_apis_dashboard_v2_DashboardCustomVariableSpec(ref common.Referen
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardVariableOption{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardVariableOption{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -1708,8 +1677,9 @@ func schema_pkg_apis_dashboard_v2_DashboardDashboardLink(ref common.ReferenceCal
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -1836,8 +1806,9 @@ func schema_pkg_apis_dashboard_v2_DashboardDataQueryKind(ref common.ReferenceCal
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -1977,7 +1948,8 @@ func schema_pkg_apis_dashboard_v2_DashboardDatasourceVariableSpec(ref common.Ref
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardVariableOption{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardVariableOption{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -2140,8 +2112,9 @@ func schema_pkg_apis_dashboard_v2_DashboardFetchOptions(ref common.ReferenceCall
 										Items: &spec.SchemaOrArray{
 											Schema: &spec.Schema{
 												SchemaProps: spec.SchemaProps{
-													Type:   []string{"string"},
-													Format: "",
+													Default: "",
+													Type:    []string{"string"},
+													Format:  "",
 												},
 											},
 										},
@@ -2160,8 +2133,9 @@ func schema_pkg_apis_dashboard_v2_DashboardFetchOptions(ref common.ReferenceCall
 										Items: &spec.SchemaOrArray{
 											Schema: &spec.Schema{
 												SchemaProps: spec.SchemaProps{
-													Type:   []string{"string"},
-													Format: "",
+													Default: "",
+													Type:    []string{"string"},
+													Format:  "",
 												},
 											},
 										},
@@ -2195,13 +2169,6 @@ func schema_pkg_apis_dashboard_v2_DashboardFieldColor(ref common.ReferenceCallba
 					"fixedColor": {
 						SchemaProps: spec.SchemaProps{
 							Description: "The fixed color value for fixed or shades color modes.",
-							Type:        []string{"string"},
-							Format:      "",
-						},
-					},
-					"gradientColorTo": {
-						SchemaProps: spec.SchemaProps{
-							Description: "The end color for the gradient color mode (smallest value). Only used when mode is gradient.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -2343,7 +2310,8 @@ func schema_pkg_apis_dashboard_v2_DashboardFieldConfig(ref common.ReferenceCallb
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardAction{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardAction{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -2414,7 +2382,8 @@ func schema_pkg_apis_dashboard_v2_DashboardFieldConfigSource(ref common.Referenc
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardV2FieldConfigSourceOverrides{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardV2FieldConfigSourceOverrides{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -2620,7 +2589,8 @@ func schema_pkg_apis_dashboard_v2_DashboardGridLayoutSpec(ref common.ReferenceCa
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardGridLayoutItemKind{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardGridLayoutItemKind{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -2663,8 +2633,9 @@ func schema_pkg_apis_dashboard_v2_DashboardGroupByVariableKind(ref common.Refere
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -2721,7 +2692,8 @@ func schema_pkg_apis_dashboard_v2_DashboardGroupByVariableSpec(ref common.Refere
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardVariableOption{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardVariableOption{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -2811,8 +2783,9 @@ func schema_pkg_apis_dashboard_v2_DashboardInfinityOptions(ref common.ReferenceC
 										Items: &spec.SchemaOrArray{
 											Schema: &spec.Schema{
 												SchemaProps: spec.SchemaProps{
-													Type:   []string{"string"},
-													Format: "",
+													Default: "",
+													Type:    []string{"string"},
+													Format:  "",
 												},
 											},
 										},
@@ -2838,8 +2811,9 @@ func schema_pkg_apis_dashboard_v2_DashboardInfinityOptions(ref common.ReferenceC
 										Items: &spec.SchemaOrArray{
 											Schema: &spec.Schema{
 												SchemaProps: spec.SchemaProps{
-													Type:   []string{"string"},
-													Format: "",
+													Default: "",
+													Type:    []string{"string"},
+													Format:  "",
 												},
 											},
 										},
@@ -2917,7 +2891,8 @@ func schema_pkg_apis_dashboard_v2_DashboardIntervalVariableSpec(ref common.Refer
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardVariableOption{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardVariableOption{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -3129,7 +3104,8 @@ func schema_pkg_apis_dashboard_v2_DashboardList(ref common.ReferenceCallback) co
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(Dashboard{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(Dashboard{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -3252,8 +3228,7 @@ func schema_pkg_apis_dashboard_v2_DashboardPanelKindOrLibraryPanelKind(ref commo
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "Supported dashboard elements |* more element types in the future",
-				Type:        []string{"object"},
+				Type: []string{"object"},
 				Properties: map[string]spec.Schema{
 					"PanelKind": {
 						SchemaProps: spec.SchemaProps{
@@ -3358,16 +3333,9 @@ func schema_pkg_apis_dashboard_v2_DashboardPanelSpec(ref common.ReferenceCallbac
 					},
 					"description": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Shown in a info icon tooltip next to panel title",
-							Type:        []string{"string"},
-							Format:      "",
-						},
-					},
-					"subtitle": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Shown in a sub header below the title.",
-							Type:        []string{"string"},
-							Format:      "",
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
 						},
 					},
 					"links": {
@@ -3376,7 +3344,8 @@ func schema_pkg_apis_dashboard_v2_DashboardPanelSpec(ref common.ReferenceCallbac
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardDataLink{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardDataLink{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -3401,7 +3370,7 @@ func schema_pkg_apis_dashboard_v2_DashboardPanelSpec(ref common.ReferenceCallbac
 						},
 					},
 				},
-				Required: []string{"id", "title", "links", "data", "vizConfig"},
+				Required: []string{"id", "title", "description", "links", "data", "vizConfig"},
 			},
 		},
 		Dependencies: []string{
@@ -3470,7 +3439,8 @@ func schema_pkg_apis_dashboard_v2_DashboardQueryGroupSpec(ref common.ReferenceCa
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardPanelQueryKind{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardPanelQueryKind{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -3482,7 +3452,8 @@ func schema_pkg_apis_dashboard_v2_DashboardQueryGroupSpec(ref common.ReferenceCa
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardTransformationKind{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardTransformationKind{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -3510,12 +3481,6 @@ func schema_pkg_apis_dashboard_v2_DashboardQueryOptionsSpec(ref common.Reference
 				Type: []string{"object"},
 				Properties: map[string]spec.Schema{
 					"timeFrom": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-					"timeTo": {
 						SchemaProps: spec.SchemaProps{
 							Type:   []string{"string"},
 							Format: "",
@@ -3748,7 +3713,8 @@ func schema_pkg_apis_dashboard_v2_DashboardQueryVariableSpec(ref common.Referenc
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardVariableOption{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardVariableOption{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -3793,7 +3759,8 @@ func schema_pkg_apis_dashboard_v2_DashboardQueryVariableSpec(ref common.Referenc
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardVariableOption{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardVariableOption{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -4058,24 +4025,12 @@ func schema_pkg_apis_dashboard_v2_DashboardRowsLayoutRowSpec(ref common.Referenc
 							},
 						},
 					},
-					"annotations": {
-						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
-							Items: &spec.SchemaOrArray{
-								Schema: &spec.Schema{
-									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardAnnotationQueryKind{}.OpenAPIModelName()),
-									},
-								},
-							},
-						},
-					},
 				},
 				Required: []string{"layout"},
 			},
 		},
 		Dependencies: []string{
-			DashboardAnnotationQueryKind{}.OpenAPIModelName(), DashboardConditionalRenderingGroupKind{}.OpenAPIModelName(), DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{}.OpenAPIModelName(), DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind{}.OpenAPIModelName(), DashboardRowRepeatOptions{}.OpenAPIModelName()},
+			DashboardConditionalRenderingGroupKind{}.OpenAPIModelName(), DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{}.OpenAPIModelName(), DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind{}.OpenAPIModelName(), DashboardRowRepeatOptions{}.OpenAPIModelName()},
 	}
 }
 
@@ -4091,7 +4046,8 @@ func schema_pkg_apis_dashboard_v2_DashboardRowsLayoutSpec(ref common.ReferenceCa
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardRowsLayoutRowKind{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardRowsLayoutRowKind{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -4118,7 +4074,8 @@ func schema_pkg_apis_dashboard_v2_DashboardSpec(ref common.ReferenceCallback) co
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardAnnotationQueryKind{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardAnnotationQueryKind{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -4171,7 +4128,8 @@ func schema_pkg_apis_dashboard_v2_DashboardSpec(ref common.ReferenceCallback) co
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardDashboardLink{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardDashboardLink{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -4206,8 +4164,9 @@ func schema_pkg_apis_dashboard_v2_DashboardSpec(ref common.ReferenceCallback) co
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -4321,8 +4280,9 @@ func schema_pkg_apis_dashboard_v2_DashboardStringOrArrayOfString(ref common.Refe
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -4527,7 +4487,8 @@ func schema_pkg_apis_dashboard_v2_DashboardTabsLayoutSpec(ref common.ReferenceCa
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardTabsLayoutTabKind{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardTabsLayoutTabKind{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -4609,24 +4570,12 @@ func schema_pkg_apis_dashboard_v2_DashboardTabsLayoutTabSpec(ref common.Referenc
 							},
 						},
 					},
-					"annotations": {
-						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
-							Items: &spec.SchemaOrArray{
-								Schema: &spec.Schema{
-									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardAnnotationQueryKind{}.OpenAPIModelName()),
-									},
-								},
-							},
-						},
-					},
 				},
 				Required: []string{"layout"},
 			},
 		},
 		Dependencies: []string{
-			DashboardAnnotationQueryKind{}.OpenAPIModelName(), DashboardConditionalRenderingGroupKind{}.OpenAPIModelName(), DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{}.OpenAPIModelName(), DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind{}.OpenAPIModelName(), DashboardTabRepeatOptions{}.OpenAPIModelName()},
+			DashboardConditionalRenderingGroupKind{}.OpenAPIModelName(), DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{}.OpenAPIModelName(), DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind{}.OpenAPIModelName(), DashboardTabRepeatOptions{}.OpenAPIModelName()},
 	}
 }
 
@@ -4739,13 +4688,6 @@ func schema_pkg_apis_dashboard_v2_DashboardThreshold(ref common.ReferenceCallbac
 							Format:      "double",
 						},
 					},
-					"valueExpr": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Optional dashboard-variable expression (e.g. `$myVar`) resolved at render time; `value` is the numeric fallback when the expression cannot be resolved to a single finite number.",
-							Type:        []string{"string"},
-							Format:      "",
-						},
-					},
 					"color": {
 						SchemaProps: spec.SchemaProps{
 							Default: "",
@@ -4779,7 +4721,8 @@ func schema_pkg_apis_dashboard_v2_DashboardThresholdsConfig(ref common.Reference
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardThreshold{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardThreshold{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -4873,8 +4816,9 @@ func schema_pkg_apis_dashboard_v2_DashboardTimeSettingsSpec(ref common.Reference
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -4887,7 +4831,8 @@ func schema_pkg_apis_dashboard_v2_DashboardTimeSettingsSpec(ref common.Reference
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardTimeRangeOption{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardTimeRangeOption{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -4975,13 +4920,6 @@ func schema_pkg_apis_dashboard_v2_DashboardTransformationSpec(ref common.Referen
 				Description: "Transformations allow to manipulate data returned by a query before the system applies a visualization. Using transformations you can: rename fields, join time series data, perform mathematical operations across queries, use the output of one transformation as the input to another transformation, etc.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
-					"refId": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Unique identifier of the instance of the transformer",
-							Type:        []string{"string"},
-							Format:      "",
-						},
-					},
 					"disabled": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Disabled transformations are skipped",
@@ -5097,7 +5035,8 @@ func schema_pkg_apis_dashboard_v2_DashboardV2FieldConfigSourceOverrides(ref comm
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardDynamicConfigValue{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardDynamicConfigValue{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -5248,7 +5187,8 @@ func schema_pkg_apis_dashboard_v2_DashboardValueMap(ref common.ReferenceCallback
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(DashboardValueMappingResult{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(DashboardValueMappingResult{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -5372,8 +5312,9 @@ func schema_pkg_apis_dashboard_v2_DashboardVariableOption(ref common.ReferenceCa
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},

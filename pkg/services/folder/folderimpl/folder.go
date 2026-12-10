@@ -14,7 +14,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	dashboardv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
-	dashboardv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	folderv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -33,7 +32,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
-const FULLPATH_SEPARATOR = '/'
+const FULLPATH_SEPARATOR = "/"
 
 var (
 	_ folder.Service = (*Service)(nil)
@@ -48,7 +47,6 @@ type Service struct {
 	maxNestedFolderDepth   int
 	dashboardK8sClient     client.K8sHandler
 	publicDashboardService publicdashboards.ServiceWrapper
-	variableK8sClient      client.K8sHandler
 
 	mutex    sync.RWMutex
 	registry map[string]folder.RegistryService
@@ -104,15 +102,6 @@ func ProvideService(
 		resourceClient,
 	)
 	srv.dashboardK8sClient = dashHandler
-
-	variableHandler := client.NewK8sHandler(
-		request.GetNamespaceMapper(cfg),
-		dashboardv2beta1.VariableResourceInfo.GroupVersionResource(),
-		restConfig.GetRestConfig,
-		userService,
-		resourceClient,
-	)
-	srv.variableK8sClient = variableHandler
 
 	return srv
 }
@@ -208,9 +197,6 @@ func (s *Service) getAvailableNonRootFolders(ctx context.Context, q *folder.GetC
 		SignedInUser:     q.SignedInUser,
 		OrderByTitle:     true,
 		WithFullpathUIDs: true,
-		// Only UID/ParentUID/FullpathUIDs are used below; serve from the search
-		// index rather than a full-object folder list.
-		MetadataOnly: true,
 	})
 	if err != nil {
 		return nil, folder.ErrInternal.Errorf("failed to fetch subfolders: %w", err)
@@ -244,8 +230,8 @@ func (s *Service) deduplicateAvailableFolders(ctx context.Context, folders []*fo
 		if !isSubfolder {
 			// Get parents UIDs
 			parentUIDs := make([]string, 0)
-			pathUIDs := strings.SplitSeq(f.FullpathUIDs, "/")
-			for p := range pathUIDs {
+			pathUIDs := strings.Split(f.FullpathUIDs, "/")
+			for _, p := range pathUIDs {
 				if p != "" && p != f.UID {
 					parentUIDs = append(parentUIDs, p)
 				}
@@ -280,56 +266,38 @@ func (s *Service) deleteChildrenInFolder(ctx context.Context, orgID int64, folde
 	return nil
 }
 
-// SplitFullpath splits a fullpath into its component titles on unescaped
-// FULLPATH_SEPARATOR characters. It unescapes the escape sequences within each
-// title (\\ -> \ and \/ -> /), so it is the inverse of the escaping applied when
-// a fullpath is built. A backslash that does not form one of those sequences
-// (including a trailing backslash) is treated as a literal character and left
-// untouched, so legacy, unescaped provisioning paths such as "team\ops" pass
-// through unchanged. The resulting array does not contain empty strings.
+// SplitFullpath splits a string into an array of strings using the FULLPATH_SEPARATOR as the delimiter.
+// It handles escape characters by appending the separator and the new string if the current string ends with an escape character.
+// The resulting array does not contain empty strings.
 func SplitFullpath(s string) []string {
-	result := make([]string, 0)
-	var current strings.Builder
+	splitStrings := strings.Split(s, FULLPATH_SEPARATOR)
 
-	escaped := false
-	for _, r := range s {
-		switch {
-		case escaped:
-			// Only "\\" and "\/" are escape sequences. Any other backslash is a literal
-			// character (e.g. legacy unescaped titles such as "team\ops"), so preserve it.
-			if r != '\\' && r != FULLPATH_SEPARATOR {
-				current.WriteRune('\\')
+	result := make([]string, 0)
+	current := ""
+
+	for _, str := range splitStrings {
+		if strings.HasSuffix(current, "\\") {
+			// If the current string ends with an escape character, append the separator and the new string
+			current = current[:len(current)-1] + FULLPATH_SEPARATOR + str
+		} else {
+			// If the current string does not end with an escape character, append the current string to the result and start a new current string
+			if current != "" {
+				result = append(result, current)
 			}
-			current.WriteRune(r)
-			escaped = false
-		case r == '\\':
-			escaped = true
-		case r == FULLPATH_SEPARATOR:
-			if current.Len() > 0 {
-				result = append(result, current.String())
-				current.Reset()
-			}
-		default:
-			current.WriteRune(r)
+			current = str
 		}
 	}
 
-	// A trailing backslash is a literal character, not the start of an escape
-	// sequence, so preserve it (e.g. legacy unescaped title "team\").
-	if escaped {
-		current.WriteRune('\\')
+	// Append the last string to the result
+	if current != "" {
+		result = append(result, current)
 	}
 
-	// Add the last string to the result
-	if current.Len() > 0 {
-		result = append(result, current.String())
-	}
 	return result
 }
 
 func toFolderError(err error) error {
-	statusErr := resource.StatusError(resource.AsErrorResult(err))
-	if apierrors.IsForbidden(statusErr) {
+	if apierrors.IsForbidden(err) {
 		return folder.ErrAccessDenied
 	}
 

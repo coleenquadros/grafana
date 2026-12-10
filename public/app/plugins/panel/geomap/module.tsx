@@ -3,7 +3,7 @@ import { t, Trans } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
 import { commonOptionsBuilder } from '@grafana/ui';
 
-import { GeomapPanelWithTheme } from './GeomapPanel';
+import { GeomapPanel } from './GeomapPanel';
 import { LayersEditor } from './editor/LayersEditor';
 import { MapViewEditor } from './editor/MapViewEditor';
 import { VariableNameEditor } from './editor/VariableNameEditor';
@@ -13,7 +13,7 @@ import { defaultMapViewConfig, type Options, TooltipMode } from './panelcfg.gen'
 import { geomapSuggestionsSupplier } from './suggestions';
 import { type GeomapInstanceState } from './types';
 
-export const plugin = new PanelPlugin<Options>(GeomapPanelWithTheme)
+export const plugin = new PanelPlugin<Options>(GeomapPanel)
   .setNoPadding()
   .setPanelChangeHandler(mapPanelChangedHandler)
   .setMigrationHandler(mapMigrationHandler)
@@ -147,10 +147,10 @@ export const plugin = new PanelPlugin<Options>(GeomapPanelWithTheme)
       .addBooleanSwitch({
         category,
         path: 'controls.showAttribution',
-        name: t('geomap.name-show-optional-attribution', 'Show optional attribution'),
+        name: t('geomap.name-show-attribution', 'Show attribution'),
         description: t(
-          'geomap.description-show-optional-attribution',
-          'Show the map source attribution info in the lower right. Attribution required by a layer license is always shown.'
+          'geomap.description-show-attribution',
+          'Show the map source attribution info in the lower right'
         ),
         defaultValue: true,
       })

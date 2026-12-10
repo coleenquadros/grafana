@@ -8,8 +8,14 @@ import { type SaveDashboardOptions } from 'app/features/dashboard/components/Sav
 import { type DashboardScene } from '../scene/DashboardScene';
 
 import { type SaveDashboardDrawer } from './SaveDashboardDrawer';
-import { getSaveDashboardErrorInfo } from './saveErrors';
-import { type DashboardChangeInfo, SaveButton, SaveDashboardErrorAlert } from './shared';
+import {
+  type DashboardChangeInfo,
+  NameAlreadyExistsError,
+  SaveButton,
+  isNameExistsError,
+  isPluginDashboardError,
+  isVersionMismatchError,
+} from './shared';
 import { useSaveDashboard } from './useSaveDashboard';
 
 export interface Props {
@@ -22,38 +28,17 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
   const { hasChanges, hasMigratedToV2, changedSaveModel } = changeInfo;
 
   const { state, onSaveDashboard } = useSaveDashboard(false);
-  const k8sMeta = dashboard.serializer.getK8SMetadata();
   const [options, setOptions] = useState<SaveDashboardOptions>({
     folderUid: dashboard.state.meta.folderUid,
     // we need to set the uid here in order to save the dashboard
     // in schema v2 we don't have the uid in the spec
-    // meta.k8s.annotations is the editor source of truth for the denylist / other client annotations
     k8s: {
-      ...k8sMeta,
-      annotations: {
-        ...k8sMeta?.annotations,
-        ...dashboard.state.meta.k8s?.annotations,
-      },
+      ...dashboard.serializer.getK8SMetadata(),
     },
   });
 
   const onSave = async (overwrite: boolean) => {
-    // Re-merge annotations at save time so denylist edits after the form mounted still persist.
-    const latestK8s = dashboard.serializer.getK8SMetadata();
-    const result = await onSaveDashboard(dashboard, {
-      ...options,
-      k8s: {
-        ...latestK8s,
-        ...options.k8s,
-        annotations: {
-          ...latestK8s?.annotations,
-          ...options.k8s?.annotations,
-          ...dashboard.state.meta.k8s?.annotations,
-        },
-      },
-      rawDashboardJSON: changedSaveModel,
-      overwrite,
-    });
+    const result = await onSaveDashboard(dashboard, { ...options, rawDashboardJSON: changedSaveModel, overwrite });
     if (result.status === 'success') {
       dashboard.closeModal();
       drawer.state.onSaveSuccess?.();
@@ -90,9 +75,7 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
       );
     }
 
-    const errorInfo = getSaveDashboardErrorInfo(error);
-
-    if (errorInfo?.kind === 'version-mismatch') {
+    if (isVersionMismatchError(error)) {
       return (
         <Alert
           title={t(
@@ -106,19 +89,21 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
               Would you still like to save this dashboard?
             </Trans>
           </p>
-          {/* Bare text: a <p> here would stack its bottom margin onto the Box padding below. */}
-          {errorInfo.message}
           <Box paddingTop={2}>
             <Stack alignItems="center">
-              {saveButton(true)}
               {cancelButton}
+              {saveButton(true)}
             </Stack>
           </Box>
         </Alert>
       );
     }
 
-    if (errorInfo?.kind === 'plugin-dashboard') {
+    if (isNameExistsError(error)) {
+      return <NameAlreadyExistsError />;
+    }
+
+    if (isPluginDashboardError(error)) {
       return (
         <Alert
           title={t('dashboard-scene.save-dashboard-form.render-footer.title-plugin-dashboard', 'Plugin dashboard')}
@@ -132,23 +117,30 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
           </p>
           <Box paddingTop={2}>
             <Stack alignItems="center">
-              {saveButton(true)}
               {cancelButton}
+              {saveButton(true)}
             </Stack>
           </Box>
         </Alert>
       );
     }
 
-    // Everything else, `already-exists` included, keeps Save and Cancel. This form has no title or
-    // folder field, so the "pick a different name or folder" alert would be unactionable advice
-    // that also replaced the footer, leaving the user no way to retry.
     return (
       <>
-        {errorInfo && <SaveDashboardErrorAlert info={errorInfo} />}
+        {error && (
+          <Alert
+            title={t(
+              'dashboard-scene.save-dashboard-form.render-footer.title-failed-to-save-dashboard',
+              'Failed to save dashboard'
+            )}
+            severity="error"
+          >
+            <p>{error.message}</p>
+          </Alert>
+        )}
         <Stack alignItems="center">
-          {saveButton(false)}
           {cancelButton}
+          {saveButton(false)}
           {!hasChanges && (
             <div>
               <Trans i18nKey="dashboard-scene.save-dashboard-form.render-footer.no-changes-to-save">
@@ -182,7 +174,7 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
           </p>
         </Alert>
       )}
-      <Field label={t('dashboard-scene.save-dashboard-form.label-message', 'Message')} noMargin>
+      <Field label={t('dashboard-scene.save-dashboard-form.label-message', 'Message')}>
         <TextArea
           aria-label={t('dashboard-scene.save-dashboard-form.aria-label-message', 'message')}
           value={options.message ?? ''}

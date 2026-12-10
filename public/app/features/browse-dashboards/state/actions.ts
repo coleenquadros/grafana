@@ -1,19 +1,19 @@
-import { STARRED_FOLDERS_UID, TEAM_FOLDERS_UID, isRootFolderUID } from 'app/features/search/constants';
+import { TEAM_FOLDERS_UID, isRootFolderUID } from 'app/features/search/constants';
 import { type DashboardViewItem, type DashboardViewItemKind } from 'app/features/search/types';
 import { createAsyncThunk } from 'app/types/store';
 
 import { PAGE_SIZE } from '../api/constants';
-import { listDashboards, listFolders, listStarredFolders, listTeamFolders } from '../api/services';
+import { listDashboards, listFolders, listTeamFolders } from '../api/services';
 import { type DashboardViewItemWithUIItems, type UIDashboardViewItem } from '../types';
-import { reapplyVirtualFolderPrefix, stripVirtualFolderPrefix } from '../utils/dashboards';
+import { addTeamFolderPrefix, removeTeamFolderPrefix } from '../utils/dashboards';
 
 import { findItem } from './utils';
 
-async function listSafe(label: string, load: () => Promise<DashboardViewItem[]>): Promise<DashboardViewItem[]> {
+async function listTeamFoldersSafe() {
   try {
-    return await load();
+    return await listTeamFolders();
   } catch (error) {
-    console.error(`Failed to load ${label}`, error);
+    console.error('Failed to load team folders', error);
     return [];
   }
 }
@@ -45,21 +45,16 @@ interface RefetchChildrenResult {
   lastPageOfKind: boolean;
 }
 
-interface RefreshParentsArgs {
-  kind: DashboardViewItemKind;
-  uids: string[];
-}
-
 export const refreshParents = createAsyncThunk(
   'browseDashboards/refreshParents',
-  async ({ kind, uids }: RefreshParentsArgs, { getState, dispatch }) => {
+  async (uids: string[], { getState, dispatch }) => {
     const { browseDashboards } = getState();
     const { rootItems, childrenByParentUID } = browseDashboards;
     const parentsToRefresh = new Set<string | undefined>();
 
     for (const uid of uids) {
       // find the parent folder uid
-      const item = findItem(rootItems?.items ?? [], childrenByParentUID, kind, uid);
+      const item = findItem(rootItems?.items ?? [], childrenByParentUID, uid);
       parentsToRefresh.add(item?.parentUID);
     }
 
@@ -80,16 +75,11 @@ export const refetchChildren = createAsyncThunk(
   'browseDashboards/refetchChildren',
   async ({ parentUID, pageSize }: RefetchChildrenArgs): Promise<RefetchChildrenResult> => {
     if (parentUID === TEAM_FOLDERS_UID) {
-      const children = await listSafe('team folders', listTeamFolders);
+      const children = await listTeamFoldersSafe();
       return { children, kind: 'dashboard', page: 1, lastPageOfKind: true };
     }
 
-    if (parentUID === STARRED_FOLDERS_UID) {
-      const children = await listSafe('starred folders', listStarredFolders);
-      return { children, kind: 'dashboard', page: 1, lastPageOfKind: true };
-    }
-
-    const strippedUID = parentUID ? stripVirtualFolderPrefix(parentUID) : parentUID;
+    const strippedUID = parentUID ? removeTeamFolderPrefix(parentUID) : parentUID;
     const uid = isRootFolderUID(strippedUID) ? undefined : strippedUID;
 
     // At the moment this will just clear out all loaded children and refetch the first page.
@@ -113,11 +103,12 @@ export const refetchChildren = createAsyncThunk(
       children = children.concat(childDashboards);
     }
 
-    // Propagate the virtual prefix to all descendants so they get independent expand/collapse state
-    if (parentUID && parentUID !== strippedUID) {
+    // Propagate prefix to all descendants so they get independent expand/collapse state
+    const isTeamFolderChild = parentUID !== strippedUID;
+    if (isTeamFolderChild) {
       children = children.map((child) => ({
         ...child,
-        uid: reapplyVirtualFolderPrefix(parentUID, child.uid),
+        uid: addTeamFolderPrefix(removeTeamFolderPrefix(child.uid)),
       }));
     }
 
@@ -142,24 +133,14 @@ export const fetchNextChildrenPage = createAsyncThunk(
       if (collection?.isFullyLoaded) {
         return undefined;
       }
-      const children = await listSafe('team folders', listTeamFolders);
-      return { children, kind: 'dashboard', page: 1, lastPageOfKind: true };
-    }
-
-    if (parentUID === STARRED_FOLDERS_UID) {
-      const state = thunkAPI.getState().browseDashboards;
-      const collection = state.childrenByParentUID[parentUID];
-      if (collection?.isFullyLoaded) {
-        return undefined;
-      }
-      const children = await listSafe('starred folders', listStarredFolders);
+      const children = await listTeamFoldersSafe();
       return { children, kind: 'dashboard', page: 1, lastPageOfKind: true };
     }
 
     // TODO: invert prop to `includeKinds`, but also support not loading folders
     const loadDashboards = !excludeKinds.includes('dashboard');
 
-    const strippedUID = parentUID ? stripVirtualFolderPrefix(parentUID) : parentUID;
+    const strippedUID = parentUID ? removeTeamFolderPrefix(parentUID) : parentUID;
     const uid = isRootFolderUID(strippedUID) ? undefined : strippedUID;
 
     const state = thunkAPI.getState().browseDashboards;
@@ -213,11 +194,12 @@ export const fetchNextChildrenPage = createAsyncThunk(
       children = children.concat(childDashboards);
     }
 
-    // Propagate the virtual prefix to all descendants so they get independent expand/collapse state
-    if (parentUID && parentUID !== strippedUID) {
+    // Propagate prefix to all descendants so they get independent expand/collapse state
+    const isTeamFolderChild = parentUID !== strippedUID;
+    if (isTeamFolderChild) {
       children = children.map((child) => ({
         ...child,
-        uid: reapplyVirtualFolderPrefix(parentUID, child.uid),
+        uid: addTeamFolderPrefix(removeTeamFolderPrefix(child.uid)),
       }));
     }
 

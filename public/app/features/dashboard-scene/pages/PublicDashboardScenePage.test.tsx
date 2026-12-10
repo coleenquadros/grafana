@@ -6,19 +6,16 @@ import { render } from 'test/test-utils';
 import { getDefaultTimeRange, LoadingState, type PanelData, type PanelProps } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { selectors as e2eSelectors } from '@grafana/e2e-selectors';
-import { config, setPluginImportUtils, setPluginLinksHook, setRunRequest } from '@grafana/runtime';
+import { config, setPluginImportUtils, setRunRequest } from '@grafana/runtime';
 import { setPanelPluginMetas } from '@grafana/runtime/internal';
 import { type Dashboard } from '@grafana/schema';
 import { getRouteComponentProps } from 'app/core/navigation/mocks/routeProps';
-import { backendSrv } from 'app/core/services/backend_srv';
-import { type DashboardDTO, DashboardRoutes } from 'app/types/dashboard';
+import { DashboardRoutes } from 'app/types/dashboard';
 
 import { setupLoadDashboardMock, setupLoadDashboardMockReject } from '../utils/test-utils';
 
 import { getDashboardScenePageStateManager } from './DashboardScenePageStateManager';
 import { PublicDashboardScenePage, type Props as PublicDashboardSceneProps } from './PublicDashboardScenePage';
-
-setPluginLinksHook(() => ({ links: [], isLoading: false }));
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -96,28 +93,12 @@ const panelPlugin = getPanelPlugin(
   CustomVizPanel
 );
 
-let publicDashboardSpy: jest.SpyInstance;
-
-function mockPublicDashboard(dashboard: Dashboard) {
-  publicDashboardSpy?.mockRestore();
-  publicDashboardSpy = jest
-    .spyOn(backendSrv, 'getPublicDashboardByUid')
-    .mockResolvedValue({ dashboard, meta: {} } as DashboardDTO);
-}
-
-function mockPublicDashboardReject(error: unknown) {
-  publicDashboardSpy?.mockRestore();
-  publicDashboardSpy = jest.spyOn(backendSrv, 'getPublicDashboardByUid').mockRejectedValue(error);
-}
-
 beforeEach(() => {
   setPanelPluginMetas({ 'custom-viz-panel': panelPlugin.meta });
-  mockPublicDashboard(simpleDashboard);
 });
 
 afterEach(() => {
   setPanelPluginMetas({});
-  publicDashboardSpy?.mockRestore();
 });
 
 setPluginImportUtils({
@@ -207,12 +188,10 @@ describe('PublicDashboardScenePage', () => {
   it('does not show time controls when it is hidden', async () => {
     const accessToken = 'hidden-time-picker-pubdash-access-token';
     config.publicDashboardAccessToken = accessToken;
-    const hiddenTimeDashboard = { ...simpleDashboard, timepicker: { hidden: true } };
     setupLoadDashboardMock({
-      dashboard: hiddenTimeDashboard,
+      dashboard: { ...simpleDashboard, timepicker: { hidden: true } },
       meta: {},
     });
-    mockPublicDashboard(hiddenTimeDashboard);
     setup(accessToken);
 
     await waitForDashboardGridToRender();
@@ -228,7 +207,7 @@ describe('given unavailable public dashboard', () => {
     const accessToken = 'paused-pubdash-access-token';
     config.publicDashboardAccessToken = accessToken;
 
-    const pausedError = {
+    setupLoadDashboardMockReject({
       status: 403,
       statusText: 'Forbidden',
       data: {
@@ -246,9 +225,7 @@ describe('given unavailable public dashboard', () => {
         },
         hideFromInspector: true,
       },
-    };
-    setupLoadDashboardMockReject(pausedError);
-    mockPublicDashboardReject(pausedError);
+    });
 
     setup(accessToken);
 
@@ -263,7 +240,7 @@ describe('given unavailable public dashboard', () => {
     const accessToken = 'deleted-pubdash-access-token';
     config.publicDashboardAccessToken = accessToken;
 
-    const deletedError = {
+    setupLoadDashboardMockReject({
       status: 404,
       statusText: 'Not Found',
       data: {
@@ -280,9 +257,7 @@ describe('given unavailable public dashboard', () => {
           'X-Grafana-Device-Id': 'da48fad0e58ba327fd7d1e6bd17e9c63',
         },
       },
-    };
-    setupLoadDashboardMockReject(deletedError);
-    mockPublicDashboardReject(deletedError);
+    });
 
     setup(accessToken);
 

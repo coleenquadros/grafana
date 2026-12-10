@@ -28,16 +28,6 @@ export type UseRecentQueriesDataReturn = {
   starQuery: (id: string, starred: boolean) => Promise<void>;
 };
 
-export type UseRecentQueriesDataOptions = {
-  /**
-   * Start from clean default filters and never persist them. For surfaces without their own
-   * filter UI (e.g. a plain recent-queries picker), which would otherwise both inherit the
-   * filters remembered by the full Recent Queries view and overwrite them on unmount.
-   * Read on mount; keep this option unchanged for the lifetime of the hook.
-   */
-  ignoreStoredFilters?: boolean;
-};
-
 function defaultSortingOption(): SelectableValue<SortOrder> {
   return {
     value: SortOrder.Descending,
@@ -45,13 +35,8 @@ function defaultSortingOption(): SelectableValue<SortOrder> {
   };
 }
 
-export function useRecentQueriesData({
-  ignoreStoredFilters = false,
-}: UseRecentQueriesDataOptions = {}): UseRecentQueriesDataReturn {
-  const storedDefaults = useMemo(
-    () => (ignoreStoredFilters ? {} : getStoredFilterDefaults<RecentQueriesFilterState>('recent')),
-    [ignoreStoredFilters]
-  );
+export function useRecentQueriesData(): UseRecentQueriesDataReturn {
+  const storedDefaults = useMemo(() => getStoredFilterDefaults<RecentQueriesFilterState>('recent'), []);
 
   const [filters, setFiltersState] = useState<RecentQueriesFilterState>(() => {
     const base: RecentQueriesFilterState = {
@@ -82,26 +67,20 @@ export function useRecentQueriesData({
   });
 
   useEffect(() => {
-    if (ignoreStoredFilters) {
-      return;
-    }
     return () => {
       if (filtersRef.current.rememberFilters) {
         storeFilterDefaults('recent', filtersRef.current);
       }
     };
-  }, [ignoreStoredFilters]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const prevRememberFiltersRef = useRef(false);
   useEffect(() => {
-    if (ignoreStoredFilters) {
-      return;
-    }
     if (!filters.rememberFilters && prevRememberFiltersRef.current) {
       storeFilterDefaults('recent', {});
     }
     prevRememberFiltersRef.current = filters.rememberFilters;
-  }, [filters.rememberFilters, ignoreStoredFilters]);
+  }, [filters.rememberFilters]);
 
   const datasourceFiltersKey = useMemo(
     () => filters.datasourceFilters.slice().sort().join(','),

@@ -25,17 +25,12 @@ type ConnectionSpecApplyConfiguration struct {
 	// GitHub Enterprise Server connection configuration
 	// Only applicable when provider is "githubEnterprise"
 	GitHubEnterprise *GitHubEnterpriseConnectionConfigApplyConfiguration `json:"githubEnterprise,omitempty"`
-	// GitHub Enterprise Server OAuth app connection configuration
-	// Only applicable when provider is "githubEnterpriseOAuth"
-	GitHubEnterpriseOAuth *GitHubEnterpriseOAuthConnectionConfigApplyConfiguration `json:"githubEnterpriseOAuth,omitempty"`
 	// Bitbucket connection configuration
-	// Only applicable when provider is "bitbucketOAuth"
+	// Only applicable when provider is "bitbucket"
 	Bitbucket *BitbucketConnectionConfigApplyConfiguration `json:"bitbucket,omitempty"`
-	// Generic git OAuth app connection configuration
-	// Only applicable when provider is "gitOAuth"
-	GitOAuth *GitOAuthConnectionConfigApplyConfiguration `json:"gitOAuth,omitempty"`
-	// OAuth app configuration shared by all OAuth app providers
-	OAuth *ConnectionOAuthConfigApplyConfiguration `json:"oauth,omitempty"`
+	// Gitlab connection configuration
+	// Only applicable when provider is "gitlab"
+	Gitlab *GitlabConnectionConfigApplyConfiguration `json:"gitlab,omitempty"`
 	// Webhook configuration for this connection
 	Webhook *ConnectionWebhookConfigApplyConfiguration `json:"webhook,omitempty"`
 }
@@ -94,14 +89,6 @@ func (b *ConnectionSpecApplyConfiguration) WithGitHubEnterprise(value *GitHubEnt
 	return b
 }
 
-// WithGitHubEnterpriseOAuth sets the GitHubEnterpriseOAuth field in the declarative configuration to the given value
-// and returns the receiver, so that objects can be built by chaining "With" function invocations.
-// If called multiple times, the GitHubEnterpriseOAuth field is set to the value of the last call.
-func (b *ConnectionSpecApplyConfiguration) WithGitHubEnterpriseOAuth(value *GitHubEnterpriseOAuthConnectionConfigApplyConfiguration) *ConnectionSpecApplyConfiguration {
-	b.GitHubEnterpriseOAuth = value
-	return b
-}
-
 // WithBitbucket sets the Bitbucket field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the Bitbucket field is set to the value of the last call.
@@ -110,19 +97,11 @@ func (b *ConnectionSpecApplyConfiguration) WithBitbucket(value *BitbucketConnect
 	return b
 }
 
-// WithGitOAuth sets the GitOAuth field in the declarative configuration to the given value
+// WithGitlab sets the Gitlab field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
-// If called multiple times, the GitOAuth field is set to the value of the last call.
-func (b *ConnectionSpecApplyConfiguration) WithGitOAuth(value *GitOAuthConnectionConfigApplyConfiguration) *ConnectionSpecApplyConfiguration {
-	b.GitOAuth = value
-	return b
-}
-
-// WithOAuth sets the OAuth field in the declarative configuration to the given value
-// and returns the receiver, so that objects can be built by chaining "With" function invocations.
-// If called multiple times, the OAuth field is set to the value of the last call.
-func (b *ConnectionSpecApplyConfiguration) WithOAuth(value *ConnectionOAuthConfigApplyConfiguration) *ConnectionSpecApplyConfiguration {
-	b.OAuth = value
+// If called multiple times, the Gitlab field is set to the value of the last call.
+func (b *ConnectionSpecApplyConfiguration) WithGitlab(value *GitlabConnectionConfigApplyConfiguration) *ConnectionSpecApplyConfiguration {
+	b.Gitlab = value
 	return b
 }
 

@@ -7,12 +7,7 @@ import { type RawTimeRange } from '../types/time';
 
 import { type UrlQueryMap, urlUtil } from './url';
 
-interface MinimalGrafanaConfig {
-  appSubUrl: string;
-  disableSanitizeHtml?: boolean;
-}
-
-let grafanaConfig: MinimalGrafanaConfig = { appSubUrl: '' };
+let grafanaConfig = { appSubUrl: '' } as GrafanaConfig;
 let getTimeRangeUrlParams: () => RawTimeRange;
 let getVariablesUrlParams: (scopedVars?: ScopedVars) => UrlQueryMap;
 

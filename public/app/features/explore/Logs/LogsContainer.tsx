@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { connect, type ConnectedProps } from 'react-redux';
 
 import {
@@ -21,7 +21,7 @@ import {
   hasQueryModificationSupport,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { getDataSourceInstance } from '@grafana/runtime';
+import { getDataSourceSrv } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
 import { PanelChrome } from '@grafana/ui';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
@@ -35,7 +35,7 @@ import { updateTimeRange, loadMoreLogs } from '../state/time';
 import { LiveTailControls } from '../useLiveTailControls';
 import { getFieldLinksForExplore } from '../utils/links';
 
-import { LiveLogs } from './LiveLogs';
+import { LiveLogsWithTheme } from './LiveLogs';
 import { Logs } from './Logs';
 import { LogsCrossFadeTransition } from './utils/LogsCrossFadeTransition';
 
@@ -61,16 +61,6 @@ type DataSourceInstance =
   | DataSourceApi<DataQuery>
   | (DataSourceApi<DataQuery> & DataSourceWithLogsContextSupport<DataQuery>)
   | (DataSourceApi<DataQuery> & DataSourceWithQueryModificationSupport<DataQuery>);
-
-function getQuery(
-  queries: DataQuery[] | undefined,
-  row: LogRowModel,
-  datasource: DataSourceApi<DataQuery> & DataSourceWithLogsContextSupport<DataQuery>
-) {
-  return (queries ?? []).find(
-    (q) => q.refId === row.dataFrame.refId && q.datasource != null && q.datasource.type === datasource.type
-  );
-}
 
 const LogsContainer = memo(function LogsContainer({
   loading,
@@ -134,7 +124,15 @@ const LogsContainer = memo(function LogsContainer({
       }
       const mustCheck = !instances[query.refId] || instances[query.refId].uid !== query.datasource.uid;
       if (mustCheck) {
-        dsPromises.push(getDataSourceInstance(query.datasource).then((ds) => ({ ds, refId: query.refId })));
+        dsPromises.push(
+          new Promise((resolve) => {
+            getDataSourceSrv()
+              .get(query.datasource)
+              .then((ds) => {
+                resolve({ ds, refId: query.refId });
+              });
+          })
+        );
       }
     }
 
@@ -154,126 +152,114 @@ const LogsContainer = memo(function LogsContainer({
     updateDataSourceInstances();
   }, [updateDataSourceInstances]);
 
-  const onChangeTime = useCallback(
-    (absoluteRange: AbsoluteTimeRange) => {
-      updateTimeRange({ exploreId, absoluteRange });
-    },
-    [exploreId, updateTimeRange]
-  );
+  function onChangeTime(absoluteRange: AbsoluteTimeRange) {
+    updateTimeRange({ exploreId, absoluteRange });
+  }
 
-  const handleLoadMoreLogs = useCallback(
-    (absoluteRange: AbsoluteTimeRange) => {
-      loadMoreLogs({ exploreId, absoluteRange });
-    },
-    [exploreId, loadMoreLogs]
-  );
+  function handleLoadMoreLogs(absoluteRange: AbsoluteTimeRange) {
+    loadMoreLogs({ exploreId, absoluteRange });
+  }
 
-  const getLogRowContext = useCallback(
-    async (row: LogRowModel, origRow: LogRowModel, options: LogRowContextOptions): Promise<DataQueryResponse> => {
-      if (!origRow.dataFrame.refId || !dsInstances[origRow.dataFrame.refId]) {
-        return { data: [] };
-      }
+  function getQuery(
+    queries: DataQuery[] | undefined,
+    row: LogRowModel,
+    datasource: DataSourceApi<DataQuery> & DataSourceWithLogsContextSupport<DataQuery>
+  ) {
+    return (queries ?? []).find(
+      (q) => q.refId === row.dataFrame.refId && q.datasource != null && q.datasource.type === datasource.type
+    );
+  }
 
-      const ds = dsInstances[origRow.dataFrame.refId];
-      if (!hasLogsContextSupport(ds)) {
-        return { data: [] };
-      }
+  async function getLogRowContext(
+    row: LogRowModel,
+    origRow: LogRowModel,
+    options: LogRowContextOptions
+  ): Promise<DataQueryResponse> {
+    if (!origRow.dataFrame.refId || !dsInstances[origRow.dataFrame.refId]) {
+      return { data: [] };
+    }
 
-      const query = getQuery(logsQueries, origRow, ds);
-      return query ? ds.getLogRowContext(row, options, query) : { data: [] };
-    },
-    [dsInstances, logsQueries]
-  );
+    const ds = dsInstances[origRow.dataFrame.refId];
+    if (!hasLogsContextSupport(ds)) {
+      return { data: [] };
+    }
 
-  const getLogRowContextQuery = useCallback(
-    async (row: LogRowModel, options?: LogRowContextOptions, cacheFilters = true): Promise<DataQuery | null> => {
-      if (!row.dataFrame.refId || !dsInstances[row.dataFrame.refId]) {
-        return null;
-      }
+    const query = getQuery(logsQueries, origRow, ds);
+    return query ? ds.getLogRowContext(row, options, query) : { data: [] };
+  }
 
-      const ds = dsInstances[row.dataFrame.refId];
-      if (!hasLogsContextSupport(ds)) {
-        return null;
-      }
+  async function getLogRowContextQuery(
+    row: LogRowModel,
+    options?: LogRowContextOptions,
+    cacheFilters = true
+  ): Promise<DataQuery | null> {
+    if (!row.dataFrame.refId || !dsInstances[row.dataFrame.refId]) {
+      return null;
+    }
 
-      const query = getQuery(logsQueries, row, ds);
-      return query && ds.getLogRowContextQuery ? ds.getLogRowContextQuery(row, options, query, cacheFilters) : null;
-    },
-    [dsInstances, logsQueries]
-  );
+    const ds = dsInstances[row.dataFrame.refId];
+    if (!hasLogsContextSupport(ds)) {
+      return null;
+    }
 
-  const getLogRowContextUi = useCallback(
-    (row: LogRowModel, runContextQuery?: () => void): ReactNode => {
-      if (!row.dataFrame.refId || !dsInstances[row.dataFrame.refId]) {
-        return <></>;
-      }
+    const query = getQuery(logsQueries, row, ds);
+    return query && ds.getLogRowContextQuery ? ds.getLogRowContextQuery(row, options, query, cacheFilters) : null;
+  }
 
-      const ds = dsInstances[row.dataFrame.refId];
-      if (!hasLogsContextSupport(ds)) {
-        return <></>;
-      }
+  function getLogRowContextUi(row: LogRowModel, runContextQuery?: () => void): ReactNode {
+    if (!row.dataFrame.refId || !dsInstances[row.dataFrame.refId]) {
+      return <></>;
+    }
 
-      const query = getQuery(logsQueries, row, ds);
-      return query && hasLogsContextUiSupport(ds) && ds.getLogRowContextUi ? (
-        ds.getLogRowContextUi(row, runContextQuery, query)
-      ) : (
-        <></>
-      );
-    },
-    [dsInstances, logsQueries]
-  );
+    const ds = dsInstances[row.dataFrame.refId];
+    if (!hasLogsContextSupport(ds)) {
+      return <></>;
+    }
 
-  const showContextToggle = useCallback(
-    (row?: LogRowModel): boolean => {
-      if (!row?.dataFrame.refId || !dsInstances[row.dataFrame.refId]) {
-        return false;
-      }
-      return hasLogsContextSupport(dsInstances[row.dataFrame.refId]);
-    },
-    [dsInstances]
-  );
+    const query = getQuery(logsQueries, row, ds);
+    return query && hasLogsContextUiSupport(ds) && ds.getLogRowContextUi ? (
+      ds.getLogRowContextUi(row, runContextQuery, query)
+    ) : (
+      <></>
+    );
+  }
 
-  const getFieldLinks = useCallback<GetFieldLinksFn>(
-    (field, rowIndex, dataFrame, vars) =>
-      getFieldLinksForExplore({ field, rowIndex, splitOpenFn, range, dataFrame, vars }),
-    [splitOpenFn, range]
-  );
+  function showContextToggle(row?: LogRowModel): boolean {
+    if (!row?.dataFrame.refId || !dsInstances[row.dataFrame.refId]) {
+      return false;
+    }
+    return hasLogsContextSupport(dsInstances[row.dataFrame.refId]);
+  }
 
-  const logDetailsFilterAvailable = useMemo(
-    () =>
-      Object.values(dsInstances).some(
-        (ds) => ds?.modifyQuery || hasQueryModificationSupport(ds) || hasToggleableQueryFiltersSupport(ds)
-      ),
-    [dsInstances]
-  );
+  const getFieldLinks: GetFieldLinksFn = (field, rowIndex, dataFrame, vars) => {
+    return getFieldLinksForExplore({ field, rowIndex, splitOpenFn, range, dataFrame, vars });
+  };
 
-  const filterValueAvailable = useMemo(
-    () =>
-      Object.values(dsInstances).some(
-        (ds) => hasQueryModificationSupport(ds) && ds?.getSupportedQueryModifications().includes('ADD_STRING_FILTER')
-      ),
-    [dsInstances]
-  );
+  function logDetailsFilterAvailable() {
+    return Object.values(dsInstances).some(
+      (ds) => ds?.modifyQuery || hasQueryModificationSupport(ds) || hasToggleableQueryFiltersSupport(ds)
+    );
+  }
 
-  const filterOutValueAvailable = useMemo(
-    () =>
-      Object.values(dsInstances).some(
-        (ds) =>
-          hasQueryModificationSupport(ds) && ds?.getSupportedQueryModifications().includes('ADD_STRING_FILTER_OUT')
-      ),
-    [dsInstances]
-  );
+  function filterValueAvailable() {
+    return Object.values(dsInstances).some(
+      (ds) => hasQueryModificationSupport(ds) && ds?.getSupportedQueryModifications().includes('ADD_STRING_FILTER')
+    );
+  }
 
-  const loadLogsVolumeData = useCallback(() => {
+  function filterOutValueAvailable() {
+    return Object.values(dsInstances).some(
+      (ds) => hasQueryModificationSupport(ds) && ds?.getSupportedQueryModifications().includes('ADD_STRING_FILTER_OUT')
+    );
+  }
+
+  function loadLogsVolumeData() {
     loadSupplementaryQueryData(exploreId, SupplementaryQueryType.LogsVolume);
-  }, [exploreId, loadSupplementaryQueryData]);
+  }
 
-  const onSetLogsVolumeEnabled = useCallback(
-    (enabled: boolean) => {
-      setSupplementaryQueryEnabled(exploreId, enabled, SupplementaryQueryType.LogsVolume);
-    },
-    [exploreId, setSupplementaryQueryEnabled]
-  );
+  function onSetLogsVolumeEnabled(enabled: boolean) {
+    setSupplementaryQueryEnabled(exploreId, enabled, SupplementaryQueryType.LogsVolume);
+  }
 
   if (!logRows) {
     return null;
@@ -285,7 +271,7 @@ const LogsContainer = memo(function LogsContainer({
         <PanelChrome title={t('explore.logs-container.label-logs', 'Logs')}>
           <LiveTailControls exploreId={exploreId}>
             {(controls) => (
-              <LiveLogs
+              <LiveLogsWithTheme
                 logRows={logRows}
                 timeZone={timeZone}
                 stopLive={controls.stop}
@@ -299,7 +285,7 @@ const LogsContainer = memo(function LogsContainer({
           </LiveTailControls>
         </PanelChrome>
       </LogsCrossFadeTransition>
-      {!isLive && (
+      <LogsCrossFadeTransition visible={!isLive}>
         <Logs
           exploreId={exploreId}
           datasourceType={datasourceInstance?.type}
@@ -317,8 +303,8 @@ const LogsContainer = memo(function LogsContainer({
           loadLogsVolumeData={loadLogsVolumeData}
           onChangeTime={onChangeTime}
           loadMoreLogs={handleLoadMoreLogs}
-          onClickFilterLabel={logDetailsFilterAvailable ? onClickFilterLabel : undefined}
-          onClickFilterOutLabel={logDetailsFilterAvailable ? onClickFilterOutLabel : undefined}
+          onClickFilterLabel={logDetailsFilterAvailable() ? onClickFilterLabel : undefined}
+          onClickFilterOutLabel={logDetailsFilterAvailable() ? onClickFilterOutLabel : undefined}
           onStartScanning={onStartScanning}
           onStopScanning={onStopScanning}
           absoluteRange={absoluteRange}
@@ -334,13 +320,13 @@ const LogsContainer = memo(function LogsContainer({
           eventBus={eventBus}
           panelState={panelState}
           logsFrames={logsFrames}
-          isFilterLabelActive={logDetailsFilterAvailable ? isFilterLabelActive : undefined}
+          isFilterLabelActive={logDetailsFilterAvailable() ? isFilterLabelActive : undefined}
           range={range}
           onPinLineCallback={onPinLineCallback}
-          onClickFilterString={filterValueAvailable ? onClickFilterString : undefined}
-          onClickFilterOutString={filterOutValueAvailable ? onClickFilterOutString : undefined}
+          onClickFilterString={filterValueAvailable() ? onClickFilterString : undefined}
+          onClickFilterOutString={filterOutValueAvailable() ? onClickFilterOutString : undefined}
         />
-      )}
+      </LogsCrossFadeTransition>
     </>
   );
 });

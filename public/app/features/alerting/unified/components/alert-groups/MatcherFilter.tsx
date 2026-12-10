@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { useDebounce } from 'react-use';
 
 import { type GrafanaTheme2 } from '@grafana/data';
-import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { Field, Icon, Input, Label, Stack, Tooltip, useStyles2 } from '@grafana/ui';
 
@@ -43,8 +42,7 @@ export const MatcherFilter = ({ onFilterChange, defaultQueryString }: Props) => 
 
   return (
     <Field
-      noMargin
-      className={styles.field}
+      className={styles.fixMargin}
       invalid={!inputValid}
       error={!inputValid ? 'Query must use valid matcher syntax. See the examples in the help tooltip.' : null}
       label={
@@ -82,7 +80,7 @@ export const MatcherFilter = ({ onFilterChange, defaultQueryString }: Props) => 
         placeholder={t('alerting.matcher-filter.search-query-input-placeholder-search', 'Search')}
         value={filterQuery}
         onChange={(e) => setFilterQuery(e.currentTarget.value)}
-        data-testid={selectors.pages.Alerting.searchInput}
+        data-testid="search-query-input"
         prefix={searchIcon}
         className={styles.inputWidth}
       />
@@ -91,7 +89,8 @@ export const MatcherFilter = ({ onFilterChange, defaultQueryString }: Props) => 
 };
 
 const getStyles = (theme: GrafanaTheme2) => ({
-  field: css({
+  fixMargin: css({
+    marginBottom: 0,
     minWidth: 0,
     flex: '1 1 0',
   }),

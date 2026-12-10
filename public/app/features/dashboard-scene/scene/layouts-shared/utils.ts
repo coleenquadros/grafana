@@ -2,17 +2,14 @@ import { useEffect, useRef } from 'react';
 
 import { contextSrv } from 'app/core/services/context_srv';
 
-import { type RowItem } from '../layout-rows/RowItem';
-import { type TabItem } from '../layout-tabs/TabItem';
 import { type DashboardLayoutManager } from '../types/DashboardLayoutManager';
 import { isLayoutParent } from '../types/LayoutParent';
-import { type LayoutRegistryItem } from '../types/LayoutRegistryItem';
 
-export interface SidebarInputAutoFocusProps {
+export interface EditPaneInputAutoFocusProps {
   autoFocus?: boolean;
 }
 
-export function useSidebarInputAutoFocus({ autoFocus }: SidebarInputAutoFocusProps = {}) {
+export function useEditPaneInputAutoFocus({ autoFocus }: EditPaneInputAutoFocusProps = {}) {
   const ref = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -57,48 +54,15 @@ export function generateUniqueTitle(title: string | undefined, existingTitles: S
   return baseTitle;
 }
 
-export function deduplicateTitles(items: TabItem[] | RowItem[]) {
-  const existingTitles = new Set<string>();
-
-  for (const item of items) {
-    if (!item.state.title) {
-      continue;
-    }
-
-    const uniqueTitle = generateUniqueTitle(item.state.title, existingTitles);
-
-    if (uniqueTitle !== item.state.title) {
-      item.setState({ title: uniqueTitle });
-    }
-
-    existingTitles.add(uniqueTitle);
-  }
-}
-
-function switchLayoutOnParent(current: DashboardLayoutManager, newLayout: DashboardLayoutManager, skipUndo?: boolean) {
-  const layoutParent = current.parent;
-  if (layoutParent && isLayoutParent(layoutParent)) {
-    layoutParent.switchLayout(newLayout, skipUndo);
-  }
-}
-
-export function changeLayoutTo(
-  currentManager: DashboardLayoutManager,
-  layoutItem: LayoutRegistryItem,
-  skipUndo?: boolean
-) {
-  switchLayoutOnParent(currentManager, layoutItem.createFromLayout(currentManager), skipUndo);
-}
-
 export function ungroupLayout(layout: DashboardLayoutManager, innerLayout: DashboardLayoutManager, skipUndo?: boolean) {
-  innerLayout.clearParent();
-  switchLayoutOnParent(layout, innerLayout, skipUndo);
+  const layoutParent = layout.parent!;
+  if (isLayoutParent(layoutParent)) {
+    innerLayout.clearParent();
+    layoutParent.switchLayout(innerLayout, skipUndo);
+  }
 }
 
 export function getIsLazy(preload: boolean | undefined): boolean {
-  // The dashboard's own value is the only input. [dashboards] default_preload seeds this value when
-  // a dashboard is created; it deliberately has no effect at load time, so turning it on never
-  // changes how existing dashboards behave.
   // We don't want to lazy load panels in the case of image renderer
   return !(preload || (contextSrv.user && contextSrv.user.authenticatedBy === 'render'));
 }

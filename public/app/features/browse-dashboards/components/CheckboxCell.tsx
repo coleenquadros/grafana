@@ -12,7 +12,7 @@ import { useSelector } from 'app/types/store';
 
 import { canEditItemType } from '../permissions';
 import { type DashboardsTreeCellProps, SelectionState } from '../types';
-import { isNonSelectableVirtualFolder, isUnderTeamFolders } from '../utils/dashboards';
+import { isSharedWithMe, isUnderTeamFolders, isVirtualTeamFolder } from '../utils/dashboards';
 
 export default function CheckboxCell({
   row: { original: row },
@@ -24,7 +24,7 @@ export default function CheckboxCell({
 
   // Get current selection state for repository validation
   const selectedItems = useSelector((state) => state.browseDashboards.selectedItems);
-  const { isInLockedRepo, isItemInReadOnlyRepo } = useSelectionRepoValidation(selectedItems);
+  const { isInLockedRepo, isUidInReadOnlyRepo } = useSelectionRepoValidation(selectedItems);
   const isProvisionedInstance = useIsProvisionedInstance();
 
   // Early returns for cases where we should show a spacer instead of checkbox
@@ -41,7 +41,7 @@ export default function CheckboxCell({
     }
   }
 
-  if (isNonSelectableVirtualFolder(item.uid) || isUnderTeamFolders(item.uid)) {
+  if (isSharedWithMe(item.uid) || isVirtualTeamFolder(item.uid) || isUnderTeamFolders(item.uid)) {
     return <CheckboxSpacer />;
   }
 
@@ -50,7 +50,7 @@ export default function CheckboxCell({
     return <CheckboxSpacer />;
   }
 
-  if ((permissions && permissions.isReadOnlyRepo) || isItemInReadOnlyRepo(item)) {
+  if ((permissions && permissions.isReadOnlyRepo) || isUidInReadOnlyRepo(item.uid)) {
     // When the folder is read-only (inherited from repository), disable checkbox with tooltip
     return (
       <Tooltip content={getReadOnlyTooltipText({})}>
@@ -67,7 +67,7 @@ export default function CheckboxCell({
   }
 
   // check if current item uid has different repo uid than selected items
-  if (!isInLockedRepo(item)) {
+  if (!isInLockedRepo(item.uid)) {
     return (
       <Tooltip
         content={t(

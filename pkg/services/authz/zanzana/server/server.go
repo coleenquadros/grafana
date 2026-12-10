@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -75,29 +74,25 @@ type Server struct {
 	nsLimiterSize     int64
 }
 
-// reconcilerState gives the MT reconciler somewhere to record which namespaces
-// it has reconciled, so the knowledge survives a restart. It is required in MT
-// reconciler mode: without it the reconciler can only tell that a namespace has
-// a store, which the mutation hooks create without reconciling anything.
-func NewEmbeddedZanzanaServer(cfg *setting.Cfg, store storage.OpenFGADatastore, logger log.Logger, tracer tracing.Tracer, reg prometheus.Registerer, restConfig apiserver.RestConfigProvider, reconcileCRDs []schema.GroupVersionResource, elector leaderelection.Elector, reconcilerState reconciler.StateStore) (*Server, error) {
+func NewEmbeddedZanzanaServer(cfg *setting.Cfg, store storage.OpenFGADatastore, logger log.Logger, tracer tracing.Tracer, reg prometheus.Registerer, restConfig apiserver.RestConfigProvider, reconcileCRDs []schema.GroupVersionResource, elector leaderelection.Elector) (*Server, error) {
 	openfga, err := NewOpenFGAServer(cfg.ZanzanaServer, store)
 	if err != nil {
 		return nil, fmt.Errorf("failed to start zanzana: %w", err)
 	}
 
-	return newServer(cfg, openfga, store, logger, tracer, reg, restConfig, reconcileCRDs, elector, reconcilerState)
+	return newServer(cfg, openfga, store, logger, tracer, reg, restConfig, reconcileCRDs, elector)
 }
 
-func NewZanzanaServer(cfg *setting.Cfg, store storage.OpenFGADatastore, logger log.Logger, tracer tracing.Tracer, reg prometheus.Registerer, reconcileCRDs []schema.GroupVersionResource, elector leaderelection.Elector, reconcilerState reconciler.StateStore) (*Server, error) {
+func NewZanzanaServer(cfg *setting.Cfg, store storage.OpenFGADatastore, logger log.Logger, tracer tracing.Tracer, reg prometheus.Registerer, reconcileCRDs []schema.GroupVersionResource, elector leaderelection.Elector) (*Server, error) {
 	openfgaServer, err := NewOpenFGAServer(cfg.ZanzanaServer, store)
 	if err != nil {
 		return nil, fmt.Errorf("failed to start zanzana: %w", err)
 	}
 
-	return newServer(cfg, openfgaServer, store, logger, tracer, reg, nil, reconcileCRDs, elector, reconcilerState)
+	return newServer(cfg, openfgaServer, store, logger, tracer, reg, nil, reconcileCRDs, elector)
 }
 
-func newServer(cfg *setting.Cfg, openfga OpenFGAServer, store storage.OpenFGADatastore, logger log.Logger, tracer tracing.Tracer, reg prometheus.Registerer, restConfig apiserver.RestConfigProvider, reconcileCRDs []schema.GroupVersionResource, elector leaderelection.Elector, reconcilerState reconciler.StateStore) (*Server, error) {
+func newServer(cfg *setting.Cfg, openfga OpenFGAServer, store storage.OpenFGADatastore, logger log.Logger, tracer tracing.Tracer, reg prometheus.Registerer, restConfig apiserver.RestConfigProvider, reconcileCRDs []schema.GroupVersionResource, elector leaderelection.Elector) (*Server, error) {
 	channel := &inprocgrpc.Channel{}
 	openfgav1.RegisterOpenFGAServiceServer(channel, openfga)
 	openFGAClient := openfgav1.NewOpenFGAServiceClient(channel)
@@ -158,12 +153,6 @@ func newServer(cfg *setting.Cfg, openfga OpenFGAServer, store storage.OpenFGADat
 				"iam.grafana.app":    cfg.ZanzanaReconciler.IAMAPIServerURL,
 			}
 
-			// The setting apiserver is optional: only wire it when configured. When set,
-			// the reconciler reads per-namespace anonymous-access config from it.
-			if cfg.ZanzanaReconciler.SettingAPIServerURL != "" {
-				apiServerURLs["setting.grafana.app"] = cfg.ZanzanaReconciler.SettingAPIServerURL
-			}
-
 			for group, url := range apiServerURLs {
 				// Each API group gets its own audience for proper token scoping
 				audienceProvider := clientauth.NewStaticAudienceProvider(group)
@@ -193,13 +182,6 @@ func newServer(cfg *setting.Cfg, openfga OpenFGAServer, store storage.OpenFGADat
 
 	var mtReconciler zanzana.MTReconciler
 	if cfg.ZanzanaReconciler.Mode == setting.ZanzanaReconcilerModeMT {
-		if reconcilerState == nil {
-			// Without it every namespace reconciles inline on its first
-			// authorization request after each restart, which is a large enough
-			// regression to be worth refusing to start over.
-			return nil, errors.New("reconciler state store is required in MT reconciler mode")
-		}
-
 		mtReconciler = reconciler.NewReconciler(
 			s,
 			clientFactory,
@@ -216,7 +198,6 @@ func newServer(cfg *setting.Cfg, openfga OpenFGAServer, store storage.OpenFGADat
 			tracer,
 			reg,
 			elector,
-			reconcilerState,
 		)
 	} else {
 		mtReconciler = reconciler.NewNoopReconciler()
@@ -320,7 +301,10 @@ func contextualTupleChunks(contextuals *openfgav1.ContextualTupleKeys) []*openfg
 
 	chunks := make([]*openfgav1.ContextualTupleKeys, 0, (len(tuples)+maxContextualTuplesPerRequest-1)/maxContextualTuplesPerRequest)
 	for i := 0; i < len(tuples); i += maxContextualTuplesPerRequest {
-		end := min(i+maxContextualTuplesPerRequest, len(tuples))
+		end := i + maxContextualTuplesPerRequest
+		if end > len(tuples) {
+			end = len(tuples)
+		}
 		chunks = append(chunks, &openfgav1.ContextualTupleKeys{TupleKeys: tuples[i:end]})
 	}
 	return chunks

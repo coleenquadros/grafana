@@ -4,8 +4,6 @@ import XYZ from 'ol/source/XYZ';
 
 import { type EventBus, type GrafanaTheme2, type MapLayerOptions } from '@grafana/data';
 
-import { getTileSource } from '../test-utils';
-
 import { xyzTiles, type XYZConfig } from './generic';
 
 const replaceMock = jest.fn((text: string) => text);
@@ -55,7 +53,7 @@ describe('XYZ tile layer', () => {
 
     const result = await xyzTiles.create(mockMap, options, mockEventBus, mockTheme);
     const layer = result.init();
-    const source = getTileSource(layer, XYZ);
+    const source = (layer as TileLayer<XYZ>).getSource() as XYZ;
 
     expect(replaceMock).toHaveBeenCalledWith(rawUrl);
     expect(replaceMock).toHaveBeenCalledWith(rawAttr);
@@ -80,7 +78,7 @@ describe('XYZ tile layer', () => {
       const layer = result.init();
 
       expect(layer).toBeInstanceOf(TileLayer);
-      const source = getTileSource(layer, XYZ);
+      const source = (layer as TileLayer<XYZ>).getSource() as XYZ;
       expect(source).toBeInstanceOf(XYZ);
       expect(source.getWrapX()).toBe(false);
     });
@@ -99,7 +97,7 @@ describe('XYZ tile layer', () => {
       const result = await xyzTiles.create(mockMap, options, mockEventBus, mockTheme);
       const layer = result.init();
 
-      const source = getTileSource(layer, XYZ);
+      const source = (layer as TileLayer<XYZ>).getSource() as XYZ;
       expect(source.getWrapX()).toBe(true);
     });
 
@@ -115,7 +113,7 @@ describe('XYZ tile layer', () => {
 
       const result = await xyzTiles.create(mockMap, options, mockEventBus, mockTheme);
       const layer = result.init();
-      const source = getTileSource(layer, XYZ);
+      const source = (layer as TileLayer<XYZ>).getSource() as XYZ;
       expect(source.getWrapX()).toBe(true);
     });
   });
@@ -134,7 +132,7 @@ describe('XYZ tile layer', () => {
 
       const result = await xyzTiles.create(mockMap, options, mockEventBus, mockTheme);
       const layer = result.init();
-      const source = getTileSource(layer, XYZ);
+      const source = (layer as TileLayer<XYZ>).getSource() as XYZ;
 
       expect(layer.getMinZoom()).toBe(4);
       expect(source.getTileGrid()?.getMinZoom()).toBe(4);
@@ -153,7 +151,7 @@ describe('XYZ tile layer', () => {
 
       const result = await xyzTiles.create(mockMap, options, mockEventBus, mockTheme);
       const layer = result.init();
-      const source = getTileSource(layer, XYZ);
+      const source = (layer as TileLayer<XYZ>).getSource() as XYZ;
 
       expect(layer.getMaxZoom()).toBe(Infinity);
       expect(source.getTileGrid()?.getMaxZoom()).toBe(18);
@@ -171,7 +169,7 @@ describe('XYZ tile layer', () => {
 
       const result = await xyzTiles.create(mockMap, options, mockEventBus, mockTheme);
       const layer = result.init();
-      const source = getTileSource(layer, XYZ);
+      const source = (layer as TileLayer<XYZ>).getSource() as XYZ;
 
       expect(layer.getMinZoom()).toBe(-Infinity);
       expect(layer.getMaxZoom()).toBe(Infinity);

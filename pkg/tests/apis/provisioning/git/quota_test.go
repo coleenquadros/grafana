@@ -1,10 +1,10 @@
 package git
 
 import (
+	"context"
 	"testing"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
-	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	"github.com/grafana/grafana/pkg/tests/apis/provisioning/common"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -15,8 +15,9 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 
 	// ─── Skips creates when the repository is at its resource quota ──────────
 	t.Run("skips creates when at quota", func(t *testing.T) {
-		helper.CleanupAllResources(t)
+		helper.CleanupAllResources(t, context.Background())
 		helper.SetQuotaStatus(provisioning.QuotaStatus{MaxResourcesPerRepository: 2})
+		ctx := context.Background()
 
 		const repo = "incr-quota-blocks-repo"
 		_, local := helper.CreateGitRepo(t, repo, map[string][]byte{
@@ -26,7 +27,7 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 
 		// Initial full sync fills the quota (2/2).
 		common.SyncAndWait(t, helper, common.Repo(repo), common.Succeeded())
-		helper.RequireRepoDashboardCount(t, repo, 2)
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 2)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonQuotaReached)
 
 		// Create dashboard3
@@ -61,14 +62,15 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 			"quota warning should identify the skipped file")
 
 		// Quota is still at 2/2 — dashboard3 was never created.
-		helper.RequireRepoDashboardCount(t, repo, 2)
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 2)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonQuotaReached)
 	})
 
 	// ─── Delete-and-create in the same incremental window respects priority ──
 	t.Run("delete and create in same incremental window respects deletion-first priority", func(t *testing.T) {
-		helper.CleanupAllResources(t)
+		helper.CleanupAllResources(t, context.Background())
 		helper.SetQuotaStatus(provisioning.QuotaStatus{MaxResourcesPerRepository: 1})
+		ctx := context.Background()
 
 		const repo = "incr-quota-swap-repo"
 		_, local := helper.CreateGitRepo(t, repo, map[string][]byte{
@@ -76,7 +78,7 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 		})
 
 		common.SyncAndWait(t, helper, common.Repo(repo), common.Succeeded())
-		helper.RequireRepoDashboardCount(t, repo, 1)
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 1)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonQuotaReached)
 
 		// Commit A — remove dashboard1.json from the git tree.
@@ -118,14 +120,15 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 		require.Empty(t, jobObj.Status.Warnings, "no quota warnings expected when the delete frees room for the create")
 
 		// dashboard1 deleted, dashboard2 created — net zero, still at 1/1.
-		helper.RequireRepoDashboardCount(t, repo, 1)
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 1)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonQuotaReached)
 	})
 
 	// ─── Delete releases a slot for the *next* incremental sync ──────────────
 	t.Run("delete in one incremental sync releases quota for a subsequent sync", func(t *testing.T) {
-		helper.CleanupAllResources(t)
+		helper.CleanupAllResources(t, context.Background())
 		helper.SetQuotaStatus(provisioning.QuotaStatus{MaxResourcesPerRepository: 2})
+		ctx := context.Background()
 
 		const repo = "incr-quota-release-repo"
 		_, local := helper.CreateGitRepo(t, repo, map[string][]byte{
@@ -134,7 +137,7 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 		})
 
 		common.SyncAndWait(t, helper, common.Repo(repo), common.Succeeded())
-		helper.RequireRepoDashboardCount(t, repo, 2)
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 2)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonQuotaReached)
 
 		// Incremental sync 1 — commit a deletion of dashboard1 to the git repo,
@@ -148,7 +151,7 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 		require.NoError(t, err)
 
 		common.SyncAndWait(t, helper, common.Repo(repo), common.Incremental, common.Succeeded())
-		helper.RequireRepoDashboardCount(t, repo, 1)
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 1)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonWithinQuota)
 
 		// Incremental sync 2 — commit dashboard3 to the git repo; the freed slot
@@ -163,30 +166,31 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 		require.NoError(t, err)
 
 		common.SyncAndWait(t, helper, common.Repo(repo), common.Incremental, common.Succeeded())
-		helper.RequireRepoDashboardCount(t, repo, 2)
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 2)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonQuotaReached)
 	})
 
 	// ─── Folder+dashboard pair skipped when at quota ───────────────
 	t.Run("folder and its dashboard creation are skipped when at quota", func(t *testing.T) {
-		helper.CleanupAllResources(t)
+		helper.CleanupAllResources(t, context.Background())
 		// quota=3 accounts for exactly: 1 folder + 2 dashboards from the initial
 		// setup, so the repo starts at capacity.
 		helper.SetQuotaStatus(provisioning.QuotaStatus{MaxResourcesPerRepository: 3})
+		ctx := context.Background()
 
 		const repo = "incr-quota-folder-block-repo"
-		files := common.FolderMetadataFiles(t, repo, "folder1")
-		files["folder1/dashboard1.json"] = common.DashboardJSON("incr-fblock-dash-001", "Dashboard One", 1)
-		files["folder1/dashboard2.json"] = common.DashboardJSON("incr-fblock-dash-002", "Dashboard Two", 1)
-		_, local := helper.CreateGitRepo(t, repo, files)
+		_, local := helper.CreateGitRepo(t, repo, map[string][]byte{
+			"folder1/dashboard1.json": common.DashboardJSON("incr-fblock-dash-001", "Dashboard One", 1),
+			"folder1/dashboard2.json": common.DashboardJSON("incr-fblock-dash-002", "Dashboard Two", 1),
+		})
 
-		// Initial full sync: 2 dashboards + 1 folder = 3/3 resources.
+		// Initial full sync: 2 dashboards + 1 implicit folder = 3/3 resources.
 		common.SyncAndWait(t, helper, common.Repo(repo), common.Succeeded())
-		helper.RequireRepoDashboardCount(t, repo, 2)
-		helper.RequireRepoFolderCount(t, repo, 1)
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 2)
+		common.RequireRepoFolderCount(t, helper, ctx, repo, 1)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonQuotaReached)
 
-		// Leave folder2 implicit to exercise quota checks when a dashboard creates its parent.
+		// Push a new dashboard inside a brand-new subfolder.
 		require.NoError(t, local.CreateFile("folder2/dashboard3.json",
 			string(common.DashboardJSON("incr-fblock-dash-003", "Dashboard Three", 1))))
 		_, err := local.Git("add", ".")
@@ -208,22 +212,25 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 		require.Equal(t, provisioning.JobStateWarning, jobObj.Status.State,
 			"incremental sync should warn when a create is skipped due to quota")
 		require.Empty(t, jobObj.Status.Errors, "quota-skipped resources produce warnings, not errors")
-		require.ElementsMatch(t, []string{
+		require.Len(t, jobObj.Status.Warnings, 1,
+			"exactly 1 quota warning expected for the skipped dashboard")
+		require.Equal(t,
 			"resource quota exceeded, skipping creation of folder2/dashboard3.json (file: folder2/dashboard3.json, action: ignored)",
-			resources.NewMissingFolderMetadata("folder2/").Error() + " (file: folder2/, action: ignored)",
-		}, jobObj.Status.Warnings)
+			jobObj.Status.Warnings[0],
+			"quota warning should identify the skipped file")
 
 		// Still 2 dashboards and 1 folder — folder2 was never created.
-		helper.RequireRepoDashboardCount(t, repo, 2)
-		helper.RequireRepoFolderCount(t, repo, 1)
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 2)
+		common.RequireRepoFolderCount(t, helper, ctx, repo, 1)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonQuotaReached)
 	})
 
 	// ─── Delete folder's last dashboard: orphaned folder cleaned up ───────────
 	t.Run("deleting folder's only dashboard releases quota and cleans up orphaned folder", func(t *testing.T) {
-		helper.CleanupAllResources(t)
+		helper.CleanupAllResources(t, context.Background())
 		// quota=3: 1 folder (folder1) + 1 subfolder dashboard + 1 root dashboard = 3/3.
 		helper.SetQuotaStatus(provisioning.QuotaStatus{MaxResourcesPerRepository: 3})
+		ctx := context.Background()
 
 		const repo = "incr-quota-folder-cleanup-repo"
 		_, local := helper.CreateGitRepo(t, repo, map[string][]byte{
@@ -232,13 +239,12 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 		})
 
 		// Initial full sync: folder1 + dash1 + dash2 = 3/3 resources.
-		common.SyncAndWait(t, helper, common.Repo(repo),
-			common.Expect(common.HasOnlyMissingFolderMetadataWarnings("folder1")))
-		helper.RequireRepoDashboardCount(t, repo, 2)
-		helper.RequireRepoFolderCount(t, repo, 1)
+		common.SyncAndWait(t, helper, common.Repo(repo), common.Succeeded())
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 2)
+		common.RequireRepoFolderCount(t, helper, ctx, repo, 1)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonQuotaReached)
 
-		// Without a manifest, removing the only dashboard also removes the folder from Git.
+		// Remove the only dashboard inside folder1 so the folder becomes orphaned.
 		require.NoError(t, local.DeleteFile("folder1/dashboard1.json"))
 		_, err := local.Git("add", ".")
 		require.NoError(t, err)
@@ -251,15 +257,16 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 		common.SyncAndWait(t, helper, common.Repo(repo), common.Incremental, common.Succeeded())
 
 		// dashboard1 and folder1 are gone; only dashboard2 remains.
-		helper.RequireRepoDashboardCount(t, repo, 1)
-		helper.RequireRepoFolderCount(t, repo, 0)
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 1)
+		common.RequireRepoFolderCount(t, helper, ctx, repo, 0)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonWithinQuota)
 	})
 
 	// ─── Unlimited quota never blocks incremental creates ─────────────────────
 	t.Run("unlimited quota does not block incremental creates", func(t *testing.T) {
-		helper.CleanupAllResources(t)
+		helper.CleanupAllResources(t, context.Background())
 		helper.SetQuotaStatus(provisioning.QuotaStatus{})
+		ctx := context.Background()
 
 		const repo = "incr-quota-unlimited-repo"
 		_, local := helper.CreateGitRepo(t, repo, map[string][]byte{
@@ -267,7 +274,7 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 		})
 
 		common.SyncAndWait(t, helper, common.Repo(repo), common.Succeeded())
-		helper.RequireRepoDashboardCount(t, repo, 1)
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 1)
 
 		// Add three more dashboards as separate git commits pushed to the remote.
 		for i, uid := range []string{"incr-ulim-dash-002", "incr-ulim-dash-003", "incr-ulim-dash-004"} {
@@ -294,7 +301,7 @@ func TestIntegrationProvisioning_IncrementalGitQuota(t *testing.T) {
 			"unlimited quota should allow all creates")
 		require.Empty(t, jobObj.Status.Warnings, "no quota warnings expected with unlimited quota")
 
-		helper.RequireRepoDashboardCount(t, repo, 4)
+		common.RequireRepoDashboardCount(t, helper, ctx, repo, 4)
 		helper.WaitForQuotaReconciliation(t, repo, provisioning.ReasonQuotaUnlimited)
 	})
 }

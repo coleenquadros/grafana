@@ -381,9 +381,8 @@ func (s *UserSync) FetchSyncedUserHook(ctx context.Context, id *authn.Identity, 
 	}
 
 	usr, err := s.userService.GetSignedInUser(ctx, &user.GetSignedInUserQuery{
-		UserID:  userID,
-		UserUID: id.UID,
-		OrgID:   r.OrgID,
+		UserID: userID,
+		OrgID:  r.OrgID,
 	})
 	if err != nil {
 		if errors.Is(err, user.ErrUserNotFound) {
@@ -426,13 +425,9 @@ func (s *UserSync) SyncLastSeenHook(ctx context.Context, id *authn.Identity, r *
 	goCtx := context.WithoutCancel(ctx)
 	// nolint:dogsled
 	_, _, _ = s.lastSeenSF.Do(fmt.Sprintf("%d-%d", id.GetOrgID(), userID), func() (interface{}, error) {
-		err := s.userService.UpdateLastSeenAt(goCtx, &user.UpdateUserLastSeenAtCommand{
-			UserID:     userID,
-			OrgID:      id.GetOrgID(),
-			LastSeenAt: id.LastSeenAt,
-		})
+		err := s.userService.UpdateLastSeenAt(goCtx, &user.UpdateUserLastSeenAtCommand{UserID: userID, OrgID: id.GetOrgID()})
 		if err != nil && !errors.Is(err, user.ErrLastSeenUpToDate) {
-			s.log.FromContext(goCtx).Error("Failed to update last_seen_at", "err", err, "userId", userID)
+			s.log.Error("Failed to update last_seen_at", "err", err, "userId", userID)
 		}
 		return nil, nil
 	})
@@ -488,6 +483,10 @@ func (s *UserSync) upsertAuthConnection(ctx context.Context, usr *user.User, ide
 			AuthId:     identity.AuthID,
 		}
 
+		//nolint:staticcheck // not yet migrated to OpenFeature
+		if !s.features.IsEnabledGlobally(featuremgmt.FlagImprovedExternalSessionHandling) {
+			setAuthInfoCmd.OAuthToken = identity.OAuthToken
+		}
 		return s.authInfoService.SetAuthInfo(ctx, setAuthInfoCmd)
 	}
 
@@ -495,6 +494,11 @@ func (s *UserSync) upsertAuthConnection(ctx context.Context, usr *user.User, ide
 		UserId:     usr.ID,
 		AuthId:     identity.AuthID,
 		AuthModule: identity.AuthenticatedBy,
+	}
+
+	//nolint:staticcheck // not yet migrated to OpenFeature
+	if !s.features.IsEnabledGlobally(featuremgmt.FlagImprovedExternalSessionHandling) {
+		updateAuthInfoCmd.OAuthToken = identity.OAuthToken
 	}
 
 	s.log.FromContext(ctx).Debug("Updating auth connection for user", "id", identity.ID)
@@ -507,7 +511,7 @@ func (s *UserSync) updateUserAttributes(ctx context.Context, usr *user.User, id 
 
 	needsConnectionCreation := userAuth == nil
 
-	if errProtection := s.userProtectionService.AllowUserMapping(ctx, usr, id.AuthenticatedBy); errProtection != nil {
+	if errProtection := s.userProtectionService.AllowUserMapping(usr, id.AuthenticatedBy); errProtection != nil {
 		span.RecordError(errProtection)
 		span.SetStatus(codes.Error, errProtection.Error())
 		return errUserProtection.Errorf("user mapping not allowed: %w", errProtection)
@@ -849,6 +853,7 @@ func syncSignedInUserToIdentity(usr *user.SignedInUser, id *authn.Identity) {
 	id.OrgID = usr.OrgID
 	id.OrgName = usr.OrgName
 	id.OrgRoles = map[int64]org.RoleType{id.OrgID: usr.OrgRole}
+	id.HelpFlags1 = usr.HelpFlags1
 	id.TeamIDs = usr.TeamIDs // nolint:staticcheck
 	id.Groups = usr.TeamUIDs
 	id.LastSeenAt = usr.LastSeenAt

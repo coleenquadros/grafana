@@ -1,8 +1,8 @@
 import { screen, within } from '@testing-library/react';
 import { render } from 'test/test-utils';
 
-import { type AdHocVariableModel, type DataSourceApi } from '@grafana/data';
-import { getDataSourceInstance } from '@grafana/runtime';
+import { type AdHocVariableModel } from '@grafana/data';
+import { type DataSourceSrv, setDataSourceSrv } from '@grafana/runtime';
 
 import { adHocBuilder } from '../../shared/testing/builders';
 import { getPreloadedState } from '../../state/helpers';
@@ -10,13 +10,6 @@ import * as actions from '../actions';
 
 import { REMOVE_FILTER_KEY } from './AdHocFilterKey';
 import { AdHocPicker } from './AdHocPicker';
-
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  getDataSourceInstance: jest.fn(),
-}));
-
-const mockGetDataSourceInstance = getDataSourceInstance as jest.MockedFunction<typeof getDataSourceInstance>;
 
 const defaultVariable = adHocBuilder()
   .withId('adhoc0')
@@ -26,14 +19,18 @@ const defaultVariable = adHocBuilder()
   .build();
 
 function setup(overrides: Partial<AdHocVariableModel> = {}, readOnly = false) {
-  mockGetDataSourceInstance.mockResolvedValue({
-    getTagKeys() {
-      return [{ text: 'app' }];
+  setDataSourceSrv({
+    get() {
+      return {
+        getTagKeys() {
+          return [{ text: 'app' }];
+        },
+        getTagValues() {
+          return [{ text: 'frontend' }, { text: 'backend' }];
+        },
+      };
     },
-    getTagValues() {
-      return [{ text: 'frontend' }, { text: 'backend' }];
-    },
-  } as unknown as DataSourceApi);
+  } as unknown as DataSourceSrv);
 
   const variable = { ...defaultVariable, ...overrides };
   const templatingState = {

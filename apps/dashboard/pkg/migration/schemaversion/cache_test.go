@@ -133,10 +133,12 @@ func TestCachedProvider_ConcurrentAccess(t *testing.T) {
 
 	// Launch many goroutines that all try to access the cache simultaneously
 	for range numGoroutines {
-		wg.Go(func() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
 			idx := cached.Get(ctx)
 			require.NotNil(t, idx)
-		})
+		}()
 	}
 
 	wg.Wait()
@@ -427,10 +429,12 @@ func TestCachedProvider_SameNamespaceSerialFetch(t *testing.T) {
 	// Launch multiple fetches for the SAME namespace simultaneously
 	ctx := request.WithNamespace(context.Background(), "default")
 	for range numGoroutines {
-		wg.Go(func() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
 			idx := cached.Get(ctx)
 			require.NotNil(t, idx)
-		})
+		}()
 	}
 	wg.Wait()
 

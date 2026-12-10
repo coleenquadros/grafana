@@ -8,7 +8,6 @@ import {
 } from 'app/plugins/datasource/alertmanager/types';
 
 import { useAlertManagersByPermission } from '../hooks/useAlertManagerSources';
-import { useRouteProxyStatus } from '../plugin-proxy/withRouteProxy';
 import { ALERTMANAGER_NAME_LOCAL_STORAGE_KEY, ALERTMANAGER_NAME_QUERY_KEY } from '../utils/constants';
 import {
   type AlertManagerDataSource,
@@ -43,16 +42,6 @@ const AlertmanagerProvider = ({ children, accessType, alertmanagerSourceName }: 
   const allAvailableAlertManagers = useAlertManagersByPermission(accessType);
   const localStorageKey = getOrgAlertmanagerLocalStorageKey(config.bootData.user.orgId);
 
-  // When external Alertmanagers are handed to the Prometheus Alerting plugin, only a URL with
-  // ?alertmanager= gets redirected there. Nav links don't carry it, so a remembered external choice
-  // would quietly open here instead. We also hold off while the plugin check is still out, so the
-  // page doesn't start loading from an Alertmanager it's about to let go of.
-  const routeProxy = useRouteProxyStatus();
-  const shouldRemember = React.useCallback(
-    (source?: string) => source === GRAFANA_RULES_SOURCE_NAME || (!routeProxy.active && !routeProxy.loading),
-    [routeProxy.active, routeProxy.loading]
-  );
-
   const availableAlertManagers = React.useMemo(() => {
     const regularAlertManagers = allAvailableAlertManagers.availableInternalDataSources.concat(
       allAvailableAlertManagers.availableExternalDataSources
@@ -77,32 +66,29 @@ const AlertmanagerProvider = ({ children, accessType, alertmanagerSourceName }: 
         return;
       }
 
-      if (shouldRemember(selectedAlertManager)) {
+      if (selectedAlertManager === GRAFANA_RULES_SOURCE_NAME) {
+        store.delete(localStorageKey);
+        updateQueryParams({ [ALERTMANAGER_NAME_QUERY_KEY]: undefined });
+      } else {
         store.set(localStorageKey, selectedAlertManager);
+        updateQueryParams({ [ALERTMANAGER_NAME_QUERY_KEY]: selectedAlertManager });
       }
-      // Grafana is the default, so there's no need to spell it out in the URL
-      const isDefault = selectedAlertManager === GRAFANA_RULES_SOURCE_NAME;
-      updateQueryParams({ [ALERTMANAGER_NAME_QUERY_KEY]: isDefault ? undefined : selectedAlertManager });
     },
-    [availableAlertManagers, shouldRemember, localStorageKey, updateQueryParams]
+    [availableAlertManagers, localStorageKey, updateQueryParams]
   );
 
   const sourceFromQuery = queryParams.get(ALERTMANAGER_NAME_QUERY_KEY);
-  const storedSource: string | undefined = store.get(localStorageKey);
-  const sourceFromStore = shouldRemember(storedSource) ? storedSource : undefined;
+  const sourceFromStore = store.get(localStorageKey);
   const defaultSource = GRAFANA_RULES_SOURCE_NAME;
 
   // This overrides AM in the store to be in sync with the one in the URL
   // When the user uses multiple tabs with different AMs, the store will be changing all the time
   // It's safest to always use URLs with alertmanager query param
   React.useEffect(() => {
-    if (!sourceFromQuery || sourceFromQuery === storedSource) {
-      return;
-    }
-    if (shouldRemember(sourceFromQuery)) {
+    if (sourceFromQuery && sourceFromQuery !== sourceFromStore) {
       store.set(localStorageKey, sourceFromQuery);
     }
-  }, [shouldRemember, localStorageKey, sourceFromQuery, storedSource]);
+  }, [localStorageKey, sourceFromQuery, sourceFromStore]);
 
   // queryParam > localStorage > default
   const desiredAlertmanager = alertmanagerSourceName ?? sourceFromQuery ?? sourceFromStore ?? defaultSource;
@@ -117,10 +103,10 @@ const AlertmanagerProvider = ({ children, accessType, alertmanagerSourceName }: 
 
   // Clean up stale org-scoped key if the stored value no longer resolves to an available AM
   React.useEffect(() => {
-    if (storedSource && !isAlertManagerAvailable(availableAlertManagers, storedSource)) {
+    if (sourceFromStore && !isAlertManagerAvailable(availableAlertManagers, sourceFromStore)) {
       store.delete(localStorageKey);
     }
-  }, [availableAlertManagers, localStorageKey, storedSource]);
+  }, [availableAlertManagers, localStorageKey, sourceFromStore]);
 
   const selectedAlertmanagerConfig = React.useMemo(() => {
     return selectedAlertmanager ? getAlertmanagerDataSourceByName(selectedAlertmanager)?.jsonData : undefined;

@@ -1,4 +1,4 @@
 import $ from 'jquery';
 
-const global: typeof window & { $?: typeof $; jQuery?: typeof $ } = window;
+const global = window as any;
 global.$ = global.jQuery = $;

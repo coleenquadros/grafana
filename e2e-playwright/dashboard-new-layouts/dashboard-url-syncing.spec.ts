@@ -1,9 +1,11 @@
+import { type Page } from '@playwright/test';
+
 import { selectors } from '@grafana/e2e-selectors';
+import { test, expect, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
-import v2DashboardWithTabsForSlug from '../dashboards/V2DashboardWithTabsForSlugTest.json';
+import testV2Dashboard from '../dashboards/V2DashboardWithTabsForSlugTest.json';
 
-import { test, expect } from './fixtures';
-import { flows } from './helpers';
+import { importTestDashboard } from './utils';
 
 test.use({
   featureToggles: {
@@ -17,6 +19,12 @@ function buildDashboardPathWithSearch(dashboardUid: string, searchParams: Record
     base.searchParams.set(key, value);
   }
   return `${base.pathname}${base.search}`;
+}
+
+function getTabInRow(page: Page, selectors: E2ESelectorGroups, rowTitle: string, tabTitle: string) {
+  return page
+    .getByTestId(selectors.components.DashboardRow.wrapper(rowTitle))
+    .getByTestId(selectors.components.Tab.title(tabTitle));
 }
 
 const testCases: Array<{
@@ -97,12 +105,7 @@ test.describe(
     test.beforeAll(async ({ browser, baseURL }) => {
       const page = await browser.newPage({ baseURL });
       try {
-        await flows.dashboards.importTestDashboard(
-          page,
-          selectors,
-          'url-sync-tabs-test',
-          JSON.stringify(v2DashboardWithTabsForSlug)
-        );
+        await importTestDashboard(page, selectors, 'url-sync-tabs-test', JSON.stringify(testV2Dashboard));
         const match = page.url().match(/\/d\/([^/?]+)/);
         dashboardUid = match![1];
       } finally {
@@ -111,12 +114,12 @@ test.describe(
     });
 
     for (const testCase of testCases) {
-      test(testCase.description, async ({ page, rows, tabs }) => {
+      test(testCase.description, async ({ selectors, page }) => {
         await page.goto(buildDashboardPathWithSearch(dashboardUid, testCase.searchParams));
 
         const tabLocator = testCase.rowTitle
-          ? tabs.getTitle(testCase.expectedSelectedTab, rows.getContent(testCase.rowTitle))
-          : tabs.getTitle(testCase.expectedSelectedTab);
+          ? getTabInRow(page, selectors, testCase.rowTitle, testCase.expectedSelectedTab)
+          : page.getByTestId(selectors.components.Tab.title(testCase.expectedSelectedTab));
 
         await expect(tabLocator).toHaveAttribute('aria-selected', 'true');
       });

@@ -10,9 +10,10 @@ import {
   MutableDataFrame,
   toCSV,
 } from '@grafana/data';
+import { transformToOTLP } from '@grafana-plugins/tempo/resultTransformer';
 
-import { transformToJaeger } from './transformToJaeger';
-import { transformToOTLP } from './transformToOTLP';
+import { transformToJaeger } from '../../../plugins/datasource/jaeger/responseTransform';
+
 import { transformToZipkin } from './transformToZipkin';
 
 /**

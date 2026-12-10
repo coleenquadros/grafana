@@ -51,7 +51,7 @@ func TestGetAlertMuteTimings(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, muteTimeIntervals)
 		require.Len(t, muteTimeIntervals, 1)
-		require.Equal(t, createdMuteTiming.Title, muteTimeIntervals[0].Name)
+		require.Equal(t, createdMuteTiming.Name, muteTimeIntervals[0].Name)
 	})
 }
 
@@ -153,12 +153,12 @@ func TestGetNotificationPolicies(t *testing.T) {
 		}}
 
 		muteTiming := createMuteTiming(t, ctx, s, user)
-		require.NotEmpty(t, muteTiming.Title)
+		require.NotEmpty(t, muteTiming.Name)
 
 		contactPoints := createContactPoints(t, ctx, s, user)
 		require.GreaterOrEqual(t, len(contactPoints), 1)
 
-		updateNotificationPolicyTree(t, ctx, s, user, contactPoints[0].Name, muteTiming.Title)
+		updateNotificationPolicyTree(t, ctx, s, user, contactPoints[0].Name, muteTiming.Name)
 
 		notificationPolicies, err := s.getNotificationPolicies(ctx, user)
 		require.NoError(t, err)
@@ -296,7 +296,7 @@ func TestGetAlertRuleGroups(t *testing.T) {
 	})
 }
 
-func createMuteTiming(t *testing.T, ctx context.Context, service *Service, user *user.SignedInUser) v1.TimeInterval {
+func createMuteTiming(t *testing.T, ctx context.Context, service *Service, user *user.SignedInUser) definitions.MuteTimeInterval {
 	t.Helper()
 
 	muteTiming := `{
@@ -316,8 +316,7 @@ func createMuteTiming(t *testing.T, ctx context.Context, service *Service, user 
 	var mt definitions.MuteTimeInterval
 	require.NoError(t, json.Unmarshal([]byte(muteTiming), &mt))
 
-	interval := v1.NewTimeInterval(mt.Name, mt.TimeIntervals, models.ProvenanceNone)
-	createdTiming, err := service.ngAlert.Api.MuteTimings.CreateMuteTiming(ctx, interval, user.GetOrgID())
+	createdTiming, err := service.ngAlert.Api.MuteTimings.CreateMuteTiming(ctx, mt, user.GetOrgID())
 	require.NoError(t, err)
 
 	return createdTiming
@@ -441,7 +440,7 @@ func createAlertRule(t *testing.T, ctx context.Context, service *Service, user *
 		ExecErrState:    models.OkErrState,
 	}
 
-	createdRule, err := service.ngAlert.Api.AlertRules.CreateAlertRule(ctx, user, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+	createdRule, err := service.ngAlert.Api.AlertRules.CreateAlertRule(ctx, user, rule, "")
 	require.NoError(t, err)
 
 	return createdRule
@@ -470,7 +469,7 @@ func createAlertRuleGroup(t *testing.T, ctx context.Context, service *Service, u
 		Rules:     rules,
 	}
 
-	err := service.ngAlert.Api.AlertRules.ReplaceRuleGroup(ctx, user, group, models.ProvenanceToManagerProperties(models.ProvenanceNone), "")
+	err := service.ngAlert.Api.AlertRules.ReplaceRuleGroup(ctx, user, group, "", "")
 	require.NoError(t, err)
 
 	return group

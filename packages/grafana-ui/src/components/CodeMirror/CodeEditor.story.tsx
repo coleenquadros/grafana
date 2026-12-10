@@ -4,8 +4,9 @@ import { action } from 'storybook/actions';
 
 import { CodeEditor } from './CodeEditor';
 import mdx from './CodeEditor.mdx';
-import { CODE_MIRROR_LANGUAGES } from './languages';
-import type { CodeMirrorCompletionSource } from './types';
+import type { CodeMirrorCompletionSource, CodeMirrorEditorLanguage } from './types';
+
+const languageOptions: CodeMirrorEditorLanguage[] = ['sql', 'json'];
 
 const keywordCompletionSource: CodeMirrorCompletionSource = (context) => {
   const word = context.matchBefore(/\w*/);
@@ -35,7 +36,7 @@ const meta: Meta<typeof CodeEditor> = {
       page: mdx,
     },
     controls: {
-      exclude: ['onChange', 'onBlur', 'onSave', 'completionSources', 'extensions'],
+      exclude: ['onChange', 'completionSources', 'extensions'],
     },
   },
   argTypes: {
@@ -49,7 +50,7 @@ const meta: Meta<typeof CodeEditor> = {
     language: {
       control: { type: 'select' },
       description: 'Pass in a language to enable syntax highlighting and language-aware behavior.',
-      options: Object.keys(CODE_MIRROR_LANGUAGES),
+      options: languageOptions,
     },
     completionMode: {
       control: { type: 'inline-radio' },
@@ -78,8 +79,6 @@ const ControlledEditor: StoryFn<typeof CodeEditor> = (args) => {
         setValue(nextValue);
         action('onChange')(nextValue);
       }}
-      onBlur={(currentValue) => action('onBlur')(currentValue)}
-      onSave={(currentValue) => action('onSave')(currentValue)}
     />
   );
 };

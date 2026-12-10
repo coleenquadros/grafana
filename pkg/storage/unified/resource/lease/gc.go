@@ -33,7 +33,7 @@ const (
 	gcGracePeriod = time.Minute
 
 	// batch size used when running a GC cycle.
-	batchSize = 199
+	batchSize = 200
 )
 
 // gcMetadata is the data written on the `gcKey` entry.
@@ -176,13 +176,10 @@ func (gc *garbageCollector) readInternalKey(ctx context.Context) (*gcMetadata, e
 	if err != nil {
 		return nil, err
 	}
-	data, err := kv.ReadAllAndClose(r)
-	if err != nil {
-		return nil, fmt.Errorf("reading GC metadata: %w", err)
-	}
+	defer func() { _ = r.Close() }()
 
 	var meta gcMetadata
-	if err := json.Unmarshal(data, &meta); err != nil {
+	if err := json.NewDecoder(r).Decode(&meta); err != nil {
 		return nil, fmt.Errorf("decoding GC metadata: %w", err)
 	}
 
@@ -260,19 +257,18 @@ func (gc *garbageCollector) runCycle(ctx context.Context) (int, int, error) {
 				return totalScanned, totalDeleted, err
 			}
 
-			data, err := kv.ReadAllAndClose(item.Value)
 			var meta leaseMetadata
-			if err == nil {
-				err = json.Unmarshal(data, &meta)
-			}
-			if err != nil {
+			if err := json.NewDecoder(item.Value).Decode(&meta); err != nil {
 				gc.log.Error("failed to decode lease metadata", "key", item.Key, "err", err)
+				_ = item.Value.Close()
 				continue
 			}
 
 			if eligibleForDeletion(meta, now) {
 				toDelete = append(toDelete, item.Key)
 			}
+
+			_ = item.Value.Close()
 		}
 
 		if len(toDelete) == 0 {

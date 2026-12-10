@@ -16,14 +16,12 @@ export interface LogDetailsContextData {
   detailsMode: LogLineDetailsMode;
   detailsWidth: number;
   enableLogDetails: boolean;
-  prettifyDetailsJSON: boolean;
   replaceDetails: (log: LogListModel) => void;
   setCurrentLog: (log: LogListModel) => void;
   setDetailsMode: (mode: LogLineDetailsMode) => void;
   setDetailsWidth: (width: number) => void;
-  setPrettifyDetailsJSON: (prettifyDetailsJSON: boolean) => void;
   showDetails: LogListModel[];
-  toggleDetails: (log: LogListModel, withModifierKey?: boolean) => void;
+  toggleDetails: (log: LogListModel) => void;
 }
 
 export const emptyContextData: LogDetailsContextData = {
@@ -33,12 +31,10 @@ export const emptyContextData: LogDetailsContextData = {
   detailsMode: 'sidebar',
   detailsWidth: 0,
   enableLogDetails: false,
-  prettifyDetailsJSON: true,
   replaceDetails: () => {},
   setCurrentLog: () => {},
   setDetailsMode: () => {},
   setDetailsWidth: () => {},
-  setPrettifyDetailsJSON: () => {},
   showDetails: [],
   toggleDetails: () => {},
 };
@@ -55,13 +51,12 @@ export const useLogDetailsContext = (): LogDetailsContextData => {
 
 export interface Props {
   children?: ReactNode;
-  // Optional. Table-only consumers omit this; LogList passes its scroll container.
+  // Only ControlledLogRows can send an undefined containerElement. See LogList.tsx
   containerElement?: HTMLDivElement;
   detailsMode?: LogLineDetailsMode;
   enableLogDetails: boolean;
   logs: LogRowModel[];
   logOptionsStorageKey?: string;
-  prettifyDetailsJSON?: boolean;
   showControls: boolean;
   showFieldSelector?: boolean;
 }
@@ -75,17 +70,12 @@ export const LogDetailsContextProvider = ({
     ? (store.get(`${logOptionsStorageKey}.detailsMode`) ?? getDefaultDetailsMode(containerElement))
     : getDefaultDetailsMode(containerElement),
   logs,
-  prettifyDetailsJSON: prettifyDetailsJSONProp,
   showControls,
   showFieldSelector,
 }: Props) => {
   const [showDetails, setShowDetails] = useState<LogListModel[]>([]);
 
   const [currentLog, setCurrentLog] = useState<LogListModel | undefined>(undefined);
-  const [prettifyDetailsJSON, setPrettifyDetailsJSONState] = useState(
-    prettifyDetailsJSONProp ??
-      (logOptionsStorageKey ? store.getBool(`${logOptionsStorageKey}.prettifyDetailsJSON`, true) : true)
-  );
   const [detailsWidth, setDetailsWidthState] = useState(
     getDetailsWidth(containerElement, logOptionsStorageKey, undefined, detailsModeProp, showControls, showFieldSelector)
   );
@@ -99,13 +89,6 @@ export const LogDetailsContextProvider = ({
       setDetailsMode(detailsModeProp);
     }
   }, [detailsModeProp]);
-
-  // Sync prettifyDetailsJSON
-  useEffect(() => {
-    if (prettifyDetailsJSONProp !== undefined) {
-      setPrettifyDetailsJSONState(prettifyDetailsJSONProp);
-    }
-  }, [prettifyDetailsJSONProp]);
 
   // Sync show details
   useEffect(() => {
@@ -161,17 +144,11 @@ export const LogDetailsContextProvider = ({
   );
 
   const toggleDetails = useCallback(
-    (log: LogListModel, withModifierKey?: boolean) => {
+    (log: LogListModel) => {
       if (!enableLogDetails) {
         return;
       }
       const found = showDetails.find((stateLog) => stateLog.uid === log.uid);
-      if (detailsMode === 'sidebar' && !withModifierKey && !found) {
-        setCurrentLog(log);
-        setShowDetails([log]);
-        return;
-      }
-
       if (found) {
         removeDetailsScrollPosition(found);
         const newShowDetails = showDetails.filter((stateLog) => stateLog.uid !== log.uid);
@@ -185,7 +162,7 @@ export const LogDetailsContextProvider = ({
         setCurrentLog(log);
       }
     },
-    [currentLog, detailsMode, enableLogDetails, showDetails]
+    [currentLog, enableLogDetails, showDetails]
   );
 
   const replaceDetails = useCallback(
@@ -203,16 +180,6 @@ export const LogDetailsContextProvider = ({
       setCurrentLog(log);
     },
     [currentLog, enableLogDetails, showDetails]
-  );
-
-  const setPrettifyDetailsJSON = useCallback(
-    (prettifyDetailsJSON: boolean) => {
-      setPrettifyDetailsJSONState(prettifyDetailsJSON);
-      if (logOptionsStorageKey) {
-        store.set(`${logOptionsStorageKey}.prettifyDetailsJSON`, prettifyDetailsJSON);
-      }
-    },
-    [logOptionsStorageKey]
   );
 
   const setDetailsWidth = useCallback(
@@ -244,12 +211,10 @@ export const LogDetailsContextProvider = ({
         detailsMode,
         detailsWidth,
         enableLogDetails,
-        prettifyDetailsJSON,
         replaceDetails,
         setCurrentLog,
         setDetailsMode,
         setDetailsWidth,
-        setPrettifyDetailsJSON,
         showDetails,
         toggleDetails,
       }}
@@ -259,6 +224,7 @@ export const LogDetailsContextProvider = ({
   );
 };
 
+// Only ControlledLogRows can send an undefined containerElement. See LogList.tsx
 export function getDetailsWidth(
   containerElement: HTMLDivElement | undefined,
   logOptionsStorageKey?: string,

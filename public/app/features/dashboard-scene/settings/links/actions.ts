@@ -2,8 +2,8 @@ import { t } from '@grafana/i18n';
 import { type SceneObject } from '@grafana/scenes';
 import { type DashboardLink } from '@grafana/schema';
 
-import { edit } from '../../actions/utils/edit';
-import { type DashboardSceneLike } from '../../scene/types/dashboard';
+import { dashboardEditActions } from '../../edit-pane/shared';
+import { type DashboardScene } from '../../scene/DashboardScene';
 
 export const linkEditActions = {
   addLink({
@@ -11,14 +11,13 @@ export const linkEditActions = {
     link,
     addedObject,
   }: {
-    dashboard: DashboardSceneLike;
+    dashboard: DashboardScene;
     link: DashboardLink;
     addedObject?: SceneObject;
   }) {
     const linksBefore = [...(dashboard.state.links ?? [])];
 
-    edit({
-      meta: { actionId: 'link.add' },
+    dashboardEditActions.edit({
       description: t('dashboard-scene.link-edit-actions.add-link', 'Add link'),
       source: dashboard,
       addedObject,
@@ -31,11 +30,10 @@ export const linkEditActions = {
     });
   },
 
-  removeLink({ dashboard, linkIndex }: { dashboard: DashboardSceneLike; linkIndex: number }) {
+  removeLink({ dashboard, linkIndex }: { dashboard: DashboardScene; linkIndex: number }) {
     const linksBefore = [...(dashboard.state.links ?? [])];
 
-    edit({
-      meta: { actionId: 'link.remove' },
+    dashboardEditActions.edit({
       description: t('dashboard-scene.link-edit-actions.remove-link', 'Remove link'),
       source: dashboard,
       perform() {
@@ -54,14 +52,13 @@ export const linkEditActions = {
     newLink,
     description,
   }: {
-    dashboard: DashboardSceneLike;
+    dashboard: DashboardScene;
     linkIndex: number;
     oldLink: DashboardLink;
     newLink: DashboardLink;
     description?: string;
   }) {
-    edit({
-      meta: { actionId: 'link.change' },
+    dashboardEditActions.edit({
       description: description ?? t('dashboard-scene.link-edit-actions.update-link', 'Update link'),
       source: dashboard,
       perform() {

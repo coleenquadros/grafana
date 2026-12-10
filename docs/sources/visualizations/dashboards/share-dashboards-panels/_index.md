@@ -48,7 +48,7 @@ You must have an authorized viewer permission to see an image rendered by a dire
 Anonymous access permission is not available in Grafana Cloud. This feature is only supported for Grafana Enterprise and Grafana Open Source.
 {{< /admonition >}}
 
-## Share dashboards
+## Share dashboards {#share-a-dashboard}
 
 You can share dashboards in the following ways:
 
@@ -83,7 +83,7 @@ To share a customized, direct link to your dashboard within your organization, f
 
 #### Quick-share an internal link
 
-After you've customized an internal link, you can share it quickly by following these steps:
+Once you've customized an internal link, you can share it quickly by following these steps:
 
 1. Click **Dashboards** in the main menu.
 1. Click the dashboard you want to share.
@@ -145,9 +145,9 @@ To share your dashboard with anyone as a snapshot, follow these steps:
 1. Click **Copy link**, and share it either within your organization or publicly on the web.
 1. Click the **X** at the top-right corner to close the share drawer.
 
-#### Delete a dashboard snapshot
+#### Delete a snapshot
 
-To delete dashboard snapshots, follow these steps:
+To delete existing snapshots, follow these steps:
 
 1. Navigate to **Dashboards > Snapshots** in the main menu.
 1. To confirm which snapshot you're about to delete, click **View** on the snapshot row.
@@ -244,12 +244,6 @@ To publish a dashboard to the community catalog, follow these steps:
 1. Upload the Classic JSON file you exported from Grafana.
 1. Fill in the required metadata fields, then click **Save and Publish**.
 
-{{< admonition type="note" >}}
-After you select **Save and Publish**, it might take several hours for the public dashboard page to become available.
-During this time, the dashboard link might generate a 404 error.
-If the dashboard is still unavailable the following day, contact Grafana Support.
-{{< /admonition >}}
-
 ### Metadata updates for published dashboards
 
 After you've published a dashboard, the catalog shows a **Submit** button instead of **Save and Publish**.
@@ -261,7 +255,7 @@ You can share a panels in the following ways:
 
 - [Internally with a link](#share-an-internal-link)
 - [As an embed](#share-an-embed)
-- [As a snapshot](#share-a-snapshot)
+- [As a snapshot](#panel-snapshot)
 
 {{< admonition type="note" >}}
 If you change a panel, ensure that you save the changes before sharing.
@@ -350,7 +344,7 @@ Here's an example of what the HTML code might look like:
 
 The result is an interactive Grafana visualization embedded in an iframe.
 
-### Share a snapshot
+### Share a snapshot {#panel-snapshot}
 
 A panel snapshot shares an interactive panel publicly while removing sensitive data such as queries and panel links, leaving only visible metrics and series names. Anyone with the link can access the snapshot.
 
@@ -379,9 +373,9 @@ To share your panel with anyone as a snapshot, follow these steps:
 1. Click **Copy link**, and share it either within your organization or publicly on the web.
 1. Click the **X** at the top-right corner to close the share drawer.
 
-#### Delete a panel snapshot
+#### Delete a snapshot
 
-To delete panel snapshots, follow these steps:
+To delete existing snapshots, follow these steps:
 
 1. Navigate to **Dashboards > Snapshots** in the main menu.
 1. To confirm which snapshot you're about to delete, click **View** on the snapshot row.

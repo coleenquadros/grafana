@@ -86,8 +86,9 @@ var QueryError = errutil.BadRequest("sse.dataQueryError").MustTemplate(
 
 func MakeQueryError(refID, datasourceUID string, err error) error {
 	var pErr error
+	var utilErr errutil.Error
 	// See if this is grafana error, if so, grab public message
-	if utilErr, ok := errors.AsType[errutil.Error](err); ok {
+	if errors.As(err, &utilErr) {
 		pErr = utilErr.Public()
 	} else {
 		pErr = err

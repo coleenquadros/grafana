@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,11 +15,9 @@ import (
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	authlib "github.com/grafana/authlib/types"
-
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	sdkhttpclient "github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	sdkproxy "github.com/grafana/grafana-plugin-sdk-go/backend/proxy"
-
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	queryV0 "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
@@ -30,7 +28,6 @@ import (
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/datasources"
-	"github.com/grafana/grafana/pkg/services/datasources/awsexternalid"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/adapters"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/plugincontext"
@@ -151,7 +148,7 @@ func NewNameScopeResolver(db DataSourceRetriever) (string, accesscontrol.ScopeAt
 			return nil, accesscontrol.ErrInvalidScope
 		}
 
-		query := datasources.GetDataSourceQuery{Name: dsName, OrgID: orgID} //nolint:staticcheck // Preserve legacy field compatibility.
+		query := datasources.GetDataSourceQuery{Name: dsName, OrgID: orgID}
 		dataSource, err := db.GetDataSource(ctx, &query)
 		if err != nil {
 			return nil, err
@@ -180,7 +177,7 @@ func NewIDScopeResolver(db DataSourceRetriever) (string, accesscontrol.ScopeAttr
 			return nil, accesscontrol.ErrInvalidScope
 		}
 
-		query := datasources.GetDataSourceQuery{ID: dsID, OrgID: orgID} //nolint:staticcheck // Preserve legacy field compatibility.
+		query := datasources.GetDataSourceQuery{ID: dsID, OrgID: orgID}
 		dataSource, err := db.GetDataSource(ctx, &query)
 		if err != nil {
 			return nil, err
@@ -280,8 +277,26 @@ func (s *Service) ListConnections(ctx context.Context, query queryV0.DataSourceC
 			return nil, err
 		}
 		if ds != nil {
+			// If both name+plugin exist, we need to verify the type
+			if query.Plugin != "" && ds.Type != query.Plugin {
+				p, _ := s.pluginStore.Plugin(ctx, ds.Type)
+				if !(slices.Contains(p.AliasIDs, query.Plugin)) {
+					return result, nil
+				}
+			}
 			dss = []*datasources.DataSource{ds} // will check authz before returning
 		}
+	} else if query.Plugin != "" {
+		q := &datasources.GetDataSourcesByTypeQuery{
+			OrgID: ns.OrgID,
+			Type:  query.Plugin,
+		}
+		p, found := s.pluginStore.Plugin(ctx, query.Plugin)
+		if !found {
+			return nil, fmt.Errorf("plugin %s not found", query.Plugin)
+		}
+		q.AliasIDs = p.AliasIDs
+		dss, err = s.SQLStore.GetDataSourcesByType(ctx, q) // Authz NOT applied
 	} else {
 		dss, err = s.GetDataSources(ctx, &datasources.GetDataSourcesQuery{
 			OrgID:           ns.OrgID,
@@ -310,20 +325,12 @@ func (s *Service) ListConnections(ctx context.Context, query queryV0.DataSourceC
 }
 
 func (s *Service) asConnection(ds *datasources.DataSource) (*queryV0.DataSourceConnection, error) {
-	var labels map[string]string
-	if ds.IsDefault {
-		labels = map[string]string{
-			"default": "true",
-		}
-	}
-
 	return &queryV0.DataSourceConnection{
 		Title:      ds.Name,
 		APIGroup:   fmt.Sprintf("%s.datasource.grafana.app", ds.Type),
 		APIVersion: "v0alpha1", // TODO, get this from the plugin
 		Name:       ds.UID,
 		Plugin:     ds.Type,
-		Labels:     labels,
 	}, nil
 }
 
@@ -379,13 +386,6 @@ func (s *Service) AddDataSource(ctx context.Context, cmd *datasources.AddDataSou
 		if err != nil {
 			return nil, err
 		}
-	}
-	if cmd.JsonData == nil {
-		cmd.JsonData = simplejson.New()
-	}
-	// Run after the store assigns the final UID so the minted ID matches what is inserted.
-	cmd.BeforeSave = func(ctx context.Context, uid string, jsonData *simplejson.Json) {
-		awsexternalid.BeforeSave(ctx, uid, s.cfg, nil, jsonData)
 	}
 
 	var dataSource *datasources.DataSource
@@ -614,7 +614,7 @@ func (s *Service) UpdateDataSource(ctx context.Context, cmd *datasources.UpdateD
 		var err error
 
 		query := &datasources.GetDataSourceQuery{
-			ID:    cmd.ID, //nolint:staticcheck // Preserve legacy field compatibility.
+			ID:    cmd.ID,
 			UID:   cmd.UID,
 			OrgID: cmd.OrgID,
 		}
@@ -668,13 +668,6 @@ func (s *Service) UpdateDataSource(ctx context.Context, cmd *datasources.UpdateD
 				return err
 			}
 		}
-		if cmd.JsonData == nil {
-			cmd.JsonData = simplejson.New()
-		}
-		existingJSON := dataSource.JsonData
-		cmd.BeforeSave = func(ctx context.Context, uid string, jsonData *simplejson.Json) {
-			awsexternalid.BeforeSave(ctx, uid, s.cfg, existingJSON, jsonData)
-		}
 
 		// preserve existing lbac rules when updating datasource if we're not updating lbac rules
 		// TODO: Refactor to store lbac rules separate from a datasource
@@ -689,7 +682,7 @@ func (s *Service) UpdateDataSource(ctx context.Context, cmd *datasources.UpdateD
 
 		if cmd.Name != "" && cmd.Name != dataSource.Name {
 			query := &datasources.GetDataSourceQuery{
-				Name:  cmd.Name, //nolint:staticcheck // Preserve legacy field compatibility.
+				Name:  cmd.Name,
 				OrgID: cmd.OrgID,
 			}
 			exist, err := s.SQLStore.GetDataSource(ctx, query)
@@ -860,7 +853,9 @@ func (s *Service) httpClientOptions(ctx context.Context, ds *datasources.DataSou
 		opts.CustomOptions = ds.JsonDataMap()
 		// allow the plugin sdk to get the json data in JSONDataFromHTTPClientOptions
 		deepJsonDataCopy := make(map[string]any, len(opts.CustomOptions))
-		maps.Copy(deepJsonDataCopy, opts.CustomOptions)
+		for k, v := range opts.CustomOptions {
+			deepJsonDataCopy[k] = v
+		}
 		opts.CustomOptions["grafanaData"] = deepJsonDataCopy
 	}
 	if ds.BasicAuth {
@@ -893,9 +888,9 @@ func (s *Service) httpClientOptions(ctx context.Context, ds *datasources.DataSou
 			},
 			Timeouts: &sdkproxy.DefaultTimeoutOptions,
 			ClientCfg: &sdkproxy.ClientCfg{
-				ClientCert:    s.cfg.SecureSocksDSProxy.ClientCertFilePath, //nolint:staticcheck // Continue supporting certificate paths from the proxy configuration.
-				ClientKey:     s.cfg.SecureSocksDSProxy.ClientKeyFilePath,  //nolint:staticcheck // Continue supporting certificate paths from the proxy configuration.
-				RootCAs:       s.cfg.SecureSocksDSProxy.RootCAFilePaths,    //nolint:staticcheck // Continue supporting certificate paths from the proxy configuration.
+				ClientCert:    s.cfg.SecureSocksDSProxy.ClientCertFilePath,
+				ClientKey:     s.cfg.SecureSocksDSProxy.ClientKeyFilePath,
+				RootCAs:       s.cfg.SecureSocksDSProxy.RootCAFilePaths,
 				ClientCertVal: s.cfg.SecureSocksDSProxy.ClientCert,
 				ClientKeyVal:  s.cfg.SecureSocksDSProxy.ClientKey,
 				RootCAsVals:   s.cfg.SecureSocksDSProxy.RootCAs,

@@ -1,17 +1,18 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import { t } from '@grafana/i18n';
+import { config } from '@grafana/runtime';
 import { RadioButtonGroup, Box, ConfirmModal } from '@grafana/ui';
 import { OptionsPaneCategoryDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneCategoryDescriptor';
 import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
 
 import { TabsLayoutManager } from '../layout-tabs/TabsLayoutManager';
-import { type DashboardLayoutManager, isDashboardLayoutManager } from '../types/DashboardLayoutManager';
+import { type DashboardLayoutManager } from '../types/DashboardLayoutManager';
+import { isLayoutParent } from '../types/LayoutParent';
 import { type LayoutRegistryItem } from '../types/LayoutRegistryItem';
 
-import { hasDirectTabsChild } from './hasDirectTabsChild';
+import { containsTabsLayout } from './findAllGridTypes';
 import { layoutRegistry } from './layoutRegistry';
-import { changeLayoutTo } from './utils';
 
 export interface Props {
   layoutManager: DashboardLayoutManager;
@@ -22,19 +23,22 @@ export function DashboardLayoutSelector({ layoutManager }: Props) {
   const options = layoutRegistry.list().filter((layout) => layout.isGridLayout === isGridLayout);
   const [newLayout, setNewLayout] = useState<LayoutRegistryItem | undefined>();
 
-  const disableTabsReason = useMemo((): 'parent' | 'child' | undefined => {
+  const disableTabsReason = useMemo(() => {
+    if (config.featureToggles.unlimitedLayoutsNesting) {
+      return undefined;
+    }
+
+    // Check parent hierarchy
     let parent = layoutManager.parent;
     while (parent) {
-      if (isDashboardLayoutManager(parent)) {
-        if (parent instanceof TabsLayoutManager) {
-          return 'parent';
-        }
-        break;
+      if (parent instanceof TabsLayoutManager) {
+        return 'parent';
       }
       parent = parent.parent;
     }
 
-    if (hasDirectTabsChild(layoutManager)) {
+    // Check child hierarchy
+    if (containsTabsLayout(layoutManager)) {
       return 'child';
     }
 
@@ -45,7 +49,11 @@ export function DashboardLayoutSelector({ layoutManager }: Props) {
 
   const switchLayout = useCallback(
     (layoutItem: LayoutRegistryItem) => {
-      changeLayoutTo(layoutManager, layoutItem);
+      const layoutParent = layoutManager.parent;
+
+      if (layoutParent && isLayoutParent(layoutParent)) {
+        layoutParent.switchLayout(layoutItem.createFromLayout(layoutManager));
+      }
     },
     [layoutManager]
   );
@@ -61,7 +69,7 @@ export function DashboardLayoutSelector({ layoutManager }: Props) {
 
   const onDismissNewLayout = useCallback(() => setNewLayout(undefined), []);
 
-  const disabledOptions: string[] = [];
+  const disabledOptions: LayoutRegistryItem[] = [];
 
   const radioOptions = options.map((opt) => {
     let description = opt.description;
@@ -74,13 +82,11 @@ export function DashboardLayoutSelector({ layoutManager }: Props) {
           'Cannot change to tabs because a row already contains tabs'
         );
       }
-      disabledOptions.push(opt.id);
+      disabledOptions.push(opt);
     }
 
-    // The option value is the layout's stable id (not the registry item object) so that
-    // RadioButtonGroup can emit a per-option data-testid keyed on it.
     return {
-      value: opt.id,
+      value: opt,
       label: opt.name,
       icon: opt.icon,
       description,
@@ -88,63 +94,32 @@ export function DashboardLayoutSelector({ layoutManager }: Props) {
     };
   });
 
-  const onChangeLayout = useCallback(
-    (id: string) => {
-      const layoutItem = options.find((opt) => opt.id === id);
-      if (!layoutItem) {
-        return;
-      }
-
-      if (isGridLayout) {
-        promptLayoutChange(layoutItem);
-      } else {
-        switchLayout(layoutItem);
-      }
-    },
-    [options, isGridLayout, promptLayoutChange, switchLayout]
-  );
-
   return (
     <>
       <Box paddingBottom={2} display="flex" grow={1} alignItems="stretch" gap={2} direction={'column'}>
         <RadioButtonGroup
           fullWidth
-          value={layoutManager.descriptor.id}
+          value={layoutManager.descriptor}
           options={radioOptions}
-          onChange={onChangeLayout}
+          onChange={!isGridLayout ? switchLayout : promptLayoutChange}
           disabledOptions={disabledOptions}
         />
       </Box>
       {isGridLayout && (
-        <ConfirmChangeLayoutModal isOpen={!!newLayout} onConfirm={onConfirmNewLayout} onDismiss={onDismissNewLayout} />
+        <ConfirmModal
+          isOpen={!!newLayout}
+          title={t('dashboard.layout.panel.modal.title', 'Change layout')}
+          body={t('dashboard.layout.panel.modal.body', 'Changing the layout will reset all panel positions and sizes.')}
+          confirmText={t('dashboard.layout.panel.modal.confirm', 'Change layout')}
+          dismissText={t('dashboard.layout.panel.modal.dismiss', 'Cancel')}
+          confirmVariant="primary"
+          onConfirm={onConfirmNewLayout}
+          onDismiss={onDismissNewLayout}
+        />
       )}
     </>
   );
 }
-
-export const ConfirmChangeLayoutModal = ({
-  isOpen,
-  onConfirm,
-  onDismiss,
-}: {
-  isOpen: boolean;
-  onConfirm: () => void;
-  onDismiss: () => void;
-}) => {
-  return (
-    <ConfirmModal
-      isOpen={isOpen}
-      title={t('dashboard.layout.panel.modal.title', 'Change layout')}
-      body={t('dashboard.layout.panel.modal.body', 'Changing the layout will reset all panel positions and sizes.')}
-      confirmText={t('dashboard.layout.panel.modal.confirm', 'Change layout')}
-      dismissText={t('dashboard.layout.panel.modal.dismiss', 'Cancel')}
-      confirmVariant="primary"
-      onConfirm={onConfirm}
-      onDismiss={onDismiss}
-    />
-  );
-};
-
 export function useLayoutCategory(layoutManager: DashboardLayoutManager) {
   return useMemo(() => {
     const layout = new OptionsPaneCategoryDescriptor({

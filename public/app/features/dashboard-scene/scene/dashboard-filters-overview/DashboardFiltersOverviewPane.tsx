@@ -6,7 +6,7 @@ import { t } from '@grafana/i18n';
 import { type SceneComponentProps, sceneGraph, SceneObjectBase, sceneUtils } from '@grafana/scenes';
 import { Box, IconButton, Text, useStyles2 } from '@grafana/ui';
 
-import { DashboardSidebar } from '../../sidebar/DashboardSidebar';
+import { DashboardEditPane } from '../../edit-pane/DashboardEditPane';
 
 import { DashboardFiltersOverview } from './DashboardFiltersOverview';
 import { DashboardFiltersOverviewSearch } from './DashboardFiltersOverviewSearch';
@@ -21,7 +21,7 @@ export class DashboardFiltersOverviewPane extends SceneObjectBase {
 }
 
 function DashboardFiltersOverviewPaneRenderer({ model }: SceneComponentProps<DashboardFiltersOverviewPane>) {
-  const sidebar = sceneGraph.getAncestor(model, DashboardSidebar);
+  const editPane = sceneGraph.getAncestor(model, DashboardEditPane);
   const styles = useStyles2(getStyles);
   const [searchQuery, setSearchQuery] = useState('');
   const { variables } = sceneGraph.getVariables(model)!.useState();
@@ -34,7 +34,7 @@ function DashboardFiltersOverviewPaneRenderer({ model }: SceneComponentProps<Das
         <IconButton
           name="times"
           size="lg"
-          onClick={() => sidebar.closePane()}
+          onClick={() => editPane.closePane()}
           aria-label={t('dashboard.filters-overview.close', 'Close')}
         />
         <div className={styles.title}>
@@ -46,7 +46,7 @@ function DashboardFiltersOverviewPaneRenderer({ model }: SceneComponentProps<Das
         <DashboardFiltersOverview
           adhocFilters={adHocVar}
           groupByVariable={groupByVar}
-          onClose={() => sidebar.closePane()}
+          onClose={() => editPane.closePane()}
           searchQuery={searchQuery}
         />
       </div>

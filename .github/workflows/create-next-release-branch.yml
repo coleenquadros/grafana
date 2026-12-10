@@ -51,9 +51,7 @@ jobs:
               scope=grafana
               ;;
             grafana/grafana-enterprise)
-              # Must be grafana-enterprise-writer: the writer-enterprise-* permission-sets
-              # request workflows:write, which grafana-pr-automation does not have.
-              app=grafana-enterprise-writer
+              app=grafana-pr-automation
               scope=enterprise
               ;;
             *)

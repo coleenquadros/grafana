@@ -1,9 +1,9 @@
 import { renderHook } from '@testing-library/react';
 import { setIn } from 'immutable';
+import { useObservable } from 'react-use';
 import { Observable, of } from 'rxjs';
 
 import { type Scope, type ScopeNode } from '@grafana/data';
-import { useObservable } from '@grafana/data/unstable';
 
 import { useScopesServices } from '../../scopes/ScopesContextProvider';
 import { type ScopesSelectorServiceState } from '../../scopes/selector/ScopesSelectorService';
@@ -16,8 +16,8 @@ jest.mock('../../scopes/ScopesContextProvider', () => ({
   useScopesServices: jest.fn(),
 }));
 
-jest.mock('@grafana/data/unstable', () => {
-  const actual = jest.requireActual('@grafana/data/unstable');
+jest.mock('react-use', () => {
+  const actual = jest.requireActual('react-use');
   return {
     ...actual,
     useObservable: jest.fn(),
@@ -77,7 +77,6 @@ describe('mapScopeNodeToAction', () => {
       keywords: 'Scope 1 scope1',
       priority: SCOPES_PRIORITY,
       section: 'Scopes',
-      sectionId: 'scopes',
       subtitle: 'Parent Scope',
       perform: expect.any(Function),
     });
@@ -248,7 +247,7 @@ describe('useScopeServicesState', () => {
     jest.clearAllMocks();
     // Reset useObservable to use actual implementation by default
     (useObservable as jest.Mock).mockImplementation((...args) => {
-      const actual = jest.requireActual('@grafana/data/unstable');
+      const actual = jest.requireActual('react-use');
       return actual.useObservable(...args);
     });
   });

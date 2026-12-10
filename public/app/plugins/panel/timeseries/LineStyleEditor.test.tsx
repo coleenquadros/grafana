@@ -1,10 +1,9 @@
-import { cleanup, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { render } from 'test/test-utils';
 
 import { type StandardEditorContext, type StandardEditorsRegistryItem } from '@grafana/data';
+import { config } from '@grafana/runtime';
 import { type LineStyle } from '@grafana/schema';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { LineStyleEditor } from './LineStyleEditor';
 
@@ -62,15 +61,20 @@ describe('LineStyleEditor', () => {
     });
 
     describe('Accessible fill', () => {
+      let originalEnableColorblindSafePanelOptions: boolean | undefined;
+
+      beforeEach(() => {
+        originalEnableColorblindSafePanelOptions = config.featureToggles.enableColorblindSafePanelOptions;
+      });
+
       afterEach(() => {
-        cleanup();
-        setTestFlags({});
+        config.featureToggles.enableColorblindSafePanelOptions = originalEnableColorblindSafePanelOptions;
       });
 
       it.each([false, undefined])(
         'does not show the Accessible line fill option when enableColorblindSafePanelOptions is %s',
         (flagValue) => {
-          setTestFlags(flagValue === undefined ? {} : { enableColorblindSafePanelOptions: flagValue });
+          config.featureToggles.enableColorblindSafePanelOptions = flagValue;
 
           render(
             <LineStyleEditor value={{ fill: 'solid' }} onChange={jest.fn()} context={mockContext} item={mockItem} />
@@ -82,7 +86,7 @@ describe('LineStyleEditor', () => {
       );
 
       it('shows the Accessible line fill option when enableColorblindSafePanelOptions is true', () => {
-        setTestFlags({ enableColorblindSafePanelOptions: true });
+        config.featureToggles.enableColorblindSafePanelOptions = true;
 
         render(
           <LineStyleEditor value={{ fill: 'solid' }} onChange={jest.fn()} context={mockContext} item={mockItem} />
@@ -113,29 +117,7 @@ describe('LineStyleEditor', () => {
         />
       );
 
-      expect(
-        screen.getByRole('combobox', {
-          name: 'Dash pattern Comma or space separated lengths. Example: 10, 20',
-        })
-      ).toBeInTheDocument();
-    });
-
-    it('labels the dash pattern combobox and keeps help inside the field', () => {
-      render(
-        <LineStyleEditor
-          value={{ fill: 'dash', dash: [10, 10] }}
-          onChange={jest.fn()}
-          context={mockContext}
-          item={mockItem}
-        />
-      );
-
-      expect(
-        screen.getByRole('combobox', {
-          name: 'Dash pattern Comma or space separated lengths. Example: 10, 20',
-        })
-      ).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Help' })).toBeInTheDocument();
+      expect(screen.getByRole('combobox')).toBeInTheDocument();
     });
 
     it('should show default segments when dash array is empty', () => {

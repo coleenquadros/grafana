@@ -48,7 +48,7 @@ func (p *Provisioning) Authenticate(ctx context.Context, r *authn.Request) (*aut
 	}, nil
 }
 
-func (*Provisioning) IsEnabled(context.Context) bool {
+func (*Provisioning) IsEnabled() bool {
 	return true
 }
 

@@ -24,9 +24,9 @@ import { notifyApp } from '../../../../core/reducers/appNotification';
 import { PAGE_SIZE } from '../../../../features/browse-dashboards/api/constants';
 import { refetchChildren } from '../../../../features/browse-dashboards/state/actions';
 import { handleError } from '../../../utils';
-import { applyWatchEvent, createOnCacheEntryAdded } from '../utils/createOnCacheEntryAdded';
+import { createOnCacheEntryAdded } from '../utils/createOnCacheEntryAdded';
 
-export const handleProvisioningFormError = (e: unknown, dispatch: ThunkDispatch, title: string) => {
+const handleProvisioningFormError = (e: unknown, dispatch: ThunkDispatch, title: string) => {
   if (typeof e === 'object' && e && 'error' in e && isFetchError(e.error)) {
     if (e.error.data.kind === 'Status' && e.error.data.status === 'Failure') {
       const statusError: Status = e.error.data;
@@ -178,9 +178,13 @@ export const provisioningAPIv0alpha1 = generatedAPI.enhanceEndpoints({
       },
     },
     createRepositoryTest: {
-      // Testing a submitted spec touches nothing on the server, so the generated
-      // invalidation would only refetch every Repository-tagged query for nothing.
-      invalidatesTags: [],
+      onQueryStarted: async (_, { queryFulfilled, dispatch }) => {
+        try {
+          await queryFulfilled;
+        } catch (e) {
+          handleProvisioningFormError(e, dispatch, 'Error validating repository');
+        }
+      },
     },
     createRepositoryJobs: {
       onQueryStarted: async ({ jobSpec }, { queryFulfilled, dispatch }) => {
@@ -223,18 +227,9 @@ export const provisioningAPIv0alpha1 = generatedAPI.enhanceEndpoints({
       },
     },
     replaceRepository: {
-      onQueryStarted: async (_, { queryFulfilled, dispatch, getState }) => {
+      onQueryStarted: async (_, { queryFulfilled, dispatch }) => {
         try {
-          const { data } = await queryFulfilled;
-          // Cached lists must show the saved object before the invalidation refetch or watch
-          // event lands; apply the response like a watch MODIFIED event.
-          for (const args of generatedAPI.util.selectCachedArgsForQuery(getState(), 'listRepository')) {
-            dispatch(
-              generatedAPI.util.updateQueryData('listRepository', args, (draft) => {
-                applyWatchEvent(draft.items, { type: 'MODIFIED', object: data });
-              })
-            );
-          }
+          await queryFulfilled;
           dispatch(
             notifyApp(
               createSuccessNotification(

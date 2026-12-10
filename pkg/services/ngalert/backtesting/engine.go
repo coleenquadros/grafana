@@ -41,7 +41,7 @@ type backtestingEvaluator interface {
 }
 
 type stateManager interface {
-	ProcessEvalResults(context.Context, time.Time, *models.AlertRule, eval.Results, data.Labels, state.Sender) (state.StateTransitions, error)
+	ProcessEvalResults(context.Context, time.Time, *models.AlertRule, eval.Results, data.Labels, state.Sender) state.StateTransitions
 	schedule.RuleStateProvider
 }
 
@@ -183,10 +183,7 @@ func (e *Engine) Test(ctx context.Context, user identity.Requester, rule *models
 				builder.AddWarn(warn)
 			}
 		}
-		states, err := stateMgr.ProcessEvalResults(ruleCtx, currentTime, rule, results, extraLabels, nil)
-		if err != nil {
-			return false, err
-		}
+		states := stateMgr.ProcessEvalResults(ruleCtx, currentTime, rule, results, extraLabels, nil)
 		for _, s := range states {
 			if !historian.ShouldRecord(s) {
 				continue

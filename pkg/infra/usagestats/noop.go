@@ -4,7 +4,7 @@ import "context"
 
 type NoopUsageStats struct{}
 
-var _ Service = (*NoopUsageStats)(nil)
+var _ Service = &NoopUsageStats{}
 
 func (usm *NoopUsageStats) RegisterMetricsFunc(_ MetricsFunc) {}
 

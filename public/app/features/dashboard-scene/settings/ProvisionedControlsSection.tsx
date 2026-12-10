@@ -1,14 +1,12 @@
 import { css } from '@emotion/css';
-import classNames from 'clsx';
-import { type ReactNode, useState } from 'react';
+import classNames from 'classnames';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { useDatasourcePluginMeta } from '@grafana/runtime/internal';
+import { getDataSourceSrv } from '@grafana/runtime';
 import { type ControlSourceRef } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { CollapsableSection, Icon, Stack, Text, Tooltip, useStyles2 } from '@grafana/ui';
-
-import { getPredefinedOrigin } from '../utils/predefinedVariables';
 
 type Column = {
   i18nKey: string;
@@ -18,16 +16,15 @@ type Column = {
 type Props = {
   columns: Column[];
   children: ReactNode;
-  label?: ReactNode;
 };
 
-export function ProvisionedControlsSection({ columns, children, label }: Props) {
+export function ProvisionedControlsSection({ columns, children }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const styles = useStyles2(getStyles);
 
   return (
     <div className={styles.container}>
-      <CollapsableSection label={label ?? <ProvisionedControlsSectionLabel />} isOpen={isOpen} onToggle={setIsOpen}>
+      <CollapsableSection label={<ProvisionedControlsSectionLabel />} isOpen={isOpen} onToggle={setIsOpen}>
         <table className={classNames('filter-table', 'filter-table--hover', styles.table)} role="grid">
           <thead>
             <tr>
@@ -63,26 +60,6 @@ export function SourceIcon({ origin }: { origin: ControlSourceRef | undefined })
   const styles = useStyles2(getStyles);
   const pluginName = usePluginName(origin);
 
-  const predefinedOrigin = getPredefinedOrigin(origin);
-  if (predefinedOrigin) {
-    const isGlobal = predefinedOrigin.type === 'global';
-    const content = isGlobal
-      ? t(
-          'dashboard-scene.provisioned-controls-section.tooltip-global',
-          'Global variable, shared across all dashboards'
-        )
-      : t(
-          'dashboard-scene.provisioned-controls-section.tooltip-folder',
-          "Folder variable, inherited from this dashboard's folder"
-        );
-
-    return (
-      <Tooltip content={content}>
-        <Icon name={isGlobal ? 'globe' : 'folder'} className={styles.iconMuted} aria-label={content} />
-      </Tooltip>
-    );
-  }
-
   return (
     <Tooltip content={getSourceTooltip(pluginName)}>
       <Icon name="database" className={styles.iconMuted} aria-hidden />
@@ -100,14 +77,15 @@ function getSourceTooltip(pluginName: string | undefined): string {
 }
 
 function usePluginName(origin: ControlSourceRef | undefined): string | undefined {
-  const pluginId = origin?.group ?? '';
-  const { value: meta, loading } = useDatasourcePluginMeta(pluginId);
+  return useMemo(() => {
+    if (!origin?.group) {
+      return undefined;
+    }
 
-  if (!pluginId || loading) {
-    return undefined;
-  }
-
-  return meta?.name ?? pluginId;
+    const list = getDataSourceSrv().getList({});
+    const ds = list.find((d) => d.meta.id === origin.group);
+    return ds?.meta.name ?? origin.group;
+  }, [origin?.group]);
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({

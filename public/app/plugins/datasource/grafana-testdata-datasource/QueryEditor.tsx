@@ -10,8 +10,6 @@ import { CSVFileEditor } from './components/CSVFileEditor';
 import { CSVWavesEditor } from './components/CSVWaveEditor';
 import ErrorEditor from './components/ErrorEditor';
 import ErrorWithSourceQueryEditor from './components/ErrorWithSourceEditor';
-import { ExemplarLabelsEditor } from './components/ExemplarLabelsEditor';
-import ExemplarsEditor from './components/ExemplarsEditor';
 import FlakyQueryEditor from './components/FlakyQueryEditor';
 import { GrafanaLiveEditor } from './components/GrafanaLiveEditor';
 import { NodeGraphEditor } from './components/NodeGraphEditor';
@@ -21,15 +19,8 @@ import { RawFrameEditor } from './components/RawFrameEditor';
 import { SimulationQueryEditor } from './components/SimulationQueryEditor';
 import { StreamingClientEditor } from './components/StreamingClientEditor';
 import { USAQueryEditor, usaQueryModes } from './components/USAQueryEditor';
-import { defaultCSVWaveQuery, defaultExemplarLabels, defaultPulseQuery, defaultQuery } from './constants';
-import {
-  type CSVWave,
-  type ExemplarLabel,
-  type NodesQuery,
-  type TestDataDataQuery,
-  TestDataQueryType,
-  type USAQuery,
-} from './dataquery';
+import { defaultCSVWaveQuery, defaultPulseQuery, defaultQuery } from './constants';
+import { type CSVWave, type NodesQuery, type TestDataDataQuery, TestDataQueryType, type USAQuery } from './dataquery';
 import { type TestDataDataSource } from './datasource';
 import { defaultStreamQuery } from './runStreams';
 
@@ -40,8 +31,6 @@ const endpoints = [
 ];
 
 const selectors = editorSelectors.components.DataSource.TestData.QueryTab;
-
-const scenarioCollator = new Intl.Collator();
 
 export interface EditorProps {
   onChange: (value: any) => void;
@@ -70,10 +59,10 @@ export const QueryEditor = ({ query, datasource, onChange, onRunQuery }: Props) 
     }
 
     const vals = await datasource.getScenarios();
-    const hideAlias: string[] = [TestDataQueryType.Simulation, TestDataQueryType.Annotations];
+    const hideAlias = [TestDataQueryType.Simulation, TestDataQueryType.Annotations];
     return vals.map((v) => ({
       ...v,
-      hideAliasField: hideAlias.includes(v.id),
+      hideAliasField: hideAlias.includes(v.id as TestDataQueryType),
     }));
   }, []);
 
@@ -141,17 +130,11 @@ export const QueryEditor = ({ query, datasource, onChange, onRunQuery }: Props) 
       case TestDataQueryType.ErrorWithSource:
         update.errorSource = 'plugin';
         break;
-      case TestDataQueryType.Exemplars:
-        update.exemplarCount = 100;
-        update.exemplarLabels = defaultExemplarLabels;
-        break;
       case TestDataQueryType.FlakyQuery:
         update.errorProbability = 50;
         update.errorStatusCode = 400;
         update.errorSource = 'downstream';
         update.errorMessage = 'Flaky query error';
-        update.queryDelay = '5s';
-        update.queryDelayVariability = 0;
     }
 
     onUpdate(update);
@@ -183,7 +166,7 @@ export const QueryEditor = ({ query, datasource, onChange, onRunQuery }: Props) 
     onUpdate({ ...query, [field]: { ...(query as any)[field], [name]: newValue } });
   };
 
-  const onEndPointChange = ({ value }: SelectableValue<string>) => {
+  const onEndPointChange = ({ value }: SelectableValue) => {
     onUpdate({ ...query, stringInput: value });
   };
 
@@ -197,15 +180,11 @@ export const QueryEditor = ({ query, datasource, onChange, onRunQuery }: Props) 
     onUpdate({ ...query, csvWave });
   };
 
-  const onExemplarLabelsChange = (exemplarLabels?: ExemplarLabel[]) => {
-    onUpdate({ ...query, exemplarLabels });
-  };
-
   const options = useMemo(
     () =>
       (scenarioList || [])
         .map((item) => ({ label: item.name, value: item.id }))
-        .sort((a, b) => scenarioCollator.compare(a.label, b.label)),
+        .sort((a, b) => a.label.localeCompare(b.label)),
     [scenarioList]
   );
 
@@ -228,7 +207,6 @@ export const QueryEditor = ({ query, datasource, onChange, onRunQuery }: Props) 
         <InlineField labelWidth={14} label="Scenario">
           <Select
             inputId={`test-data-scenario-select-${query.refId}`}
-            aria-label={selectors.scenarioSelect}
             options={options}
             value={options.find((item) => item.value === query.scenarioId)}
             onChange={onScenarioChange}
@@ -300,7 +278,6 @@ export const QueryEditor = ({ query, datasource, onChange, onRunQuery }: Props) 
             <Input
               width={32}
               id={`labels-${query.refId}`}
-              data-testid={selectors.labelsInput(query.refId)}
               name="labels"
               onChange={onInputChange}
               value={query?.labels}
@@ -423,12 +400,6 @@ export const QueryEditor = ({ query, datasource, onChange, onRunQuery }: Props) 
       )}
       {scenarioId === TestDataQueryType.FlakyQuery && (
         <FlakyQueryEditor onChange={onUpdate} query={query} ds={datasource} />
-      )}
-      {scenarioId === TestDataQueryType.Exemplars && (
-        <>
-          <ExemplarsEditor onChange={onUpdate} query={query} ds={datasource} />
-          <ExemplarLabelsEditor onChange={onExemplarLabelsChange} labels={query.exemplarLabels} />
-        </>
       )}
 
       {description && <p>{description}</p>}

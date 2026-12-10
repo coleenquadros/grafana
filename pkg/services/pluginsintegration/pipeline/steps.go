@@ -221,7 +221,8 @@ func SignatureValidationStep(signatureValidator signature.Validator) validation.
 func (v *SignatureValidation) Validate(ctx context.Context, p *plugins.Plugin) error {
 	err := v.signatureValidator.ValidateSignature(p)
 	if err != nil {
-		if sigErr, ok := errors.AsType[*plugins.Error](err); ok {
+		var sigErr *plugins.Error
+		if errors.As(err, &sigErr) {
 			v.log.Warn("Skipping loading plugin due to problem with signature",
 				"pluginId", p.ID, "status", sigErr.SignatureStatus)
 			p.Error = sigErr

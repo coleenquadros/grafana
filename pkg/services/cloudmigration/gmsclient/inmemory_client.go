@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"sync"
-	"uuid"
+
+	"github.com/google/uuid"
 
 	"github.com/grafana/grafana-cloud-migration-snapshot/src/infra/crypto"
 	"github.com/grafana/grafana/pkg/services/cloudmigration"
@@ -35,7 +36,7 @@ func (c *memoryClientImpl) StartSnapshot(_ context.Context, sess cloudmigration.
 		return nil, fmt.Errorf("nacl: generating public and private key: %w", err)
 	}
 
-	snapshotUid := uuid.NewV4().String()
+	snapshotUid := uuid.NewString()
 
 	metadataBuffer, err := json.Marshal(struct {
 		SnapshotID string `json:"snapshotID"`

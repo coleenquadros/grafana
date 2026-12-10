@@ -4,7 +4,6 @@ import { connect, type ConnectedProps } from 'react-redux';
 import { Trans, t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { RadioButtonGroup, LinkButton, FilterInput, InlineField } from '@grafana/ui';
-import { useUserListTabExtensions } from 'app/features/admin/useUserListTabExtensions';
 import { type StoreState } from 'app/types/store';
 
 import { selectTotal } from '../invites/state/selectors';
@@ -41,8 +40,6 @@ export const UsersActionBarUnconnected = ({
   onShowInvites,
   showInvites,
 }: Props): JSX.Element => {
-  const hasUserListExtension = useUserListTabExtensions().length > 0;
-
   const options = [
     { label: t('users.users-action-bar-unconnected.options.label.users', 'Users'), value: 'users' },
     { label: `Pending Invites (${pendingInvitesCount})`, value: 'invites' },
@@ -77,7 +74,7 @@ export const UsersActionBarUnconnected = ({
           <Trans i18nKey="users.users-action-bar-unconnected.invite">Invite</Trans>
         </LinkButton>
       )}
-      {!hasUserListExtension && <UsersExternalButton onExternalUserMngClick={onExternalUserMngClick} />}
+      <UsersExternalButton onExternalUserMngClick={onExternalUserMngClick} />
     </div>
   );
 };

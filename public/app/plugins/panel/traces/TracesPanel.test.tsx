@@ -1,13 +1,13 @@
 import { render, screen } from '@testing-library/react';
 
 import { LoadingState, type PanelProps } from '@grafana/data';
-import { getDataSourceInstance } from '@grafana/runtime';
+import { getDataSourceSrv } from '@grafana/runtime';
 
 import { TracesPanel } from './TracesPanel';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
-  getDataSourceInstance: jest.fn(),
+  getDataSourceSrv: jest.fn(),
 }));
 
 jest.mock('app/features/explore/TraceView/TraceView', () => ({
@@ -18,11 +18,13 @@ jest.mock('app/features/explore/TraceView/utils/transform', () => ({
   transformDataFrames: jest.fn(() => ({ traceID: 'test-trace' })),
 }));
 
-const mockGetDataSourceInstance = getDataSourceInstance as jest.Mock;
+const mockGetDataSourceSrv = getDataSourceSrv as jest.Mock;
 
 describe('TracesPanel', () => {
   beforeEach(() => {
-    mockGetDataSourceInstance.mockResolvedValue({ uid: 'tempo-uid', type: 'tempo' });
+    mockGetDataSourceSrv.mockReturnValue({
+      get: jest.fn().mockResolvedValue({ uid: 'tempo-uid', type: 'tempo' }),
+    });
   });
 
   afterEach(() => {
@@ -61,7 +63,8 @@ describe('TracesPanel', () => {
 
     await screen.findByTestId('trace-view');
 
-    expect(mockGetDataSourceInstance).toHaveBeenCalledWith('tempo-from-request');
+    const getSrv = mockGetDataSourceSrv.mock.results[0].value;
+    expect(getSrv.get).toHaveBeenCalledWith('tempo-from-request');
   });
 
   it('falls back to options.datasource when data.request is undefined', async () => {
@@ -81,10 +84,14 @@ describe('TracesPanel', () => {
 
     await screen.findByTestId('trace-view');
 
-    expect(mockGetDataSourceInstance).toHaveBeenCalledWith('tempo-from-options');
+    const getSrv = mockGetDataSourceSrv.mock.results[0].value;
+    expect(getSrv.get).toHaveBeenCalledWith('tempo-from-options');
   });
 
-  it('does not call getDataSourceInstance when no uid is available', async () => {
+  it('does not call getDataSourceSrv().get when no uid is available', async () => {
+    const getMock = jest.fn();
+    mockGetDataSourceSrv.mockReturnValue({ get: getMock });
+
     const props = {
       data: {
         series: [{ fields: [], length: 0 }],
@@ -99,6 +106,6 @@ describe('TracesPanel', () => {
 
     await screen.findByTestId('trace-view');
 
-    expect(mockGetDataSourceInstance).not.toHaveBeenCalled();
+    expect(getMock).not.toHaveBeenCalled();
   });
 });

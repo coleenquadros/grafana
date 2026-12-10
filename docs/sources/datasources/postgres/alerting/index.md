@@ -14,7 +14,7 @@ labels:
 menuTitle: Alerting
 title: PostgreSQL alerting
 weight: 500
-review_date: 2026-08-10
+review_date: 2026-05-04
 ---
 
 # PostgreSQL alerting

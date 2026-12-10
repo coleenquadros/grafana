@@ -54,7 +54,8 @@ func AllowQuery(refID, rawSQL string) (bool, error) {
 	}
 
 	if err := walkNodes(s); err != nil {
-		if _, ok := errors.AsType[*ErrorWithCategory](err); !ok {
+		var bn *ErrorWithCategory
+		if !errors.As(err, &bn) {
 			return false, fmt.Errorf("failed to parse SQL expression: %w", err)
 		}
 		return false, err
@@ -117,11 +118,8 @@ func allowedNode(node sqlparser.SQLNode) (b bool) {
 	case *sqlparser.ComparisonExpr:
 		return
 
-	case *sqlparser.ConvertExpr:
+	case *sqlparser.ConvertExpr, *sqlparser.ConvertType:
 		return
-
-	case *sqlparser.ConvertType:
-		return !strings.EqualFold(v.Type, "binary")
 
 	case *sqlparser.CollateExpr:
 		return

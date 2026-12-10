@@ -5,7 +5,7 @@ import { first } from 'rxjs/operators';
 
 import { type SelectableValue } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { useFlagCanvasPanelPanZoom } from '@grafana/runtime/internal';
+import { config } from '@grafana/runtime';
 import { ContextMenu, MenuItem, type MenuItemProps } from '@grafana/ui';
 import { type ElementState } from 'app/features/canvas/runtime/element';
 import { type FrameState } from 'app/features/canvas/runtime/frame';
@@ -23,7 +23,6 @@ type Props = {
 };
 
 export const CanvasContextMenu = ({ scene, panel, onVisibilityChange }: Props) => {
-  const canvasPanelPanZoom = useFlagCanvasPanelPanZoom();
   const inlineEditorOpen = panel.state.openInlineEdit;
   const [isMenuVisible, setIsMenuVisible] = useState<boolean>(false);
   const [anchorPoint, setAnchorPoint] = useState<AnchorPoint>({ x: 0, y: 0 });
@@ -34,7 +33,7 @@ export const CanvasContextMenu = ({ scene, panel, onVisibilityChange }: Props) =
   const rootLayer: FrameState | undefined = panel.context?.instanceState?.layer;
 
   useEffect(() => {
-    if (canvasPanelPanZoom) {
+    if (config.featureToggles.canvasPanelPanZoom) {
       scene.openContextMenu = (position: AnchorPoint) => {
         setAnchorPoint(position);
         setIsMenuVisible(true);
@@ -45,7 +44,7 @@ export const CanvasContextMenu = ({ scene, panel, onVisibilityChange }: Props) =
       return () => (scene.openContextMenu = undefined);
     }
     return undefined;
-  }, [scene, onVisibilityChange, canvasPanelPanZoom]);
+  }, [scene, onVisibilityChange]);
 
   const handleContextMenu = useCallback(
     (event: Event) => {
@@ -56,7 +55,7 @@ export const CanvasContextMenu = ({ scene, panel, onVisibilityChange }: Props) =
       event.preventDefault();
       panel.setActivePanel();
 
-      const shouldSelectElement = canvasPanelPanZoom
+      const shouldSelectElement = config.featureToggles.canvasPanelPanZoom
         ? event.currentTarget !== scene.viewportDiv
         : event.currentTarget !== scene.div;
       if (
@@ -69,27 +68,21 @@ export const CanvasContextMenu = ({ scene, panel, onVisibilityChange }: Props) =
       setIsMenuVisible(true);
       onVisibilityChange(true);
     },
-    [scene, panel, onVisibilityChange, canvasPanelPanZoom]
+    [scene, panel, onVisibilityChange]
   );
 
   useEffect(() => {
     if (scene.selecto) {
-      const elements = scene.selecto.getSelectableElements();
-      elements.forEach((element) => {
+      scene.selecto.getSelectableElements().forEach((element) => {
         element.addEventListener('contextmenu', handleContextMenu);
       });
-      return () => elements.forEach((element) => element.removeEventListener('contextmenu', handleContextMenu));
     }
-    return undefined;
   }, [handleContextMenu, scene.selecto]);
 
   useEffect(() => {
     if (scene.div) {
-      const div = scene.div;
-      div.addEventListener('contextmenu', handleContextMenu);
-      return () => div.removeEventListener('contextmenu', handleContextMenu);
+      scene.div.addEventListener('contextmenu', handleContextMenu);
     }
-    return undefined;
   }, [handleContextMenu, scene.div]);
 
   const closeContextMenu = () => {

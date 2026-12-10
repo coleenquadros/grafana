@@ -14,13 +14,12 @@
 
 import { css } from '@emotion/css';
 
-import { type GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 
-const getStyles = (theme: GrafanaTheme2) => ({
+const getStyles = () => ({
   GraphTick: css({
     label: 'GraphTick',
-    stroke: theme.colors.border.strong,
+    stroke: '#aaa',
     strokeWidth: '1px',
   }),
 });

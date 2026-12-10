@@ -6,83 +6,11 @@
     "panel-tests": ""
   },
   "fields": {
-    "schemaVersion": "0"
+    "schemaVersion": "28"
   },
   "nested": [
     {
-      "UID": "graph-shared-tooltips.json#0",
-      "kind": "panel",
-      "name": "flot panel (no units)",
-      "fields": {
-        "type": "timeseries"
-      },
-      "references": [
-        {
-          "family": "ds"
-        },
-        {
-          "family": "plugin",
-          "type": "panel",
-          "identifier": "timeseries"
-        }
-      ]
-    },
-    {
-      "UID": "graph-shared-tooltips.json#0",
-      "kind": "panel",
-      "name": "Panel Title",
-      "fields": {
-        "type": "timeseries"
-      },
-      "references": [
-        {
-          "family": "ds"
-        },
-        {
-          "family": "plugin",
-          "type": "panel",
-          "identifier": "timeseries"
-        }
-      ]
-    },
-    {
-      "UID": "graph-shared-tooltips.json#0",
-      "kind": "panel",
-      "name": "Speed vs Temperature (XY)",
-      "fields": {
-        "type": "xychart"
-      },
-      "references": [
-        {
-          "family": "ds"
-        },
-        {
-          "family": "plugin",
-          "type": "panel",
-          "identifier": "xychart"
-        }
-      ]
-    },
-    {
-      "UID": "graph-shared-tooltips.json#0",
-      "kind": "panel",
-      "name": "Cursor info",
-      "fields": {
-        "type": "debug"
-      },
-      "references": [
-        {
-          "family": "ds"
-        },
-        {
-          "family": "plugin",
-          "type": "panel",
-          "identifier": "debug"
-        }
-      ]
-    },
-    {
-      "UID": "graph-shared-tooltips.json#0",
+      "UID": "graph-shared-tooltips.json#4",
       "kind": "panel",
       "name": "two units",
       "fields": {
@@ -100,7 +28,53 @@
       ]
     },
     {
-      "UID": "graph-shared-tooltips.json#0",
+      "UID": "graph-shared-tooltips.json#13",
+      "kind": "panel",
+      "name": "Speed vs Temperature (XY)",
+      "fields": {
+        "type": "xychart"
+      },
+      "references": [
+        {
+          "family": "ds"
+        },
+        {
+          "family": "plugin",
+          "type": "panel",
+          "identifier": "xychart"
+        },
+        {
+          "family": "runtime",
+          "type": "transformer",
+          "identifier": "organize"
+        },
+        {
+          "family": "runtime",
+          "type": "transformer",
+          "identifier": "seriesToColumns"
+        }
+      ]
+    },
+    {
+      "UID": "graph-shared-tooltips.json#2",
+      "kind": "panel",
+      "name": "Cursor info",
+      "fields": {
+        "type": "debug"
+      },
+      "references": [
+        {
+          "family": "ds"
+        },
+        {
+          "family": "plugin",
+          "type": "panel",
+          "identifier": "debug"
+        }
+      ]
+    },
+    {
+      "UID": "graph-shared-tooltips.json#5",
       "kind": "panel",
       "name": "Only temperature",
       "fields": {
@@ -118,9 +92,9 @@
       ]
     },
     {
-      "UID": "graph-shared-tooltips.json#0",
+      "UID": "graph-shared-tooltips.json#9",
       "kind": "panel",
-      "name": "flot panel (temperature)",
+      "name": "Only Speed",
       "fields": {
         "type": "timeseries"
       },
@@ -136,9 +110,9 @@
       ]
     },
     {
-      "UID": "graph-shared-tooltips.json#0",
+      "UID": "graph-shared-tooltips.json#11",
       "kind": "panel",
-      "name": "Only Speed",
+      "name": "Panel Title",
       "fields": {
         "type": "timeseries"
       },
@@ -150,6 +124,42 @@
           "family": "plugin",
           "type": "panel",
           "identifier": "timeseries"
+        }
+      ]
+    },
+    {
+      "UID": "graph-shared-tooltips.json#8",
+      "kind": "panel",
+      "name": "flot panel (temperature)",
+      "fields": {
+        "type": "graph"
+      },
+      "references": [
+        {
+          "family": "ds"
+        },
+        {
+          "family": "plugin",
+          "type": "panel",
+          "identifier": "graph"
+        }
+      ]
+    },
+    {
+      "UID": "graph-shared-tooltips.json#10",
+      "kind": "panel",
+      "name": "flot panel (no units)",
+      "fields": {
+        "type": "graph"
+      },
+      "references": [
+        {
+          "family": "ds"
+        },
+        {
+          "family": "plugin",
+          "type": "panel",
+          "identifier": "graph"
         }
       ]
     }
@@ -166,12 +176,27 @@
     {
       "family": "plugin",
       "type": "panel",
+      "identifier": "graph"
+    },
+    {
+      "family": "plugin",
+      "type": "panel",
       "identifier": "timeseries"
     },
     {
       "family": "plugin",
       "type": "panel",
       "identifier": "xychart"
+    },
+    {
+      "family": "runtime",
+      "type": "transformer",
+      "identifier": "organize"
+    },
+    {
+      "family": "runtime",
+      "type": "transformer",
+      "identifier": "seriesToColumns"
     }
   ]
 }

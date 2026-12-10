@@ -111,7 +111,6 @@ export function mapRemoteToCatalog(plugin: RemotePlugin, error?: PluginError): C
     versionSignatureType,
     versionSignedByOrgName,
     url,
-    category,
   } = plugin;
 
   const isDisabled = !!error;
@@ -152,10 +151,13 @@ export function mapRemoteToCatalog(plugin: RemotePlugin, error?: PluginError): C
     latestVersion: plugin.version,
     url,
     managed: {
-      enabled: managedPluginsV2Enabled ? Boolean(plugin.managed?.enabled) : false,
-      strategy: managedPluginsV2Enabled ? plugin.managed?.strategy : undefined,
+      enabled: managedPluginsV2Enabled ? Boolean(plugin.managed?.enabled) : isManagedPlugin(id),
+      strategy: managedPluginsV2Enabled
+        ? plugin.managed?.strategy
+        : isManagedPlugin(id)
+          ? PluginUpdateStrategy.Assigned
+          : undefined,
     },
-    category,
     distributionType: plugin.versionDistributionType,
   };
 }
@@ -173,10 +175,12 @@ export function mapLocalToCatalog(plugin: LocalPlugin, error?: PluginError): Cat
     hasUpdate,
     accessControl,
     angularDetected,
-    category,
   } = plugin;
 
   const isDisabled = !!error;
+  const managedPluginsV2Enabled = getFeatureFlagClient().getBooleanValue(FlagKeys.ManagedPluginsV2, false);
+  const isV1Managed = !managedPluginsV2Enabled && isManagedPlugin(id);
+
   return {
     description,
     downloads: 0,
@@ -208,10 +212,9 @@ export function mapLocalToCatalog(plugin: LocalPlugin, error?: PluginError): Cat
     iam: plugin.iam,
     latestVersion: plugin.latestVersion,
     managed: {
-      enabled: false,
-      strategy: undefined,
+      enabled: isV1Managed,
+      strategy: isV1Managed ? PluginUpdateStrategy.Assigned : undefined,
     },
-    category,
   };
 }
 
@@ -224,8 +227,8 @@ export function mapToCatalogPlugin(local?: LocalPlugin, remote?: RemotePlugin, e
   const keywords = remote?.keywords || local?.info.keywords || [];
 
   let logos = {
-    small: `${window.__grafana_build_path__}img/icn-${type}.svg`,
-    large: `${window.__grafana_build_path__}img/icn-${type}.svg`,
+    small: `/public/build/img/icn-${type}.svg`,
+    large: `/public/build/img/icn-${type}.svg`,
   };
 
   if (remote) {
@@ -278,10 +281,13 @@ export function mapToCatalogPlugin(local?: LocalPlugin, remote?: RemotePlugin, e
     latestVersion: local?.latestVersion || remote?.version || '',
     url: remote?.url || '',
     managed: {
-      enabled: managedPluginsV2Enabled ? Boolean(remote?.managed?.enabled) : false,
-      strategy: managedPluginsV2Enabled ? remote?.managed?.strategy : undefined,
+      enabled: managedPluginsV2Enabled ? Boolean(remote?.managed?.enabled) : isManagedPlugin(id),
+      strategy: managedPluginsV2Enabled
+        ? remote?.managed?.strategy
+        : isManagedPlugin(id)
+          ? PluginUpdateStrategy.Assigned
+          : undefined,
     },
-    category: remote?.category || local?.category || '',
     distributionType: remote?.versionDistributionType,
   };
 }
@@ -300,12 +306,10 @@ export enum Sorters {
   downloads = 'downloads',
 }
 
-const nameCollator = new Intl.Collator();
-
 export const sortPlugins = (plugins: CatalogPlugin[], sortBy: Sorters) => {
   const sorters: { [name: string]: (a: CatalogPlugin, b: CatalogPlugin) => number } = {
-    nameAsc: (a: CatalogPlugin, b: CatalogPlugin) => nameCollator.compare(a.name.trim(), b.name.trim()),
-    nameDesc: (a: CatalogPlugin, b: CatalogPlugin) => nameCollator.compare(b.name.trim(), a.name.trim()),
+    nameAsc: (a: CatalogPlugin, b: CatalogPlugin) => a.name.trim().localeCompare(b.name.trim()),
+    nameDesc: (a: CatalogPlugin, b: CatalogPlugin) => b.name.trim().localeCompare(a.name.trim()),
     updated: (a: CatalogPlugin, b: CatalogPlugin) =>
       dateTimeParse(b.updatedAt).valueOf() - dateTimeParse(a.updatedAt).valueOf(),
     published: (a: CatalogPlugin, b: CatalogPlugin) =>
@@ -394,6 +398,18 @@ function isNotHiddenByConfig(id: string) {
   const { pluginCatalogHiddenPlugins }: { pluginCatalogHiddenPlugins: string[] } = config;
 
   return !pluginCatalogHiddenPlugins.includes(id);
+}
+
+/**
+ * isManagedPlugin checks if the plugin is managed according to the instances config
+ * this will be removed when managed plugins v2 is fully enabled
+ * @param id - The plugin ID
+ * @returns True if the plugin is managed
+ */
+export function isManagedPlugin(id: string) {
+  const { pluginCatalogManagedPlugins }: { pluginCatalogManagedPlugins: string[] } = config;
+
+  return pluginCatalogManagedPlugins?.includes(id);
 }
 
 export function isPreinstalledPlugin(id: string): { found: boolean; withVersion: boolean } {

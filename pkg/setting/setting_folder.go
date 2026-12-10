@@ -13,7 +13,10 @@ func maxDeptFolderSettings(iniFile *ini.File) int {
 	}
 
 	folderSection := iniFile.Section("folder")
-	cfgMaxNestedFolderDepth := min(folderSection.Key("max_nested_folder_depth").MustInt(DefaultMaxNestedFolderDepth), maxNestedFolderDepth)
+	cfgMaxNestedFolderDepth := folderSection.Key("max_nested_folder_depth").MustInt(DefaultMaxNestedFolderDepth)
+	if cfgMaxNestedFolderDepth > maxNestedFolderDepth {
+		cfgMaxNestedFolderDepth = maxNestedFolderDepth
+	}
 
 	if cfgMaxNestedFolderDepth <= 0 {
 		cfgMaxNestedFolderDepth = DefaultMaxNestedFolderDepth

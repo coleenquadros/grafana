@@ -23,12 +23,13 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resource/lease"
 )
 
-// RunLeaseTest runs the lease contract suite against a single shared kv.KV. The
-// suite is shared between unit tests (using an in-memory map KV) and integration
-// tests (Badger and sqlkv), and isolates cases from one another via lease names.
-func RunLeaseTest(t *testing.T, store kv.KV) {
+// RunLeaseTest runs the lease contract suite against any kv.KV produced by
+// newKV. The suite is shared between unit tests (using an in-memory map KV)
+// and integration tests (Badger and sqlkv).
+func RunLeaseTest(t *testing.T, newKV NewKVFunc) {
 	t.Helper()
 
+	store := newKV(t.Context())
 	t.Cleanup(func() { validateLeaseStore(t, store) })
 
 	t.Run("happy path", func(t *testing.T) { runLeaseHappyPath(t, store) })
@@ -45,7 +46,7 @@ func RunLeaseTest(t *testing.T, store kv.KV) {
 
 func newLeaseManagerNoGC(store kv.KV, holder string, opts ...lease.ManagerOption) *lease.Manager {
 	opts = append(opts, lease.WithGarbageCollectionDisabled)
-	return lease.NewManager(store, holder, "test", nil, opts...)
+	return lease.NewManager(store, holder, nil, opts...)
 }
 
 func runLeaseHappyPath(t *testing.T, store kv.KV) {
@@ -293,10 +294,7 @@ func runLeaseReleaseSemantics(t *testing.T, store kv.KV) {
 }
 
 func runLeaseAutoRenew(t *testing.T, store kv.KV) {
-	// A generous TTL keeps the renewal loop's per-attempt budget (ttl/3 * 3/4)
-	// and expiry window wide enough to absorb scheduling jitter and slow DB ops
-	// on loaded CI runners, where a shorter TTL flakes.
-	const ttl = 2 * time.Second
+	const ttl = 500 * time.Millisecond
 	ctx := t.Context()
 
 	t.Run("keeps lease alive past TTL", func(t *testing.T) {
@@ -626,18 +624,6 @@ func requireSingleLeaseKey(t *testing.T, store kv.KV, name string) string {
 	keys := leaseKeys(t, store, name)
 	require.Len(t, keys, 1)
 	return keys[0]
-}
-
-// saveKVHelper is a helper function to save data to KV store using the WriteCloser interface.
-func saveKVHelper(t *testing.T, store kv.KV, ctx context.Context, section, key string, value io.Reader) {
-	t.Helper()
-
-	writer, err := store.Save(ctx, section, key)
-	require.NoError(t, err)
-	_, err = io.Copy(writer, value)
-	require.NoError(t, err)
-	err = writer.Close()
-	require.NoError(t, err)
 }
 
 func leaseKeys(t *testing.T, store kv.KV, name string) []string {

@@ -51,32 +51,15 @@ func V19(_ context.Context, dashboard map[string]interface{}) error {
 			continue
 		}
 
-		upgradePanelLinksInPanel(panel)
-
-		// Handle nested panels in collapsed rows
-		if !IsArray(panel["panels"]) {
+		links, ok := panel["links"].([]interface{})
+		if !ok {
 			continue
 		}
 
-		for _, nestedPanel := range panel["panels"].([]interface{}) {
-			np, ok := nestedPanel.(map[string]interface{})
-			if !ok {
-				continue
-			}
-			upgradePanelLinksInPanel(np)
-		}
+		panel["links"] = upgradePanelLinks(links)
 	}
 
 	return nil
-}
-
-func upgradePanelLinksInPanel(panel map[string]interface{}) {
-	links, ok := panel["links"].([]interface{})
-	if !ok {
-		return
-	}
-
-	panel["links"] = upgradePanelLinks(links)
 }
 
 func upgradePanelLinks(links []interface{}) []interface{} {
@@ -131,41 +114,36 @@ func buildPanelLinkURL(link map[string]interface{}) string {
 		url = "/"
 	}
 
-	// Append query parameters one at a time, mirroring the frontend's
-	// urlUtil.appendQueryToUrl: the separator depends on whether the URL already
-	// carries a query string, so a base URL like "d/abc?orgId=1" gets "&", not "?".
+	// Add query parameters
+	params := []string{}
+
 	if GetBoolValue(link, "keepTime") {
-		url = appendQueryToURL(url, "$__url_time_range")
+		params = append(params, "$__url_time_range")
 	}
 
 	if GetBoolValue(link, "includeVars") {
-		url = appendQueryToURL(url, "$__all_variables")
+		params = append(params, "$__all_variables")
 	}
 
 	if customParams := GetStringValue(link, "params"); customParams != "" {
-		url = appendQueryToURL(url, customParams)
+		params = append(params, customParams)
+	}
+
+	// Append parameters to URL
+	paramUsed := false
+	for _, param := range params {
+		if param != "" {
+			if paramUsed {
+				url += "&"
+			} else {
+				url += "?"
+				paramUsed = true
+			}
+			url += param
+		}
 	}
 
 	return url
-}
-
-// appendQueryToURL appends a query fragment to url, choosing the separator the
-// same way the frontend's urlUtil.appendQueryToUrl does: "&" if url already has
-// a query string, "?" if it does not, and nothing if it ends in a bare "?".
-func appendQueryToURL(url, stringToAppend string) string {
-	if stringToAppend == "" {
-		return url
-	}
-
-	if pos := strings.Index(url, "?"); pos != -1 {
-		if len(url)-pos > 1 {
-			url += "&"
-		}
-	} else {
-		url += "?"
-	}
-
-	return url + stringToAppend
 }
 
 var reNonWordOrSpace = regexp.MustCompile(`[^a-z0-9_ ]+`)

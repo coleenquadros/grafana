@@ -15,7 +15,6 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/roleeffective"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/common"
-	foldermodel "github.com/grafana/grafana/pkg/services/folder"
 )
 
 // TranslateFolderToTuples converts a Folder CRD to parent relationship tuples.
@@ -34,7 +33,7 @@ func TranslateFolderToTuples(obj *unstructured.Unstructured) ([]*openfgav1.Tuple
 	parentFolder := accessor.GetFolder()
 
 	// No parent means this is a root-level folder
-	if foldermodel.IsRootFolderUID(parentFolder) {
+	if parentFolder == "" {
 		return nil, nil
 	}
 
@@ -56,11 +55,8 @@ func TranslateRoleToTuples(
 
 	var effective []roleeffective.ActionScope
 	if globalRolePerms != nil {
-		getter := func(ref iamv0.RolespecRoleRef) ([]roleeffective.ActionScope, error) {
-			if ref.Kind != "GlobalRole" {
-				return nil, fmt.Errorf("role %q ref kind %q is unsupported: expected GlobalRole", role.Name, ref.Kind)
-			}
-			perms := globalRolePerms[ref.Name]
+		getter := func(roleName string) ([]roleeffective.ActionScope, error) {
+			perms := globalRolePerms[roleName]
 			out := make([]roleeffective.ActionScope, 0, len(perms))
 			for _, p := range perms {
 				out = append(out, roleeffective.ActionScope{Action: p.Action, Scope: p.Scope})
@@ -132,7 +128,7 @@ func TranslateResourcePermissionToTuples(obj *unstructured.Unstructured) ([]*ope
 
 	tuples := make([]*openfgav1.TupleKey, 0, len(rp.Spec.Permissions))
 	for _, perm := range rp.Spec.Permissions {
-		permissionTuples, err := zanzana.GetResourcePermissionWriteTuples(&authzextv1.CreatePermissionOperation{
+		tuple, err := zanzana.GetResourcePermissionWriteTuple(&authzextv1.CreatePermissionOperation{
 			Resource: resource,
 			Permission: &authzextv1.Permission{
 				Kind: string(perm.Kind),
@@ -143,7 +139,7 @@ func TranslateResourcePermissionToTuples(obj *unstructured.Unstructured) ([]*ope
 		if err != nil {
 			return nil, err
 		}
-		tuples = append(tuples, permissionTuples...)
+		tuples = append(tuples, tuple)
 	}
 
 	return tuples, nil

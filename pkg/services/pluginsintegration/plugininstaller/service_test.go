@@ -3,7 +3,6 @@ package plugininstaller
 import (
 	"context"
 	"errors"
-	"slices"
 	"testing"
 	"time"
 
@@ -192,8 +191,10 @@ func TestService_Run(t *testing.T) {
 				store,
 				&pluginfakes.FakePluginInstaller{
 					AddFunc: func(ctx context.Context, pluginID string, version string, opts plugins.AddOpts) error {
-						if slices.Contains(tt.pluginsToFail, pluginID) {
-							return errors.New("Failed to install plugin")
+						for _, plugin := range tt.pluginsToFail {
+							if plugin == pluginID {
+								return errors.New("Failed to install plugin")
+							}
 						}
 						if !tt.shouldInstall {
 							t.Fatal("Should not install plugin")
@@ -254,7 +255,13 @@ func TestService_Run(t *testing.T) {
 				expectedInstalledFromURL := 0
 				allPluginsToInstall := append(tt.pluginsToInstallSync, tt.pluginsToInstall...)
 				for _, plugin := range allPluginsToInstall {
-					expectedFailed := slices.Contains(tt.pluginsToFail, plugin.ID)
+					expectedFailed := false
+					for _, pluginFail := range tt.pluginsToFail {
+						if plugin.ID == pluginFail {
+							expectedFailed = true
+							break
+						}
+					}
 					if expectedFailed {
 						continue
 					}

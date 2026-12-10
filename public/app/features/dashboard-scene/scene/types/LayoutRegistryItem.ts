@@ -1,6 +1,6 @@
 import { type IconName, type RegistryItem } from '@grafana/data';
 
-import { type AnyDashboardLayoutManager } from './DashboardLayoutManager';
+import { type DashboardLayoutManager } from './DashboardLayoutManager';
 
 /**
  * The layout descriptor used when selecting / switching layouts
@@ -10,7 +10,7 @@ export interface LayoutRegistryItem extends RegistryItem {
    * When switching between layouts
    * @param currentLayout
    */
-  createFromLayout(currentLayout: AnyDashboardLayoutManager): AnyDashboardLayoutManager;
+  createFromLayout(currentLayout: DashboardLayoutManager): DashboardLayoutManager;
 
   /**
    * Is grid layout (that contains panels)

@@ -1,8 +1,9 @@
+import { type BackendSrv, type BackendSrvRequest } from 'src/services';
+
 import { type DataQueryRequest, type DataSourceInstanceSettings } from '@grafana/data';
 import { type DataQuery, type DataSourceJsonData } from '@grafana/schema';
 
 import { config } from '../config';
-import { type BackendSrv, type BackendSrvRequest } from '../services';
 
 import { DataSourceWithBackend } from './DataSourceWithBackend';
 import { isMigrationHandler, migrateQuery, migrateRequest, type MigrationHandler } from './migrationHandler';
@@ -57,7 +58,7 @@ describe('query migration', () => {
     });
 
     it('returns false for a datasource without backend migration', () => {
-      const ds = new MyDataSourceWithoutMigration({} as DataSourceInstanceSettings<DataSourceJsonData>);
+      const ds = new MyDataSourceWithoutMigration({} as DataSourceInstanceSettings<DataSourceJsonData>); // eslint-disable-line @typescript-eslint/no-explicit-any
       expect(isMigrationHandler(ds)).toBe(false);
     });
   });
@@ -108,7 +109,7 @@ describe('query migration', () => {
       ds.hasBackendMigration = false;
       const request = {
         targets: [{ refId: 'A', datasource: { type: 'dummy' } }],
-      } as unknown as DataQueryRequest<MyQuery>;
+      } as unknown as DataQueryRequest<MyQuery>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
       const result = await migrateRequest(ds, request);
 
@@ -121,7 +122,7 @@ describe('query migration', () => {
       ds.shouldMigrate = jest.fn().mockReturnValue(false);
       const request = {
         targets: [{ refId: 'A', datasource: { type: 'dummy' } }],
-      } as unknown as DataQueryRequest<MyQuery>;
+      } as unknown as DataQueryRequest<MyQuery>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
       const result = await migrateRequest(ds, request);
 
@@ -137,7 +138,7 @@ describe('query migration', () => {
           { refId: 'A', datasource: { type: 'dummy' }, foo: 'bar' },
           { refId: 'A', datasource: { type: 'dummy' }, bar: 'foo' },
         ],
-      } as unknown as DataQueryRequest<MyQuery>;
+      } as unknown as DataQueryRequest<MyQuery>; // eslint-disable-line @typescript-eslint/no-explicit-any
       const migratedRequest = {
         targets: [
           { refId: 'A', datasource: { type: 'dummy' }, foobar: 'foobar' },

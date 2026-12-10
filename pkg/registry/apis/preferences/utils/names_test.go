@@ -24,7 +24,7 @@ func TestLegacyAuthorizer(t *testing.T) {
 		{
 			name:   "with user",
 			input:  "user-a",
-			output: utils.UserOwner("a"),
+			output: utils.OwnerReference{Owner: utils.UserResourceOwner, Identifier: "a"},
 			found:  true,
 		},
 		{
@@ -36,7 +36,7 @@ func TestLegacyAuthorizer(t *testing.T) {
 		{
 			name:   "with team",
 			input:  "team-b",
-			output: utils.TeamOwner("b"),
+			output: utils.OwnerReference{Owner: utils.TeamResourceOwner, Identifier: "b"},
 			found:  true,
 		},
 		{
@@ -48,7 +48,7 @@ func TestLegacyAuthorizer(t *testing.T) {
 		{
 			name:   "for namespace",
 			input:  "namespace",
-			output: utils.NamespaceOwner(),
+			output: utils.OwnerReference{Owner: utils.NamespaceResourceOwner},
 			found:  true,
 		},
 	}

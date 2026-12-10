@@ -4,7 +4,7 @@ import {
   VisualizationSuggestionScore,
   type VisualizationSuggestionsSupplier,
 } from '@grafana/data';
-import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { config } from '@grafana/runtime';
 
 import { type FieldConfig as TableFieldConfig } from '../table/panelcfg.gen';
 
@@ -25,7 +25,7 @@ function getTableSuggestionScore(dataSummary: PanelDataSummary): VisualizationSu
 export const logstableSuggestionsSupplier: VisualizationSuggestionsSupplier<Options, TableFieldConfig> = (
   dataSummary
 ) => {
-  if (!getFeatureFlagClient().getBooleanValue(FlagKeys.LogsTablePanelNG, true)) {
+  if (!config.featureToggles.logsTablePanelNG) {
     return;
   }
   const score = getTableSuggestionScore(dataSummary);

@@ -13,7 +13,7 @@
 // limitations under the License.
 
 import { css } from '@emotion/css';
-import cx from 'clsx';
+import cx from 'classnames';
 import * as React from 'react';
 
 import { useStyles2 } from '@grafana/ui';

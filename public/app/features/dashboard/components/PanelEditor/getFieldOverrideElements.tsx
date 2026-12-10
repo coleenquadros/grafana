@@ -11,13 +11,12 @@ import {
   fieldMatchers,
   type FieldConfigSource,
   type DataFrame,
-  type StandardEditorContext,
   FieldType,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { config } from '@grafana/runtime';
 import { type MatcherScope } from '@grafana/schema';
 import {
-  Alert,
   fieldMatchersUI,
   getUniqueMatcherScopes,
   MatcherScopeSelector,
@@ -33,7 +32,10 @@ import { OptionsPaneCategoryDescriptor } from './OptionsPaneCategoryDescriptor';
 import { OptionsPaneItemDescriptor } from './OptionsPaneItemDescriptor';
 import { OverrideCategoryTitle } from './OverrideCategoryTitle';
 
-const ALLOWED_SCOPES: MatcherScope[] = ['series', 'nested'];
+const ALLOWED_SCOPES: MatcherScope[] = ['series'];
+if (config.featureToggles.nestedFramesFieldOverrides) {
+  ALLOWED_SCOPES.push('nested');
+}
 
 function getFramesForMatcherScope(data: DataFrame[], scope?: MatcherScope): DataFrame[] {
   if (scope !== 'nested') {
@@ -54,9 +56,7 @@ export function getFieldOverrideCategories(
   registry: FieldConfigOptionsRegistry,
   data: DataFrame[],
   searchQuery: string,
-  onFieldConfigsChange: (config: FieldConfigSource) => void,
-  // Panel options, so an override editor can render against them
-  options?: Record<string, unknown>
+  onFieldConfigsChange: (config: FieldConfigSource) => void
 ): OptionsPaneCategoryDescriptor[] {
   const categories: OptionsPaneCategoryDescriptor[] = [];
   const currentFieldConfig = fieldConfig;
@@ -78,7 +78,7 @@ export function getFieldOverrideCategories(
   };
 
   const onOverrideAdd = (value: SelectableValue<string>) => {
-    const info = fieldMatchers.getIfExists(value.value!);
+    const info = fieldMatchers.get(value.value!);
     if (!info) {
       return;
     }
@@ -100,10 +100,8 @@ export function getFieldOverrideCategories(
   for (let idx = 0; idx < currentFieldConfig.overrides.length; idx++) {
     const override = currentFieldConfig.overrides[idx];
     const overrideData = getFramesForMatcherScope(data, override.matcher.scope);
-    const context: StandardEditorContext<unknown, unknown> = {
+    const context = {
       data: overrideData,
-      options,
-      fieldConfig: currentFieldConfig,
       getSuggestions: (scope?: VariableSuggestionsScope) => getDataLinksVariableSuggestions(overrideData, scope),
       isOverride: true,
     };
@@ -111,79 +109,10 @@ export function getFieldOverrideCategories(
       overrideNum: idx + 1,
     });
     const overrideId = `panel-options-override-${idx}`;
-    const matcherUi = fieldMatchersUI.getIfExists(override.matcher.id);
-
-    // No options-pane editor for this matcher id. Either the matcher exists in the runtime
-    // registry but has no UI (e.g. numeric, byTypes - the override still applies), or the id is
-    // truly unknown (hand-edited or generated dashboard JSON - the override has no effect).
-    // Render a non-crashing state for both so the override can still be removed.
-    if (!matcherUi) {
-      const runtimeMatcher = fieldMatchers.getIfExists(override.matcher.id);
-      const category = new OptionsPaneCategoryDescriptor({
-        title: overrideName,
-        id: overrideId,
-        forceOpen: true,
-        renderTitle: function renderOverrideTitle(isExpanded: boolean) {
-          return (
-            <OverrideCategoryTitle
-              override={override}
-              isExpanded={isExpanded}
-              registry={registry}
-              overrideName={overrideName}
-              onOverrideRemove={() => onOverrideRemove(idx)}
-            />
-          );
-        },
-      });
-
-      category.addItem(
-        new OptionsPaneItemDescriptor({
-          skipField: true,
-          id: `${overrideId}-unknown-matcher`,
-          render: function renderUnknownMatcher() {
-            if (runtimeMatcher) {
-              return (
-                <Alert
-                  severity="info"
-                  title={t(
-                    'dashboard.get-field-override-categories.title-matcher-no-editor',
-                    'Matcher "{{matcherName}}" has no visual editor',
-                    { matcherName: runtimeMatcher.name }
-                  )}
-                >
-                  {t(
-                    'dashboard.get-field-override-categories.body-matcher-no-editor',
-                    'This override is active, but this matcher type can only be edited in the dashboard JSON.'
-                  )}
-                </Alert>
-              );
-            }
-            return (
-              <Alert
-                severity="error"
-                title={t(
-                  'dashboard.get-field-override-categories.title-unknown-matcher',
-                  'Unknown matcher type "{{matcherId}}"',
-                  { matcherId: override.matcher.id }
-                )}
-              >
-                {t(
-                  'dashboard.get-field-override-categories.body-unknown-matcher',
-                  'This override has no effect. Remove it, or correct the matcher id in the dashboard JSON.'
-                )}
-              </Alert>
-            );
-          },
-        })
-      );
-
-      categories.push(category);
-      continue;
-    }
-
+    const matcherUi = fieldMatchersUI.get(override.matcher.id);
     const configPropertiesOptions = registry.selectOptions(
       undefined,
-      (item) => !item.hideFromOverrides && item.showIfOverride?.(context) !== false,
+      (item) => !item.hideFromOverrides,
       (item) => {
         let label = item.name;
         if (item.category) {

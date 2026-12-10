@@ -1,13 +1,19 @@
-import { type Draft, type PayloadAction, type SerializedError, createSlice } from '@reduxjs/toolkit';
+import {
+  type AsyncThunk,
+  type Draft,
+  type PayloadAction,
+  type SerializedError,
+  createSlice,
+  isAsyncThunkAction,
+} from '@reduxjs/toolkit';
 
 import { AppEvents } from '@grafana/data';
 import { type FetchError, isFetchError } from '@grafana/runtime';
-import { getLogger } from '@grafana/runtime/unstable';
 import { appEvents } from 'app/core/app_events';
 
-function isErrorLike(error: unknown): error is Error {
-  return Boolean(error && typeof error === 'object' && 'message' in error);
-}
+import { LogMessages, logInfo } from '../Analytics';
+
+import { isErrorLike } from './misc';
 
 export interface AsyncRequestState<T> {
   result?: T;
@@ -29,22 +35,14 @@ export const initialAsyncRequestState: Pick<
 
 export type AsyncRequestMapSlice<T> = Record<string, AsyncRequestState<T>>;
 
-export type AsyncRequestAction<T> = PayloadAction<Draft<AsyncRequestState<T>>['result'], string, any, any>;
+export type AsyncRequestAction<T> = PayloadAction<Draft<T>, string, any, any>;
 
-const asyncActionStatuses = ['pending', 'fulfilled', 'rejected'] as const;
-
-function getAsyncActionStatus(typePrefix: string, action: { type: string }) {
-  return asyncActionStatuses.find((status) => action.type === `${typePrefix}/${status}`);
-}
-
-function requestStateReducer<T>(
-  typePrefix: string,
+function requestStateReducer<T, ThunkArg = void, ThunkApiConfig extends {} = {}>(
+  asyncThunk: AsyncThunk<T, ThunkArg, ThunkApiConfig>,
   state: Draft<AsyncRequestState<T>> = initialAsyncRequestState,
   action: AsyncRequestAction<T>
 ): Draft<AsyncRequestState<T>> {
-  const status = getAsyncActionStatus(typePrefix, action);
-
-  if (status === 'pending') {
+  if (asyncThunk.pending.match(action)) {
     return {
       result: state.result,
       loading: true,
@@ -52,7 +50,7 @@ function requestStateReducer<T>(
       dispatched: true,
       requestId: action.meta.requestId,
     };
-  } else if (status === 'fulfilled') {
+  } else if (asyncThunk.fulfilled.match(action)) {
     if (state.requestId === undefined || state.requestId === action.meta.requestId) {
       return {
         ...state,
@@ -61,7 +59,7 @@ function requestStateReducer<T>(
         error: undefined,
       };
     }
-  } else if (status === 'rejected') {
+  } else if (asyncThunk.rejected.match(action)) {
     if (state.requestId === action.meta.requestId) {
       return {
         ...state,
@@ -77,14 +75,17 @@ function requestStateReducer<T>(
  * createAsyncSlice creates a slice based on a given async action, exposing its state.
  * takes care to only use state of the latest invocation of the action if there are several in flight.
  */
-export function createAsyncSlice<T>(name: string, typePrefix: string) {
+export function createAsyncSlice<T, ThunkArg = void, ThunkApiConfig extends {} = {}>(
+  name: string,
+  asyncThunk: AsyncThunk<T, ThunkArg, ThunkApiConfig>
+) {
   return createSlice({
     name,
     initialState: initialAsyncRequestState as AsyncRequestState<T>,
     reducers: {},
     extraReducers: (builder) =>
       builder.addDefaultCase((state, action) =>
-        requestStateReducer(typePrefix, state, action as unknown as AsyncRequestAction<T>)
+        requestStateReducer(asyncThunk, state, action as unknown as AsyncRequestAction<T>)
       ),
   });
 }
@@ -94,9 +95,9 @@ export function createAsyncSlice<T>(name: string, typePrefix: string) {
  * separate requests are uniquely indentified by result of provided getEntityId function
  * takes care to only use state of the latest invocation of the action if there are several in flight.
  */
-export function createAsyncMapSlice<T, ThunkArg>(
+export function createAsyncMapSlice<T, ThunkArg = void, ThunkApiConfig extends {} = {}>(
   name: string,
-  typePrefix: string,
+  asyncThunk: AsyncThunk<T, ThunkArg, ThunkApiConfig>,
   getEntityId: (arg: ThunkArg) => string
 ) {
   return createSlice({
@@ -105,12 +106,12 @@ export function createAsyncMapSlice<T, ThunkArg>(
     reducers: {},
     extraReducers: (builder) =>
       builder.addDefaultCase((state, action) => {
-        if (getAsyncActionStatus(typePrefix, action)) {
+        if (isAsyncThunkAction(asyncThunk)(action)) {
           const asyncAction = action as unknown as AsyncRequestAction<T>;
           const entityId = getEntityId(asyncAction.meta.arg);
           return {
             ...state,
-            [entityId]: requestStateReducer(typePrefix, state[entityId], asyncAction),
+            [entityId]: requestStateReducer(asyncThunk, state[entityId], asyncAction),
           };
         }
         return state;
@@ -149,8 +150,6 @@ export function withAppEvents<T>(
 
 export const UNKNOW_ERROR = 'Unknown Error';
 export function messageFromError(e: Error | FetchError | SerializedError): string {
-  const logger = getLogger('features.alerting');
-
   if (isFetchError(e)) {
     if (e.data?.message) {
       let msg = e.data?.message;
@@ -173,7 +172,7 @@ export function messageFromError(e: Error | FetchError | SerializedError): strin
   }
   // for some reason (upstream this code), sometimes we get an object without the message field neither in the e.data and nor in e.message
   // in this case we want to avoid String(e) printing [object][object]
-  logger.logInfo('unknown messageFromError', { error: JSON.stringify(e) });
+  logInfo(LogMessages.unknownMessageFromError, { error: JSON.stringify(e) });
   return UNKNOW_ERROR;
 }
 

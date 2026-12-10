@@ -51,7 +51,7 @@ function screenshotsMapper(spec: v0alpha1Spec): PluginMetaInfo['screenshots'] {
   }));
 }
 
-export function logosMapper(spec: v0alpha1Spec): PluginMetaInfo['logos'] {
+function logosMapper(spec: v0alpha1Spec): PluginMetaInfo['logos'] {
   return {
     ...spec.pluginJson.info.logos,
     large: toCDNUrl(spec, spec.pluginJson.info.logos.large),

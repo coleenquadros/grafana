@@ -1,7 +1,7 @@
 import { locationUtil, type UrlQueryMap } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { config, getBackendSrv, isFetchError, locationService, getDataSourceInstanceSettings } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient, getPanelPluginMetasMap, UserStorage } from '@grafana/runtime/internal';
+import { config, getBackendSrv, getDataSourceSrv, isFetchError, locationService } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient, UserStorage } from '@grafana/runtime/internal';
 import { sceneGraph } from '@grafana/scenes';
 import {
   type Spec as DashboardV2Spec,
@@ -12,7 +12,6 @@ import {
   type GetRepositoryFilesWithPathApiResponse,
   provisioningAPIv0alpha1,
 } from 'app/api/clients/provisioning/v0alpha1';
-import { markAsUrlRewrite } from 'app/core/navigation/urlRewrite';
 import { StateManagerBase } from 'app/core/services/StateManagerBase';
 import { contextSrv } from 'app/core/services/context_srv';
 import { getMessageFromError, getMessageIdFromError, getStatusFromError } from 'app/core/utils/errors';
@@ -28,7 +27,6 @@ import { dashboardAPIVersionResolver } from 'app/features/dashboard/api/Dashboar
 import { ensureV2Response } from 'app/features/dashboard/api/ResponseTransformers';
 import { DashboardVersionError, type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 import {
-  isDashboardNewLayoutsEnabled,
   isDashboardResource,
   isDashboardV1Resource,
   isDashboardV2Resource,
@@ -36,20 +34,16 @@ import {
   isV2StoredVersion,
 } from 'app/features/dashboard/api/utils';
 import { initializeDashboardAnalyticsAggregator } from 'app/features/dashboard/services/DashboardAnalyticsAggregator';
-import { recordDashboardFetchTiming } from 'app/features/dashboard/services/DashboardFetchTiming';
 import { dashboardLoaderSrv, DashboardLoaderSrvV2 } from 'app/features/dashboard/services/DashboardLoaderSrv';
 import { getDashboardSceneProfiler } from 'app/features/dashboard/services/DashboardProfiler';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { initializeReportRenderReadinessObserver } from 'app/features/dashboard/services/ReportRenderReadinessObserver';
 import { initializeScenePerformanceLogger } from 'app/features/dashboard/services/ScenePerformanceLogger';
-import { isRenderTarget } from 'app/features/dashboard/services/isRenderTarget';
 import { emitDashboardViewEvent } from 'app/features/dashboard/state/analyticsProcessor';
-import { CustomDashboardTemplateInteractions } from 'app/features/dashboard-scene/analytics/dashboard-templates/main';
 import { transformTemplateToSaveModelSchemaV2 } from 'app/features/dashboard-scene/utils/dashboardTemplateEnvelope';
 import { trackDashboardSceneLoaded } from 'app/features/dashboard-scene/utils/tracking';
 import { interpolateV1Dashboard } from 'app/features/manage-dashboards/import/utils/inputs';
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
-import { isRefNotFoundError } from 'app/features/provisioning/components/utils/errors';
 import { type ProvisioningPreview } from 'app/features/provisioning/types';
 import { dispatch } from 'app/store/store';
 import {
@@ -60,21 +54,9 @@ import {
   isRedirectResponse,
 } from 'app/types/dashboard';
 
-import {
-  clearPendingChangePreview,
-  isPreviewingPendingChanges,
-  loadPendingChangePreview,
-  type PendingChangePreview,
-  pendingChangesIdFromLocation,
-  previewedDashboardUid,
-  proposesNewDashboard,
-} from '../lifecycle/pendingChangePreview';
 import { type PanelEditor } from '../panel-edit/PanelEditor';
-import { consumeDashboardModeAfterSave } from '../saving/dashboardModeAfterSave';
 import { type DashboardScene } from '../scene/DashboardScene';
-import { dashboardModesEnabled } from '../scene/dashboardModes';
 import { buildNewDashboardSaveModel, buildNewDashboardSaveModelV2 } from '../serialization/buildNewDashboardSaveModel';
-import { resolveLegacyDatasourceNames } from '../serialization/resolveLegacyDatasourceNames';
 import { transformSaveModelSchemaV2ToScene } from '../serialization/transformSaveModelSchemaV2ToScene';
 import {
   createV2RowsLayout,
@@ -82,16 +64,7 @@ import {
   transformSaveModelToScene,
 } from '../serialization/transformSaveModelToScene';
 import { getDashboardTemplateExtension } from '../settings/enterprise-components/DashboardTemplateExtension';
-import {
-  countPredefinedVariableOrigins,
-  getGlobalVariablesMode,
-  mayInjectAnyPredefinedVariables,
-  parseUseCrossDashboardVariables,
-  resolvePredefinedVariablesForDashboard,
-} from '../utils/crossDashboardVariablesSelection';
 import { restoreDashboardStateFromLocalStorage } from '../utils/dashboardSessionState';
-import { DashboardInteractions } from '../utils/interactions';
-import { fetchPredefinedVariables } from '../utils/predefinedVariables';
 
 import { processQueryParamsForDashboardLoad, updateNavModel } from './utils';
 
@@ -129,15 +102,6 @@ interface DashboardCacheEntry<T> {
   cacheKey: string;
 }
 
-/**
- * The pending changes each preview response shows instead of the saved dashboard (see
- * withPendingChanges and newDashboardPreview). Kept with the response rather than read from the
- * preview registry when it is turned into a scene: a load of the same dashboard started meanwhile
- * replaces the registry's entry. Such a scene never goes through the scene cache: it shares the
- * saved dashboard's version.
- */
-const shownPendingChanges = new WeakMap<object, PendingChangePreview>();
-
 export interface LoadDashboardOptions {
   uid: string;
   route: DashboardRoutes;
@@ -148,12 +112,6 @@ export interface LoadDashboardOptions {
   editTemplate?: boolean;
   defaultVariables?: VariableKind[];
   defaultLinks?: DashboardLink[];
-  /**
-   * Pending changes to preview (see pendingChangePreview.ts). The dashboard page reads them
-   * from its URL instead. With them, a missing dashboard isn't alerted: they may propose it, and
-   * the page reports one that is missing.
-   */
-  pendingChanges?: string;
 }
 
 type HomeDashboardDTO = DashboardDTO & {
@@ -247,8 +205,7 @@ abstract class DashboardScenePageStateManagerBase<T>
 
     if (isRedirectResponse(rsp)) {
       const newUrl = locationUtil.processRedirectUri(rsp.redirectUri, locationService.getLocation());
-      // Landing-page resolution, not a navigation: journey trackers keep previousUrl absent.
-      locationService.replace(markAsUrlRewrite(newUrl));
+      locationService.replace(newUrl);
       return null;
     }
 
@@ -282,7 +239,6 @@ abstract class DashboardScenePageStateManagerBase<T>
       return transformSaveModelSchemaV2ToScene(rsp);
     }
     if (isDashboardV1Resource(rsp)) {
-      await resolveLegacyDatasourceNames(rsp.spec);
       return transformSaveModelToScene(
         {
           dashboard: rsp.spec,
@@ -302,14 +258,11 @@ abstract class DashboardScenePageStateManagerBase<T>
     }
 
     // Neither v1 nor v2 k8s resource - must be the classic DashboardDTO shape.
-    await resolveLegacyDatasourceNames(rsp.dashboard);
     return transformSaveModelToScene(rsp, undefined, getSceneCreationOptions());
   }
 
   public async loadSnapshot(slug: string) {
     try {
-      // Snapshot panels are built synchronously below.
-      await getPanelPluginMetasMap();
       const dashboard = await this.loadSnapshotScene(slug);
 
       this.setState({ dashboard: dashboard, isLoading: false });
@@ -405,7 +358,7 @@ abstract class DashboardScenePageStateManagerBase<T>
       return await loadWithRef(ref);
     } catch (err) {
       // If ref is not found (404), retry without ref to default to the main branch
-      if (isRefNotFoundError(err, ref)) {
+      if (ref && isFetchError(err) && err.status === 404) {
         return await loadWithRef(undefined);
       }
       throw err;
@@ -420,13 +373,6 @@ abstract class DashboardScenePageStateManagerBase<T>
     provisioningPreview: ProvisioningPreview
   ) {
     if (dryRun.apiVersion.split('/')[1].startsWith('v2')) {
-      // Record the ref the file was actually loaded from (absent on default-branch fallback) so
-      // consumers like the managed badge source link can target it, mirroring the v1 branch below.
-      const v2Anno = (dryRun.metadata.annotations ??= {});
-      if (provisioningPreview.ref) {
-        v2Anno[AnnoKeySourcePath] = path + '#' + provisioningPreview.ref;
-      }
-
       return {
         ...dryRun,
         kind: 'DashboardWithAccessInfo',
@@ -486,16 +432,8 @@ abstract class DashboardScenePageStateManagerBase<T>
         return;
       }
 
-      if (
-        getFeatureFlagClient().getBooleanValue(FlagKeys.PreserveDashboardStateWhenNavigating, false) &&
-        Boolean(options.uid)
-      ) {
+      if (config.featureToggles.preserveDashboardStateWhenNavigating && Boolean(options.uid)) {
         restoreDashboardStateFromLocalStorage(dashboard);
-      }
-
-      const mode = consumeDashboardModeAfterSave(options.uid);
-      if (mode && dashboardModesEnabled()) {
-        dashboard.setDashboardMode(mode, 'restore');
       }
 
       this.setState({ dashboard: dashboard, isLoading: false });
@@ -504,10 +442,13 @@ abstract class DashboardScenePageStateManagerBase<T>
 
       trackDashboardSceneLoaded(dashboard, measure?.duration);
 
-      const renderTarget = isRenderTarget(options.route);
+      const isRenderTarget =
+        options.route === DashboardRoutes.Report ||
+        options.route === DashboardRoutes.Embedded ||
+        (options.route === DashboardRoutes.Normal && contextSrv.user?.authenticatedBy === 'render');
       const enableProfiling =
         config.dashboardPerformanceMetrics.findIndex((uid) => uid === '*' || uid === options.uid) !== -1 ||
-        renderTarget;
+        isRenderTarget;
 
       if (enableProfiling) {
         // Initialize both performance services before starting profiling to ensure observers are registered
@@ -520,7 +461,7 @@ abstract class DashboardScenePageStateManagerBase<T>
         }
       }
 
-      if (renderTarget) {
+      if (isRenderTarget) {
         // Register the report render readiness observer so the image renderer can detect
         // when the dashboard has fully rendered (queries + transforms + fieldConfig + render)
         initializeReportRenderReadinessObserver();
@@ -542,8 +483,6 @@ abstract class DashboardScenePageStateManagerBase<T>
       const messageId = getMessageIdFromError(err);
 
       this.setState({
-        // do not leave the previous dashboard mounted if fetch fails
-        dashboard: undefined,
         isLoading: false,
         loadError: {
           status,
@@ -567,8 +506,8 @@ abstract class DashboardScenePageStateManagerBase<T>
   private async loadScene(options: LoadDashboardOptions): Promise<DashboardScene | null> {
     this.setState({ dashboard: undefined, isLoading: true });
 
-    // Scene building downstream is synchronous: it needs the resolved API version and the panel metas map.
-    await Promise.all([dashboardAPIVersionResolver.resolve(), getPanelPluginMetasMap()]);
+    // Resolve API versions before synchronous getV1()/getV2() calls downstream.
+    await dashboardAPIVersionResolver.resolve();
 
     // Home dashboard is not handled through legacy API and is not versioned.
     // Handling home dashboard flow separately from regular dashboard flow.
@@ -576,40 +515,16 @@ abstract class DashboardScenePageStateManagerBase<T>
       return await this.loadHomeDashboard();
     }
 
-    // dashboard_view/dashboard_render profiling only starts once the scene exists, i.e. after
-    // this resolves - record it separately so it can be attached to those events later.
-    const fetchStart = performance.now();
     const rsp = await this.fetchDashboard(options);
 
     if (!rsp) {
-      // Cancelled or failed fetch - nothing was actually loaded, so don't record a timing
-      // that could get misattributed to a later, unrelated load.
       return null;
     }
 
-    recordDashboardFetchTiming(options.uid || undefined, performance.now() - fetchStart);
-
-    await this.prepareResponse(rsp);
-    const enrichedOptions = await this.enrichLoadOptions(rsp, options);
-    const scene = this.transformResponseToScene(rsp, enrichedOptions);
+    const scene = this.transformResponseToScene(rsp, options);
 
     return scene;
   }
-
-  /**
-   * Post-fetch hook that lets managers asynchronously extend the load options (e.g.
-   * inject predefined variables) before the scene is created. Public (not protected)
-   * because the unified manager delegates to the version-specific managers.
-   */
-  async enrichLoadOptions(_rsp: T, options: LoadDashboardOptions): Promise<LoadDashboardOptions> {
-    return options;
-  }
-
-  /**
-   * Post-fetch hook that lets managers asynchronously prepare the response before the scene is
-   * created from it. Public for the same reason as enrichLoadOptions.
-   */
-  async prepareResponse(_rsp: T): Promise<void> {}
 
   public getDashboardFromCache(cacheKey: string): T | null {
     const cachedDashboard = this.dashboardCache;
@@ -662,18 +577,9 @@ abstract class DashboardScenePageStateManagerBase<T>
 }
 
 export class DashboardScenePageStateManager extends DashboardScenePageStateManagerBase<DashboardDTO> {
-  async prepareResponse(rsp: DashboardDTO): Promise<void> {
-    if (rsp.dashboard) {
-      await resolveLegacyDatasourceNames(rsp.dashboard);
-    }
-  }
-
   transformResponseToScene(rsp: DashboardDTO | null, options: LoadDashboardOptions): DashboardScene | null {
-    // Public dashboards are not part of a session and therefore should not use the cache.
-    // Provisioning previews are cached under the file path (options.uid for this route), which
-    // doesn't encode the ref/commit being previewed - reusing that cache could show a stale
-    // preview when the same file is revisited at a different ref.
-    const skipSceneCache = options.route === DashboardRoutes.Public || options.route === DashboardRoutes.Provisioning;
+    // Public dashboards are not part of a session and therefore should not use the cache
+    const skipSceneCache = options.route === DashboardRoutes.Public;
 
     if (!skipSceneCache) {
       const fromCache = this.getSceneFromCache(options.uid);
@@ -780,7 +686,7 @@ export class DashboardScenePageStateManager extends DashboardScenePageStateManag
       throw new Error('Missing required parameters for template dashboard');
     }
 
-    const ds = await getDataSourceInstanceSettings(datasource);
+    const ds = getDataSourceSrv().getInstanceSettings(datasource);
     if (!ds) {
       throw new Error(`Datasource "${datasource}" not found. Please check your datasource configuration.`);
     }
@@ -815,7 +721,7 @@ export class DashboardScenePageStateManager extends DashboardScenePageStateManag
     const dashboardJson = gnetDashboard.json;
 
     // Interpolate in the frontend — no backend round-trip needed
-    const interpolatedDashboard = await interpolateV1Dashboard(dashboardJson, [
+    const interpolatedDashboard = interpolateV1Dashboard(dashboardJson, [
       {
         name: '*',
         type: 'datasource',
@@ -851,7 +757,7 @@ export class DashboardScenePageStateManager extends DashboardScenePageStateManag
     const dashboardJson = gnetDashboard.json;
 
     // Interpolate in the frontend — no backend round-trip needed
-    const interpolatedDashboard = await interpolateV1Dashboard(dashboardJson, mappings);
+    const interpolatedDashboard = interpolateV1Dashboard(dashboardJson, mappings);
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
     return this.buildDashboardDTOFromInterpolated(interpolatedDashboard as DashboardDataDTO);
   }
@@ -862,7 +768,6 @@ export class DashboardScenePageStateManager extends DashboardScenePageStateManag
     uid,
     route,
     urlFolderUid,
-    pendingChanges,
   }: LoadDashboardOptions): Promise<DashboardDTO | null> {
     const cacheKey = route === DashboardRoutes.Home ? HOME_DASHBOARD_CACHE_KEY : uid;
 
@@ -945,15 +850,11 @@ export class DashboardScenePageStateManager extends DashboardScenePageStateManag
         default:
           // If reloadDashboardsOnParamsChange is on, we need to process query params for dashboard load
           // Since the scene is not yet there, we need to process whatever came through URL
-          if (getFeatureFlagClient().getBooleanValue(FlagKeys.ReloadDashboardsOnParamsChange, false)) {
+          if (config.featureToggles.reloadDashboardsOnParamsChange) {
             const queryParamsObject = processQueryParamsForDashboardLoad();
-            rsp = await dashboardLoaderSrv.loadDashboard(type || 'db', slug || '', uid, queryParamsObject, {
-              alertNotFound: !pendingChanges,
-            });
+            rsp = await dashboardLoaderSrv.loadDashboard(type || 'db', slug || '', uid, queryParamsObject);
           } else {
-            rsp = await dashboardLoaderSrv.loadDashboard(type || 'db', slug || '', uid, undefined, {
-              alertNotFound: !pendingChanges,
-            });
+            rsp = await dashboardLoaderSrv.loadDashboard(type || 'db', slug || '', uid);
           }
 
           if (route === DashboardRoutes.Embedded) {
@@ -969,12 +870,11 @@ export class DashboardScenePageStateManager extends DashboardScenePageStateManag
 
         if (dashboardUrl !== currentPath) {
           // Spread current location to persist search params used for navigation
-          locationService.replace(
-            markAsUrlRewrite({
-              ...locationService.getLocation(),
-              pathname: dashboardUrl,
-            })
-          );
+          locationService.replace({
+            ...locationService.getLocation(),
+            pathname: dashboardUrl,
+          });
+          console.log('not correct url correcting', dashboardUrl, currentPath);
         }
       }
 
@@ -1009,12 +909,7 @@ export class DashboardScenePageStateManager extends DashboardScenePageStateManag
     try {
       this.setState({ isLoading: true });
 
-      // A reload rebuilds the scene outside loadScene, so the metas map has to be in place here too.
-      await getPanelPluginMetasMap();
-
-      const fetchStart = performance.now();
       const rsp = await dashboardLoaderSrv.loadDashboard('db', dashboard.state.meta.slug, uid, queryParams);
-      recordDashboardFetchTiming(uid, performance.now() - fetchStart);
       const fromCache = this.getSceneFromCache(uid);
 
       // check if cached db version is same as both
@@ -1049,15 +944,11 @@ export class DashboardScenePageStateManager extends DashboardScenePageStateManag
         return;
       }
 
-      await resolveLegacyDatasourceNames(rsp.dashboard);
       const sceneCreationOptions = getSceneCreationOptions(undefined, rsp.meta);
       const scene = transformSaveModelToScene(rsp, undefined, sceneCreationOptions);
 
       // we need to call and restore dashboard state on every reload that pulls a new dashboard version
-      if (
-        getFeatureFlagClient().getBooleanValue(FlagKeys.PreserveDashboardStateWhenNavigating, false) &&
-        Boolean(uid)
-      ) {
+      if (config.featureToggles.preserveDashboardStateWhenNavigating && Boolean(uid)) {
         restoreDashboardStateFromLocalStorage(scene);
       }
 
@@ -1100,88 +991,17 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     throw new Error('Snapshot not found');
   }
 
-  async enrichLoadOptions(
-    rsp: DashboardWithAccessInfo<DashboardV2Spec>,
-    options: LoadDashboardOptions
-  ): Promise<LoadDashboardOptions> {
-    // Public dashboards are rendered anonymously and must not fetch org-level resources.
-    if (options.route === DashboardRoutes.Public) {
-      return options;
-    }
-
-    // fetchPredefinedVariables is a no-op when the feature flag is off.
-    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false)) {
-      return options;
-    }
-
-    // New dashboards carry the target folder in the URL; existing ones in the folder annotation.
-    const folderUid = rsp.metadata.annotations?.[AnnoKeyFolder] || options.urlFolderUid || undefined;
-    // k8s annotations can include non-string values; resolution only needs string entries.
-    const annotations: Record<string, string> = {};
-    for (const [key, value] of Object.entries(rsp.metadata.annotations ?? {})) {
-      if (typeof value === 'string') {
-        annotations[key] = value;
-      }
-    }
-    const resolutionInput = { annotations };
-
-    const mode = getGlobalVariablesMode(parseUseCrossDashboardVariables(resolutionInput.annotations));
-
-    if (!mayInjectAnyPredefinedVariables(resolutionInput)) {
-      DashboardInteractions.predefinedVariablesLoaded({
-        global_count: 0,
-        folder_count: 0,
-        total_count: 0,
-        mode,
-      });
-      return {
-        ...options,
-        defaultVariables: [...(options.defaultVariables ?? [])],
-      };
-    }
-
-    // Fail open on initial load: a null fetch (error) is treated as no predefined variables.
-    const candidates = (await fetchPredefinedVariables(folderUid)) ?? [];
-    const predefinedVariables = resolvePredefinedVariablesForDashboard(candidates, resolutionInput);
-    const counts = countPredefinedVariableOrigins(predefinedVariables);
-
-    DashboardInteractions.predefinedVariablesLoaded({
-      ...counts,
-      mode,
-    });
-
-    // Always attach (including []) so scene-cache hits can sync — including clearing
-    // variables that were deleted after the scene was cached.
-    return {
-      ...options,
-      defaultVariables: [...predefinedVariables, ...(options.defaultVariables ?? [])],
-    };
-  }
-
   transformResponseToScene(
     rsp: DashboardWithAccessInfo<DashboardV2Spec> | null,
     options: LoadDashboardOptions
   ): DashboardScene | null {
-    // Public dashboards are not part of a session and therefore should not use the cache.
-    // Provisioning previews are cached under the file path (options.uid for this route), which
-    // doesn't encode the ref/commit being previewed - reusing that cache could show a stale
-    // preview when the same file is revisited at a different ref.
-    const pendingChanges = rsp ? shownPendingChanges.get(rsp) : undefined;
-    const skipSceneCache =
-      options.route === DashboardRoutes.Public ||
-      options.route === DashboardRoutes.Provisioning ||
-      Boolean(pendingChanges);
+    // Public dashboards are not part of a session and therefore should not use the cache
+    const skipSceneCache = options.route === DashboardRoutes.Public;
 
     if (!skipSceneCache) {
       const fromCache = this.getSceneFromCache(options.uid);
 
       if (fromCache && fromCache.state.version === rsp?.metadata.generation) {
-        // Scene cache has no TTL. Re-apply predefined variables fetched by enrichLoadOptions
-        // so revisits pick up changes after the 30s predefined-variables cache expires.
-        if (options.defaultVariables !== undefined) {
-          fromCache.setPredefinedVariables(options.defaultVariables);
-        }
-
         const profiler = getDashboardSceneProfiler();
         profiler.setMetadata({
           dashboardUID: fromCache.state.uid,
@@ -1194,14 +1014,9 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     if (rsp) {
       const scene = transformSaveModelSchemaV2ToScene(rsp, options);
 
-      // A new dashboard proposed as pending changes is unsaved; saving creates it under this uid.
-      if (pendingChanges && proposesNewDashboard(pendingChanges.pending) && !scene.state.uid) {
-        scene.setState({ meta: { ...scene.state.meta, newDashboardUid: options.uid } });
-      }
-
       // Special handling for Template route - set up edit mode and dirty state
       if (
-        getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCustomDashboardTemplates, false) &&
+        getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaOrgDashboardTemplates, false) &&
         options.route === DashboardRoutes.Template
       ) {
         const editMode = !!options.editTemplate;
@@ -1244,7 +1059,6 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     urlFolderUid,
     dashboardTemplateUid,
     editTemplate,
-    pendingChanges,
   }: LoadDashboardOptions): Promise<DashboardWithAccessInfo<DashboardV2Spec> | null> {
     const cacheKey = route === DashboardRoutes.Home ? HOME_DASHBOARD_CACHE_KEY : uid;
 
@@ -1291,7 +1105,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
         }
         case DashboardRoutes.Template: {
           if (
-            getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCustomDashboardTemplates, false) &&
+            getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaOrgDashboardTemplates, false) &&
             dashboardTemplateUid
           ) {
             rsp = await this.loadDashboardTemplate(dashboardTemplateUid, { editMode: !!editTemplate });
@@ -1301,15 +1115,11 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
           throw new DashboardVersionError('v0alpha1', 'Grafana-provisioned dashboard templates use V1 schema');
         }
         default:
-          if (getFeatureFlagClient().getBooleanValue(FlagKeys.ReloadDashboardsOnParamsChange, false)) {
+          if (config.featureToggles.reloadDashboardsOnParamsChange) {
             const queryParamsObject = processQueryParamsForDashboardLoad();
-            rsp = await this.dashboardLoader.loadDashboard(type || 'db', slug || '', uid, queryParamsObject, {
-              alertNotFound: !pendingChanges,
-            });
+            rsp = await this.dashboardLoader.loadDashboard(type || 'db', slug || '', uid, queryParamsObject);
           } else {
-            rsp = await this.dashboardLoader.loadDashboard(type || 'db', slug || '', uid, undefined, {
-              alertNotFound: !pendingChanges,
-            });
+            rsp = await this.dashboardLoader.loadDashboard(type || 'db', slug || '', uid);
           }
 
           if (route === DashboardRoutes.Embedded) {
@@ -1324,12 +1134,11 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
         const currentPath = locationService.getLocation().pathname;
         if (dashboardUrl !== currentPath) {
           // Spread current location to persist search params used for navigation
-          locationService.replace(
-            markAsUrlRewrite({
-              ...locationService.getLocation(),
-              pathname: dashboardUrl,
-            })
-          );
+          locationService.replace({
+            ...locationService.getLocation(),
+            pathname: dashboardUrl,
+          });
+          console.log('not correct url correcting', dashboardUrl, currentPath);
         }
       }
       // Populate nav model in global store according to the folder
@@ -1352,18 +1161,13 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     dashboardTemplateUid: string,
     { editMode }: { editMode: boolean }
   ): Promise<DashboardWithAccessInfo<DashboardV2Spec>> {
-    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCustomDashboardTemplates, false)) {
+    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaOrgDashboardTemplates, false)) {
       throw new Error('Custom dashboard templates are not enabled');
     }
 
     const response = await getDashboardTemplateExtension().loadTemplate(dashboardTemplateUid);
 
     const resourceVersion = response.metadata?.resourceVersion;
-
-    CustomDashboardTemplateInteractions.loaded({
-      templateUid: dashboardTemplateUid,
-      mode: editMode ? 'edit' : 'use',
-    });
 
     if (editMode) {
       // Edit-template flow: mark the scene as editing an org template so downstream UI can hide
@@ -1402,12 +1206,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     try {
       this.setState({ isLoading: true });
 
-      // A reload rebuilds the scene outside loadScene, so the metas map has to be in place here too.
-      await getPanelPluginMetasMap();
-
-      const fetchStart = performance.now();
       const rsp = await this.dashboardLoader.loadDashboard('db', dashboard.state.meta.slug, uid, queryParams);
-      recordDashboardFetchTiming(uid, performance.now() - fetchStart);
       const fromCache = this.getSceneFromCache(uid);
 
       if (
@@ -1433,15 +1232,10 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
         return;
       }
 
-      // Re-apply predefined variables so param-triggered reloads keep the injected variables.
-      const reloadOptions = await this.enrichLoadOptions(rsp, { uid, route: DashboardRoutes.Normal });
-      const scene = transformSaveModelSchemaV2ToScene(rsp, reloadOptions);
+      const scene = transformSaveModelSchemaV2ToScene(rsp);
 
       // we need to call and restore dashboard state on every reload that pulls a new dashboard version
-      if (
-        getFeatureFlagClient().getBooleanValue(FlagKeys.PreserveDashboardStateWhenNavigating, false) &&
-        Boolean(uid)
-      ) {
+      if (config.featureToggles.preserveDashboardStateWhenNavigating && Boolean(uid)) {
         restoreDashboardStateFromLocalStorage(scene);
       }
 
@@ -1466,7 +1260,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
 }
 
 function shouldForceV2API(): boolean {
-  return isDashboardNewLayoutsEnabled();
+  return Boolean(config.featureToggles.dashboardNewLayouts);
 }
 
 export class UnifiedDashboardScenePageStateManager extends DashboardScenePageStateManagerBase<
@@ -1514,101 +1308,12 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
   }
 
   public async fetchDashboard(options: LoadDashboardOptions) {
-    const id =
-      options.pendingChanges ?? (options.route === DashboardRoutes.Normal ? pendingChangesIdFromLocation() : undefined);
-    // Loaded alongside the dashboard; it never rejects.
-    const loadingPreview =
-      options.route === DashboardRoutes.Normal || options.route === DashboardRoutes.Embedded
-        ? loadPendingChangePreview(options.route === DashboardRoutes.Normal ? 'page' : 'embedded', options.uid, id)
-        : Promise.resolve(undefined);
-    let rsp: DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null;
-    try {
-      rsp = await this.withVersionHandling<DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null>((manager) =>
-        // The id the page read from its URL too, so a missing dashboard isn't alerted before the
-        // pending changes say whether they propose it.
-        manager.fetchDashboard({ ...options, pendingChanges: id })
-      );
-    } catch (error) {
-      const preview = await loadingPreview;
-      if (isFetchError(error) && error.status === 404 && preview && proposesNewDashboard(preview.pending)) {
-        return this.newDashboardPreview(preview, options.route);
-      }
-      throw error;
-    }
-    const preview = await loadingPreview;
-    // Only a dashboard that loaded shows it exists: a cancelled load also returns null.
-    if (rsp && preview && proposesNewDashboard(preview.pending)) {
-      // The dashboard exists, so a proposal to create it no longer applies (it was saved, and the
-      // plugin's discard after the save failed). Discard it again, so it isn't offered on every visit.
-      clearPendingChangePreview(options.uid, preview.id);
-      Promise.resolve()
-        .then(() => preview.pending.discard())
-        .catch(() => {});
-      return rsp;
-    }
-    return this.withPendingChanges(rsp, options, preview);
-  }
-
-  /**
-   * A new dashboard proposed as pending changes, under a uid no dashboard has yet: an unsaved
-   * dashboard showing the proposed spec, which saving creates under that uid.
-   */
-  private async newDashboardPreview(
-    preview: PendingChangePreview,
-    route: DashboardRoutes
-  ): Promise<DashboardWithAccessInfo<DashboardV2Spec>> {
-    const created = await buildNewDashboardSaveModelV2();
-    if (route === DashboardRoutes.Embedded) {
-      // Embedded like a saved dashboard in that route: view-only, so it can't be edited or saved there.
-      created.metadata.annotations = { ...created.metadata.annotations, [AnnoKeyEmbedded]: 'embedded' };
-    }
-    // Editable unless the proposal says otherwise, so it can be saved.
-    const previewRsp = { ...created, spec: { editable: true, ...structuredClone(preview.pending.proposed) } };
-    shownPendingChanges.set(previewRsp, preview);
-    return previewRsp;
-  }
-
-  /**
-   * Swaps in the pending changes the load asked for, unless the requester is viewing the
-   * original (see pendingChangePreview.ts). The preview is a read-only v2 dashboard that never
-   * goes through the scene cache: it shares the saved dashboard's version.
-   */
-  private async withPendingChanges(
-    rsp: DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null,
-    options: LoadDashboardOptions,
-    preview: PendingChangePreview | undefined
-  ): Promise<DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null> {
-    if (!rsp || !preview?.previewing) {
-      return rsp;
-    }
-    try {
-      const saved = isDashboardV2Resource(rsp) ? rsp : await this.v2Manager.fetchDashboard(options);
-      if (!saved || !isDashboardV2Resource(saved)) {
-        preview.previewing = false;
-        return rsp;
-      }
-      const previewRsp = {
-        ...saved,
-        // A copy: building the scene adds defaults to the spec it is given, and the banner
-        // diffs the pending changes as saved.
-        spec: structuredClone(preview.pending.proposed),
-        access: { ...saved.access, canEdit: false, canSave: false, canDelete: false },
-      };
-      shownPendingChanges.set(previewRsp, preview);
-      return previewRsp;
-    } catch {
-      preview.previewing = false;
-      return rsp;
-    }
+    return this.withVersionHandling<DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null>((manager) =>
+      manager.fetchDashboard(options)
+    );
   }
 
   public async reloadDashboard(queryParams: UrlQueryMap) {
-    // A pending changes preview shows the proposed spec, which doesn't depend on the query
-    // params; reloading would swap in the saved dashboard under the preview's banner.
-    const dashboard = this.state.dashboard;
-    if (dashboard && isPreviewingPendingChanges(previewedDashboardUid(dashboard.state))) {
-      return;
-    }
     return this.withVersionHandling((manager) => {
       if (manager instanceof DashboardScenePageStateManagerV2) {
         // V2 reload needs state synced into the active manager before reloading.
@@ -1623,23 +1328,6 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
 
   public getDashboardFromCache(uid: string) {
     return this.activeManager.getDashboardFromCache(uid);
-  }
-
-  async enrichLoadOptions(
-    rsp: DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec>,
-    options: LoadDashboardOptions
-  ): Promise<LoadDashboardOptions> {
-    if (isDashboardV2Resource(rsp)) {
-      return this.v2Manager.enrichLoadOptions(rsp, options);
-    }
-
-    return options;
-  }
-
-  async prepareResponse(rsp: DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec>): Promise<void> {
-    if (!isDashboardV2Resource(rsp)) {
-      await this.v1Manager.prepareResponse(rsp);
-    }
   }
 
   transformResponseToScene(
@@ -1717,13 +1405,6 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
     }
   }
 
-  /** Loads the dashboard again without the response or scene it has cached, after a write made elsewhere. */
-  public async reloadDashboardFresh(options: LoadDashboardOptions): Promise<void> {
-    this.clearDashboardCache();
-    this.removeSceneCache(options.uid);
-    await this.loadDashboard(options);
-  }
-
   public async loadDashboard(options: LoadDashboardOptions): Promise<void> {
     if (options.route === DashboardRoutes.New) {
       const newDashboardVersion = shouldForceV2API() ? 'v2' : 'v1';
@@ -1734,7 +1415,7 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
     if (options.route === DashboardRoutes.Template) {
       if (
         options.dashboardTemplateUid &&
-        getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCustomDashboardTemplates, false)
+        getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaOrgDashboardTemplates, false)
       ) {
         this.setActiveManager('v2');
       } else {

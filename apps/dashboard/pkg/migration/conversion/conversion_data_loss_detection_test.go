@@ -2510,7 +2510,7 @@ func createV0V1FlatPanels(numPanels, queriesPerPanel int) map[string]interface{}
 	panels := make([]interface{}, numPanels)
 	for i := range numPanels {
 		targets := make([]interface{}, queriesPerPanel)
-		for q := range queriesPerPanel {
+		for q := 0; q < queriesPerPanel; q++ {
 			targets[q] = map[string]interface{}{"refId": fmt.Sprintf("%c", 'A'+q)}
 		}
 		panels[i] = map[string]interface{}{
@@ -2524,15 +2524,15 @@ func createV0V1FlatPanels(numPanels, queriesPerPanel int) map[string]interface{}
 }
 
 func createV0V1WithCollapsedRows(numRows, panelsPerRow, queriesPerPanel int) map[string]interface{} {
-	panels := make([]interface{}, 0, numRows)
+	panels := make([]interface{}, 0)
 	panelID := 1
 
-	for r := range numRows {
+	for r := 0; r < numRows; r++ {
 		// Create collapsed panels for this row
 		collapsedPanels := make([]interface{}, panelsPerRow)
-		for p := range panelsPerRow {
+		for p := 0; p < panelsPerRow; p++ {
 			targets := make([]interface{}, queriesPerPanel)
-			for q := range queriesPerPanel {
+			for q := 0; q < queriesPerPanel; q++ {
 				targets[q] = map[string]interface{}{"refId": fmt.Sprintf("%c", 'A'+q)}
 			}
 			collapsedPanels[p] = map[string]interface{}{
@@ -2557,10 +2557,10 @@ func createV0V1WithCollapsedRows(numRows, panelsPerRow, queriesPerPanel int) map
 }
 
 func createV0V1WithExpandedRows(numRows, panelsPerRow, queriesPerPanel int) map[string]interface{} {
-	panels := make([]interface{}, 0, numRows*(1+panelsPerRow)) // 1 row + panels per row
+	panels := make([]interface{}, 0)
 	panelID := 1
 
-	for r := range numRows {
+	for r := 0; r < numRows; r++ {
 		// Add expanded row (no nested panels)
 		panels = append(panels, map[string]interface{}{
 			"id":    float64(100 + r),
@@ -2570,9 +2570,9 @@ func createV0V1WithExpandedRows(numRows, panelsPerRow, queriesPerPanel int) map[
 		})
 
 		// Add panels after the row
-		for range panelsPerRow {
+		for p := 0; p < panelsPerRow; p++ {
 			targets := make([]interface{}, queriesPerPanel)
-			for q := range queriesPerPanel {
+			for q := 0; q < queriesPerPanel; q++ {
 				targets[q] = map[string]interface{}{"refId": fmt.Sprintf("%c", 'A'+q)}
 			}
 			panels = append(panels, map[string]interface{}{

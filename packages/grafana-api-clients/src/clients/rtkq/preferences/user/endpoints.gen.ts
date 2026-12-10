@@ -34,10 +34,7 @@ export type PreferencesQueryHistoryPreference = {
   homeTab?: string;
 };
 export type PreferencesSpec = {
-  /** UID for the home dashboard. The reserved value "global-home" is not a
-    dashboard UID: it selects the instance default home (home_page, the
-    configured home dashboard file, or the built-in home page) instead of
-    falling through to lower-precedence preferences. */
+  /** UID for the home dashboard */
   homeDashboardUID?: string;
   /** Explicit home URL (NOTE: this can only be modified in the system settings) */
   homeURL?: string;
@@ -72,8 +69,7 @@ export type QueryHistoryPreference = {
   homeTab?: string;
 };
 export type PatchPrefsCmd = {
-  /** The numerical :id of a favorited dashboard
-    Deprecated: Use HomeDashboardUID instead */
+  /** The numerical :id of a favorited dashboard */
   homeDashboardId?: number;
   homeDashboardUID?: string;
   language?: string;
@@ -85,8 +81,7 @@ export type PatchPrefsCmd = {
   weekStart?: string;
 };
 export type UpdatePrefsCmd = {
-  /** The numerical :id of a favorited dashboard
-    Deprecated: Use HomeDashboardUID instead */
+  /** The numerical :id of a favorited dashboard */
   homeDashboardId?: number;
   homeDashboardUID?: string;
   language?: string;

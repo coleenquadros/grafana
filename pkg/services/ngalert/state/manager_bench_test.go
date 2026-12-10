@@ -46,7 +46,7 @@ func BenchmarkProcessEvalResults(b *testing.B) {
 	b.ResetTimer()
 
 	for range b.N {
-		ans, _ = sut.ProcessEvalResults(context.Background(), now, &rule, results, labels, nil)
+		ans = sut.ProcessEvalResults(context.Background(), now, &rule, results, labels, nil)
 	}
 
 	b.StopTimer()
@@ -97,7 +97,7 @@ func makeBenchResults(count int) eval.Results {
 	}
 	one := 1.0
 	results := make([]eval.Result, 0, count)
-	for range count {
+	for i := 0; i < count; i++ {
 		results = append(results, eval.Result{
 			Instance:           labels,
 			State:              eval.Alerting,

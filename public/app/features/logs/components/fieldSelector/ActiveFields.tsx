@@ -66,12 +66,10 @@ export const ActiveFields = ({
     [activeFields, suggestedFields]
   );
 
-  const toggleSuggestedField = useCallback(
+  const toggleSelectedField = useCallback(
     (key: string) => {
       toggle(key);
-      reportInteraction('logs_field_selector_suggested_field_clicked', {
-        key,
-      });
+      reportInteraction('logs_field_selector_suggested_field_clicked');
     },
     [toggle]
   );
@@ -139,7 +137,7 @@ export const ActiveFields = ({
               <div className={styles.columnWrapper}>
                 {suggested.map((field) => (
                   <div className={styles.wrap} key={field.name}>
-                    <Field field={field} toggle={toggleSuggestedField} />
+                    <Field field={field} toggle={toggleSelectedField} />
                   </div>
                 ))}
               </div>

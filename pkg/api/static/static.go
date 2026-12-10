@@ -22,7 +22,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 
@@ -124,8 +123,10 @@ func staticHandler(ctx *web.Context, log log.Logger, opt StaticOptions) bool {
 	}
 
 	file := ctx.Req.URL.Path
-	if slices.Contains(opt.Exclude, file) {
-		return false
+	for _, p := range opt.Exclude {
+		if file == p {
+			return false
+		}
 	}
 
 	// if we have a prefix, filter requests by stripping the prefix

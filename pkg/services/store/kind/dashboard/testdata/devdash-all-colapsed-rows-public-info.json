@@ -1,4 +1,5 @@
 {
+  "id": 2739313037512704,
   "title": "All Colapsed Rows",
   "tags": null,
   "datasource": [
@@ -9,20 +10,28 @@
   ],
   "panels": [
     {
-      "id": 0,
-      "title": "New panel",
-      "type": "timeseries",
-      "datasource": [
+      "id": 2,
+      "title": "New row",
+      "type": "row",
+      "collapsed": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "id": 1,
+          "title": "New panel",
+          "type": "timeseries",
+          "pluginVersion": "13.0.0-local",
+          "datasource": [
+            {
+              "uid": "default.uid",
+              "type": "default.type"
+            }
+          ]
         }
       ]
     }
   ],
-  "schemaVersion": 0,
+  "schemaVersion": 42,
   "linkCount": 0,
-  "timeFrom": "",
-  "timeTo": "",
-  "timezone": ""
+  "timeFrom": "now-6h",
+  "timeTo": "now",
+  "timezone": "browser"
 }

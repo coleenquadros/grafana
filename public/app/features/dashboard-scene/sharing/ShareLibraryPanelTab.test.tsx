@@ -28,20 +28,20 @@ setPluginImportUtils({
 });
 
 describe('ShareLibraryPanelTab', () => {
-  it('renders library panel content for auto grid panels', async () => {
+  it('renders library panel content for auto grid panels', () => {
     const { tab } = setupAutoGridScenario();
 
     render(<tab.Component model={tab} />);
 
-    expect(await screen.findByTestId('share-library-panel')).toHaveTextContent('panel-title:Auto panel');
+    expect(screen.getByTestId('share-library-panel')).toHaveTextContent('panel-title:Auto panel');
   });
 
-  it('renders library panel content for default grid panels', async () => {
+  it('renders library panel content for default grid panels', () => {
     const { tab } = setupDefaultGridScenario();
 
     render(<tab.Component model={tab} />);
 
-    expect(await screen.findByTestId('share-library-panel')).toHaveTextContent('panel-title:Default panel');
+    expect(screen.getByTestId('share-library-panel')).toHaveTextContent('panel-title:Default panel');
   });
 });
 

@@ -23,7 +23,8 @@ func TestAsyncRuleStatePersister_Async(t *testing.T) {
 			InstanceStore: store,
 		})
 
-		ctx := t.Context()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
 
 		cache := newCache()
 

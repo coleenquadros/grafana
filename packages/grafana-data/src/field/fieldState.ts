@@ -1,4 +1,3 @@
-import { isTimeCompareFrame, withComparisonSuffix } from '../dataframe/timeCompare';
 import { type Labels } from '../types/data';
 import {
   type DataFrame,
@@ -93,15 +92,15 @@ function calculateFieldDisplayName(
   commonLabels?: Labels
 ): string {
   const hasConfigTitle = field.config?.displayName && field.config?.displayName.length;
-  const isComparisonSeries = isTimeCompareFrame(frame);
+  const isComparisonSeries = Boolean(frame?.meta?.timeCompare?.isTimeShiftQuery);
   let displayName = hasConfigTitle ? field.config!.displayName! : field.name;
 
   if (hasConfigTitle) {
-    return isComparisonSeries ? withComparisonSuffix(displayName) : displayName;
+    return isComparisonSeries ? `${displayName} (comparison)` : displayName;
   }
 
   if (frame && field.config?.displayNameFromDS) {
-    return isComparisonSeries ? withComparisonSuffix(field.config.displayNameFromDS) : field.config.displayNameFromDS;
+    return isComparisonSeries ? `${field.config.displayNameFromDS} (comparison)` : field.config.displayNameFromDS;
   }
 
   // This is an ugly exception for time field
@@ -173,7 +172,7 @@ function calculateFieldDisplayName(
   }
 
   if (isComparisonSeries) {
-    displayName = withComparisonSuffix(displayName);
+    displayName = `${displayName} (comparison)`;
   }
   return displayName;
 }

@@ -6,7 +6,7 @@ import { useLocalStorage } from 'react-use';
 import { getDragStyles, useStyles2, useTheme2 } from '@grafana/ui';
 import { MIN_SUGGESTIONS_PANE_WIDTH } from 'app/features/panel/suggestions/constants';
 
-import { useSidebarCollapsed } from '../../sidebar/shared';
+import { useEditPaneCollapsed } from '../../edit-pane/shared';
 import { getDashboardSceneFor } from '../../utils/utils';
 import { type PanelEditor } from '../PanelEditor';
 import { useSnappingSplitter } from '../splitter/useSnappingSplitter';
@@ -14,6 +14,7 @@ import { useScrollReflowLimit } from '../useScrollReflowLimit';
 
 import { QUERY_EDITOR_BANNER_DISMISSED_KEY, QUERY_EDITOR_SIDEBAR_SIZE_KEY, SidebarSize } from './constants';
 
+const CONTROLS_ROW_HEIGHT = 'auto';
 const MIN_SIDEBAR_RATIO = 0.1;
 const MAX_SIDEBAR_RATIO = 0.5;
 const MIN_SIDEBAR_PIXELS = 200;
@@ -24,7 +25,7 @@ const FALLBACK_SIDEBAR_RATIO = 0.25;
 type UseRatioResizeOptions = {
   direction: 'horizontal' | 'vertical';
   initialRatio: number;
-  containerRef: RefObject<HTMLElement | null>;
+  containerRef: RefObject<HTMLElement>;
   /**
    * If provided, called once at mount with the container's measured size to compute a
    * responsive initial ratio (e.g. different defaults for small vs large screens).
@@ -132,18 +133,15 @@ export function useQueryEditorBanner() {
 export function usePanelEditorShell(model: PanelEditor) {
   const dashboard = getDashboardSceneFor(model);
   const { optionsPane } = model.useState();
-  // Subscribe to controls so the controls row appears/updates if it's set after mount.
-  const { controls } = dashboard.useState();
-  const [isInitiallyCollapsed, setIsCollapsed] = useSidebarCollapsed();
+  const [isInitiallyCollapsed, setIsCollapsed] = useEditPaneCollapsed();
   const isScrollingLayout = useScrollReflowLimit();
   const theme = useTheme2();
   const panePadding = parseFloat(theme.spacing(2));
 
   const splitter = useSnappingSplitter({
     direction: 'row',
-    dragPosition: 'middle',
+    dragPosition: 'end',
     initialSize: 330,
-    handleSize: 'sm',
     usePixels: true,
     collapsed: isInitiallyCollapsed,
     collapseBelowPixels: MIN_SUGGESTIONS_PANE_WIDTH + panePadding,
@@ -159,7 +157,6 @@ export function usePanelEditorShell(model: PanelEditor) {
     optionsPane,
     isScrollingLayout,
     splitter,
-    controls,
   };
 }
 
@@ -184,11 +181,12 @@ export function getDefaultSidebarRatio(containerWidth: number): number {
 
 export function useVizAndDataPaneLayout(
   model: PanelEditor,
-  containerRef: RefObject<HTMLDivElement | null>,
+  containerRef: RefObject<HTMLDivElement>,
   showBanner = false
 ) {
   const dashboard = getDashboardSceneFor(model);
   const { dataPane, tableView } = model.useState();
+  const { controls } = dashboard.useState();
   const [sidebarSize = SidebarSize.Mini, setSidebarSize] = useLocalStorage<SidebarSize>(
     QUERY_EDITOR_SIDEBAR_SIZE_KEY,
     SidebarSize.Mini
@@ -217,13 +215,14 @@ export function useVizAndDataPaneLayout(
   const gridStyles = useMemo(
     () =>
       buildVizAndDataPaneGrid({
+        controlsEnabled: Boolean(controls),
         hasDataPane: Boolean(dataPane),
         isSidebarFullWidth: sidebarSize === SidebarSize.Full,
         showBanner,
         vizRatio: vizResize.ratio,
         sidebarRatio: sidebarResize.ratio,
       }),
-    [dataPane, sidebarSize, showBanner, vizResize.ratio, sidebarResize.ratio]
+    [controls, dataPane, sidebarSize, showBanner, vizResize.ratio, sidebarResize.ratio]
   );
 
   return {
@@ -231,6 +230,7 @@ export function useVizAndDataPaneLayout(
       dataPane,
       panel: model.getPanel(),
       tableView,
+      controls,
       dashboard,
     },
     layout: {
@@ -251,6 +251,7 @@ export function useVizAndDataPaneLayout(
 }
 
 type VizAndDataPaneGridInput = {
+  controlsEnabled: boolean;
   hasDataPane: boolean;
   isSidebarFullWidth: boolean;
   showBanner: boolean;
@@ -259,6 +260,7 @@ type VizAndDataPaneGridInput = {
 };
 
 export function buildVizAndDataPaneGrid({
+  controlsEnabled,
   hasDataPane,
   isSidebarFullWidth,
   showBanner,
@@ -267,6 +269,11 @@ export function buildVizAndDataPaneGrid({
 }: VizAndDataPaneGridInput) {
   const rows: string[] = [];
   const grid: Array<[string, string]> = [];
+
+  if (controlsEnabled) {
+    rows.push(CONTROLS_ROW_HEIGHT);
+    grid.push(['controls', 'controls']);
+  }
 
   // Convert ratio to fractional units (e.g. 0.5 → 1fr:1fr, 0.6 → 1.5fr:1fr).
   // vizRatio is clamped to [0.1, 0.9] so 0 and 1 are unreachable.

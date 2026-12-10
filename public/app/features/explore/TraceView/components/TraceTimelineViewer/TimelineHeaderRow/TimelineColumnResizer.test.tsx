@@ -13,9 +13,7 @@
 // limitations under the License.
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import cx from 'clsx';
-
-import { createTheme } from '@grafana/data';
+import cx from 'classnames';
 
 import TimelineColumnResizer, { getStyles, type TimelineColumnResizerProps } from './TimelineColumnResizer';
 
@@ -42,13 +40,13 @@ describe('<TimelineColumnResizer>', () => {
   });
 
   it('does not render a dragging indicator when not dragging', () => {
-    const styles = getStyles(createTheme());
+    const styles = getStyles();
     expect(screen.getByTestId('TimelineColumnResizer--dragger')).toHaveStyle(`right: ${undefined}`);
     expect(screen.getByTestId('TimelineColumnResizer--dragger')).toHaveClass(styles.dragger);
   });
 
   it('renders a dragging indicator when dragging', () => {
-    const styles = getStyles(createTheme());
+    const styles = getStyles();
     fireEvent.mouseDown(screen.getByTestId('TimelineColumnResizer--dragger'), { clientX: 0 });
     fireEvent.mouseMove(screen.getByTestId('TimelineColumnResizer--dragger'), { clientX: -5 });
     expect(screen.getByTestId('TimelineColumnResizer--dragger')).toHaveClass(

@@ -18,12 +18,7 @@ async function assertPreviewValues(
 
 test.use({
   featureToggles: {
-    dashboardNewLayouts: true,
-  },
-  openFeature: {
-    flags: {
-      'grafana.dashboardSettingsRedesign': false,
-    },
+    dashboardNewLayouts: process.env.FORCE_V2_DASHBOARDS_API === 'true',
   },
 });
 

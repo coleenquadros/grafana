@@ -1,15 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react';
 
-import { type DataSourceApi, type DataSourceInstanceSettings, type DataSourceSettings } from '@grafana/data';
-import { useDataSourceInstance } from '@grafana/plugin-compat/datasources';
+import { type DataSourceInstanceSettings, type DataSourceSettings } from '@grafana/data';
 import { type DataSourceSrv, setDataSourceSrv } from '@grafana/runtime';
 
 import { type TraceToProfilesData, TraceToProfilesSettings } from './TraceToProfilesSettings';
-
-jest.mock('@grafana/plugin-compat/datasources', () => ({
-  ...jest.requireActual('@grafana/plugin-compat/datasources'),
-  useDataSourceInstance: jest.fn(),
-}));
 
 const defaultOption: DataSourceSettings<TraceToProfilesData> = {
   jsonData: {
@@ -39,9 +33,6 @@ describe('TraceToProfilesSettings', () => {
         return pyroSettings;
       },
     } as unknown as DataSourceSrv);
-    jest
-      .mocked(useDataSourceInstance)
-      .mockReturnValue({ isLoading: false, dataSource: pyroSettings as unknown as DataSourceApi });
   });
 
   it('should render without error', () => {

@@ -32,14 +32,17 @@ import (
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/image"
-	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/queryhistory"
+	"github.com/grafana/grafana/pkg/services/shorturls"
 	"github.com/grafana/grafana/pkg/services/team"
 	tempuser "github.com/grafana/grafana/pkg/services/temp_user"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/open-feature/go-sdk/openfeature"
 )
+
+type AlertRuleService interface {
+	CleanUpDeletedAlertRules(ctx context.Context) (int64, error)
+}
 
 type CleanUpService struct {
 	log                       log.Logger
@@ -48,13 +51,14 @@ type CleanUpService struct {
 	Cfg                       *setting.Cfg
 	Features                  featuremgmt.FeatureToggles
 	ServerLockService         *serverlock.ServerLockService
+	ShortURLService           shorturls.Service
 	QueryHistoryService       queryhistory.Service
 	dashboardVersionService   dashver.Service
 	dashboardSnapshotService  dashboardsnapshots.Service
 	deleteExpiredImageService *image.DeleteExpiredService
 	tempUserService           tempuser.Service
 	annotationCleaner         annotations.Cleaner
-	alertRuleService          rulestore.MaintenanceStore
+	alertRuleService          AlertRuleService
 	clientConfigProvider      grafanaapiserver.RestConfigProvider
 	orgService                org.Service
 	teamService               team.Service
@@ -63,13 +67,14 @@ type CleanUpService struct {
 }
 
 func ProvideService(cfg *setting.Cfg, Features featuremgmt.FeatureToggles, serverLockService *serverlock.ServerLockService,
-	sqlstore db.DB, queryHistoryService queryhistory.Service,
+	shortURLService shorturls.Service, sqlstore db.DB, queryHistoryService queryhistory.Service,
 	dashboardVersionService dashver.Service, dashSnapSvc dashboardsnapshots.Service, deleteExpiredImageService *image.DeleteExpiredService,
-	tempUserService tempuser.Service, tracer tracing.Tracer, annotationCleaner annotations.Cleaner, service rulestore.MaintenanceStore, clientConfigProvider grafanaapiserver.RestConfigProvider, orgService org.Service, teamService team.Service, dataSourceService datasources.DataSourceService) *CleanUpService {
+	tempUserService tempuser.Service, tracer tracing.Tracer, annotationCleaner annotations.Cleaner, service AlertRuleService, clientConfigProvider grafanaapiserver.RestConfigProvider, orgService org.Service, teamService team.Service, dataSourceService datasources.DataSourceService) *CleanUpService {
 	s := &CleanUpService{
 		Cfg:                       cfg,
 		Features:                  Features,
 		ServerLockService:         serverLockService,
+		ShortURLService:           shortURLService,
 		QueryHistoryService:       queryHistoryService,
 		store:                     sqlstore,
 		log:                       log.New("cleanup"),
@@ -234,10 +239,8 @@ func (srv *CleanUpService) shouldCleanupTempFile(filemtime time.Time, now time.T
 
 func (srv *CleanUpService) deleteExpiredSnapshots(ctx context.Context) {
 	logger := srv.log.FromContext(ctx)
-	evalCtx := openfeature.NewEvaluationContext("cluster", openfeature.TransactionContext(ctx).Attributes())
-	isKubeSnapshotsEnabled := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagSnapshotsKubernetesSnapshots, false, evalCtx)
-
-	if isKubeSnapshotsEnabled {
+	//nolint:staticcheck // not yet migrated to OpenFeature
+	if srv.Features.IsEnabledGlobally(featuremgmt.FlagKubernetesSnapshots) {
 		srv.deleteKubernetesExpiredSnapshots(ctx)
 	} else {
 		cmd := dashboardsnapshots.DeleteExpiredSnapshotsCommand{}
@@ -366,6 +369,23 @@ func (srv *CleanUpService) expireOldVerifications(ctx context.Context) {
 }
 
 func (srv *CleanUpService) deleteStaleShortURLs(ctx context.Context) {
+	logger := srv.log.FromContext(ctx)
+	//nolint:staticcheck // not yet migrated to OpenFeature
+	if srv.Features.IsEnabledGlobally(featuremgmt.FlagKubernetesShortURLs) {
+		srv.deleteStaleKubernetesShortURLs(ctx)
+	} else {
+		cmd := shorturls.DeleteShortUrlCommand{
+			OlderThan: time.Now().Add(-time.Duration(srv.Cfg.ShortLinkExpiration*24) * time.Hour),
+		}
+		if err := srv.ShortURLService.DeleteStaleShortURLs(ctx, &cmd); err != nil {
+			logger.Error("Problem deleting stale short urls", "error", err.Error())
+		} else {
+			logger.Debug("Deleted short urls", "rows affected", cmd.NumDeleted)
+		}
+	}
+}
+
+func (srv *CleanUpService) deleteStaleKubernetesShortURLs(ctx context.Context) {
 	logger := srv.log.FromContext(ctx)
 	logger.Debug("Starting deleting expired Kubernetes shortURLs")
 

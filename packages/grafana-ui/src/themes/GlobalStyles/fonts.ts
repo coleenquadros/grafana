@@ -43,15 +43,6 @@ export function getFontStyles(theme: GrafanaTheme2) {
       '@font-face': {
         fontFamily: 'Inter',
         fontStyle: 'normal',
-        fontWeight: 300,
-        fontDisplay: 'swap',
-        src: `url('${fontRoot}inter/Inter-Light.woff2') format('woff2')`,
-      },
-    },
-    {
-      '@font-face': {
-        fontFamily: 'Inter',
-        fontStyle: 'normal',
         fontWeight: 400,
         fontDisplay: 'swap',
         src: `url('${fontRoot}inter/Inter-Regular.woff2') format('woff2')`,
@@ -64,24 +55,6 @@ export function getFontStyles(theme: GrafanaTheme2) {
         fontWeight: 500,
         fontDisplay: 'swap',
         src: `url('${fontRoot}inter/Inter-Medium.woff2') format('woff2')`,
-      },
-    },
-    {
-      '@font-face': {
-        fontFamily: 'Inter',
-        fontStyle: 'normal',
-        fontWeight: 600,
-        fontDisplay: 'swap',
-        src: `url('${fontRoot}inter/Inter-SemiBold.woff2') format('woff2')`,
-      },
-    },
-    {
-      '@font-face': {
-        fontFamily: 'Inter',
-        fontStyle: 'italic',
-        fontWeight: 300,
-        fontDisplay: 'swap',
-        src: `url('${fontRoot}inter/Inter-LightItalic.woff2') format('woff2')`,
       },
     },
     {
@@ -100,15 +73,6 @@ export function getFontStyles(theme: GrafanaTheme2) {
         fontWeight: 500,
         fontDisplay: 'swap',
         src: `url('${fontRoot}inter/Inter-MediumItalic.woff2') format('woff2')`,
-      },
-    },
-    {
-      '@font-face': {
-        fontFamily: 'Inter',
-        fontStyle: 'italic',
-        fontWeight: 600,
-        fontDisplay: 'swap',
-        src: `url('${fontRoot}inter/Inter-SemiBoldItalic.woff2') format('woff2')`,
       },
     },
   ]);

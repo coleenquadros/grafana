@@ -2,28 +2,40 @@ package store_test
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"testing"
 
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/tests"
 )
 
+var saveStateCompressed = flag.Bool("save-state-compressed", false, "Save state compressed")
+
 func BenchmarkSaveAlertInstances(b *testing.B) {
 	ctx := context.Background()
 
+	opts := []tests.TestEnvOption{}
+	if *saveStateCompressed {
+		opts = append(opts, tests.WithFeatureToggles(
+			featuremgmt.WithFeatures(featuremgmt.FlagAlertingSaveStateCompressed)),
+		)
+	}
+
 	benchmarkRun := func(b *testing.B, instanceCount, labelCount int) {
-		ng, _, ruleStore := tests.SetupTestEnv(b, baseIntervalSeconds)
+		ng, dbstore := tests.SetupTestEnv(b, baseIntervalSeconds, opts...)
 
 		const mainOrgID int64 = 1
 
-		alertRule := tests.CreateTestAlertRule(b, ctx, ruleStore, 60, mainOrgID)
+		alertRule := tests.CreateTestAlertRule(b, ctx, dbstore, 60, mainOrgID)
 
 		// Create some instances to write down and then delete.
 		instances := make([]models.AlertInstance, 0, instanceCount)
-		for i := range instanceCount {
+		keys := make([]models.AlertInstanceKey, 0, instanceCount)
+		for i := 0; i < instanceCount; i++ {
 			labels := models.InstanceLabels{"instance": fmt.Sprintf("instance-%d", i)}
-			for li := range labelCount {
+			for li := 0; li < labelCount; li++ {
 				labels[fmt.Sprintf("label-%d", li)] = fmt.Sprintf("value-%d", li)
 			}
 			_, labelsHash, _ := labels.StringAndHash()
@@ -39,23 +51,43 @@ func BenchmarkSaveAlertInstances(b *testing.B) {
 				Labels:        labels,
 			}
 			instances = append(instances, instance)
+			keys = append(keys, instance.AlertInstanceKey)
 		}
 
 		b.ResetTimer()
 
 		for range b.N {
-			err := ng.InstanceStore.SaveAlertInstancesForRule(ctx, alertRule.GetKeyWithGroup(), instances)
-			if err != nil {
-				b.Fatalf("error: %s", err)
-			}
+			var err error
 
-			// Clean up instances.
-			b.StopTimer()
-			err = ng.InstanceStore.DeleteAlertInstancesByRule(ctx, alertRule.GetKeyWithGroup())
-			if err != nil {
-				b.Fatalf("error: %s", err)
+			if *saveStateCompressed {
+				err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, alertRule.GetKeyWithGroup(), instances)
+				if err != nil {
+					b.Fatalf("error: %s", err)
+				}
+
+				// Clean up instances.
+				b.StopTimer()
+				err = ng.InstanceStore.DeleteAlertInstancesByRule(ctx, alertRule.GetKeyWithGroup())
+				if err != nil {
+					b.Fatalf("error: %s", err)
+				}
+				b.StartTimer()
+			} else {
+				for _, instance := range instances {
+					err = ng.InstanceStore.SaveAlertInstance(ctx, instance)
+					if err != nil {
+						b.Fatalf("error: %s", err)
+					}
+				}
+
+				// Clean up instances.
+				b.StopTimer()
+				err = ng.InstanceStore.DeleteAlertInstances(ctx, keys...)
+				if err != nil {
+					b.Fatalf("error: %s", err)
+				}
+				b.StartTimer()
 			}
-			b.StartTimer()
 		}
 	}
 

@@ -1,7 +1,7 @@
 // Code based on Material UI
 // The MIT License (MIT)
 // Copyright (c) 2014 Call-Em-All
-import * as z from 'zod';
+import { z } from 'zod';
 
 /** @internal */
 export const ThemeSpacingOptionsSchema = z.object({

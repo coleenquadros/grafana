@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"reflect"
 
@@ -98,7 +97,9 @@ func (r *NormalResponse) WriteTo(ctx *contextmodel.ReqContext) {
 	}
 
 	header := ctx.Resp.Header()
-	maps.Copy(header, r.header)
+	for k, v := range r.header {
+		header[k] = v
+	}
 	ctx.Resp.WriteHeader(r.status)
 	if _, err := ctx.Resp.Write(r.body.Bytes()); err != nil {
 		ctx.Logger.Error("Error writing to response", "err", err)
@@ -116,7 +117,8 @@ func (r *NormalResponse) writeLogLine(c *contextmodel.ReqContext) {
 	}
 
 	logger := c.Logger.Error
-	if gfErr, ok := errors.AsType[errutil.Error](r.err); ok {
+	var gfErr errutil.Error
+	if errors.As(r.err, &gfErr) {
 		logger = gfErr.LogLevel.LogFunc(c.Logger)
 	}
 	logger(r.errMessage, "error", r.err, "remote_addr", c.RemoteAddr(), "traceID", traceID)
@@ -150,7 +152,9 @@ func (r StreamingResponse) Body() []byte {
 // Required to implement api.Response.
 func (r StreamingResponse) WriteTo(ctx *contextmodel.ReqContext) {
 	header := ctx.Resp.Header()
-	maps.Copy(header, r.header)
+	for k, v := range r.header {
+		header[k] = v
+	}
 	ctx.Resp.WriteHeader(r.status)
 
 	// Use a configuration that's compatible with the standard library

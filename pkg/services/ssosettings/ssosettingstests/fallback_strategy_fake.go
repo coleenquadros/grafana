@@ -3,22 +3,17 @@ package ssosettingstests
 import context "context"
 
 type FakeFallbackStrategy struct {
-	ExpectedIsMatch          bool
-	ExpectedConfigs          map[string]map[string]any
-	ExpectedServesMTSettings bool
+	ExpectedIsMatch bool
+	ExpectedConfigs map[string]map[string]any
 
 	ExpectedError error
-}
-
-func (f *FakeFallbackStrategy) ServesMTSettings() bool {
-	return f.ExpectedServesMTSettings
 }
 
 func NewFakeFallbackStrategy() *FakeFallbackStrategy {
 	return &FakeFallbackStrategy{}
 }
 
-func (f *FakeFallbackStrategy) IsMatch(_ context.Context, provider string) bool {
+func (f *FakeFallbackStrategy) IsMatch(provider string) bool {
 	return f.ExpectedIsMatch
 }
 

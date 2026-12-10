@@ -15,7 +15,6 @@ import {
   type PromRuleGroupDTO,
 } from 'app/types/unified-alerting-dto';
 
-import { useRouteProxyActive } from '../../plugin-proxy/withRouteProxy';
 import { RuleSource, type RulesFilter } from '../../search/rulesSearchParser';
 import { getDatasourceAPIUid, getExternalRulesSources } from '../../utils/datasource';
 import { type RulePositionHash, createRulePositionHash } from '../rulePositionHash';
@@ -71,9 +70,6 @@ interface GetIteratorResult {
 export function useFilteredRulesIteratorProvider() {
   const prometheusGroupsGenerator = usePrometheusGroupsGenerator();
   const grafanaGroupsGenerator = useGrafanaGroupsGenerator({ limitAlerts: 0 });
-  // Data source managed rules belong to the Prometheus Alerting plugin once it's there, so we stop
-  // putting them in this list. `DataSourceManagedRulesBanner` says where they went.
-  const routeProxyActive = useRouteProxyActive();
 
   const getFilteredRulesIterable = (filterState: RulesFilter, options: FetchGroupsLimitOptions): GetIteratorResult => {
     /* this is the abort controller that allows us to stop an AsyncIterable */
@@ -131,7 +127,7 @@ export function useFilteredRulesIteratorProvider() {
 
     const iterablesToMerge: Array<AsyncIterableX<RuleWithOrigin>> = [];
     const includeGrafana = filterState.ruleSource !== 'datasource';
-    const includeExternal = !routeProxyActive;
+    const includeExternal = true;
 
     if (includeGrafana) {
       iterablesToMerge.push(grafanaRulesGenerator);

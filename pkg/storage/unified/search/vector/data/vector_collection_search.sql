@@ -4,7 +4,7 @@ SELECT
     {{ .Ident "subresource" | .Into .Response.Subresource }},
     {{ .Ident "content" | .Into .Response.Content }},
     {{ .Ident "embedding" }} <=> {{ .Arg .QueryEmbedding }} AS {{ .Ident "score" | .Into .Response.Score }},
-    COALESCE({{ .Ident "folder" }}, '') AS {{ .Ident "folder" | .Into .Response.Folder }},
+    {{ .Ident "folder" | .Into .Response.Folder }},
     {{ .Ident "metadata" | .Into .Response.Metadata }}
     FROM embeddings
     WHERE {{ .Ident "resource" }}  = {{ .Arg .Resource }}
@@ -16,8 +16,8 @@ SELECT
     {{ if .FolderFilter }}
     AND {{ .Ident "folder" }} IN ({{ .ArgList .FolderFilterSlice }})
     {{ end }}
-    {{ range .MetadataFilterGroups }}
-    AND ({{ range $i, $j := .JSONs }}{{ if $i }} OR {{ end }}{{ $.Ident "metadata" }} @> {{ $.Arg $j }}{{ end }})
+    {{ range .MetadataFilters }}
+    AND {{ $.Ident "metadata" }} @> {{ $.Arg .JSON }}
     {{ end }}
     ORDER BY {{ .Ident "embedding" }} <=> {{ .Arg .QueryEmbedding }}
     LIMIT {{ .Arg .Limit }}

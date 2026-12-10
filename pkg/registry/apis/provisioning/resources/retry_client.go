@@ -93,7 +93,8 @@ func isTransientError(err error) bool {
 	}
 
 	// Check for network errors
-	if netErr, ok := errors.AsType[net.Error](err); ok {
+	var netErr net.Error
+	if errors.As(err, &netErr) {
 		if netErr.Timeout() {
 			return true
 		}

@@ -390,7 +390,7 @@ export type LibraryElementDtoIsTheFrontendDtoForEntities = {
   id?: number;
   kind?: number;
   meta?: LibraryElementDtoMetaIsTheMetaInformationForLibraryElementDto;
-  model?: any;
+  model?: object;
   name?: string;
   orgId?: number;
   schemaVersion?: number;

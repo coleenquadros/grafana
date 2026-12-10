@@ -1,7 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { type ReactNode } from 'react';
 
-import { store } from '@grafana/data';
 import { createLogLine } from 'app/features/logs/components/mocks/logRow';
 import { type LogListModel } from 'app/features/logs/components/panel/processing';
 
@@ -111,34 +110,6 @@ describe('LogDetailsContextProvider', () => {
     expect(result.current.currentLog?.uid).toBe(log2.uid);
   });
 
-  test('replaces the current log when toggling a different row without a modifier key', () => {
-    const { result } = renderLogDetailsProviderHook([log1, log2]);
-
-    act(() => {
-      result.current.toggleDetails(0);
-    });
-    act(() => {
-      result.current.toggleDetails(1);
-    });
-
-    expect(result.current.showDetails.map((l) => l.uid)).toEqual([log2.uid]);
-    expect(result.current.currentLog?.uid).toBe(log2.uid);
-  });
-
-  test('opens an additional tab when a modifier key is pressed', () => {
-    const { result } = renderLogDetailsProviderHook([log1, log2]);
-
-    act(() => {
-      result.current.toggleDetails(0);
-    });
-    act(() => {
-      result.current.toggleDetails(1, true);
-    });
-
-    expect(result.current.showDetails.map((l) => l.uid)).toEqual([log1.uid, log2.uid]);
-    expect(result.current.currentLog?.uid).toBe(log2.uid);
-  });
-
   test('when collapsing the active log with other rows expanded, currentLog moves to the last expanded row', () => {
     const { result } = renderLogDetailsProviderHook([log1, log2]);
 
@@ -146,7 +117,7 @@ describe('LogDetailsContextProvider', () => {
       result.current.toggleDetails(0);
     });
     act(() => {
-      result.current.toggleDetails(1, true);
+      result.current.toggleDetails(1);
     });
     expect(result.current.currentLog?.uid).toBe(log2.uid);
 
@@ -234,7 +205,7 @@ describe('LogDetailsContextProvider', () => {
         result.current.toggleDetails(0);
       });
       act(() => {
-        result.current.toggleDetails(1, true);
+        result.current.toggleDetails(1);
       });
       expect(result.current.currentLog?.uid).toBe(log2.uid);
 
@@ -253,7 +224,7 @@ describe('LogDetailsContextProvider', () => {
         result.current.toggleDetails(0);
       });
       act(() => {
-        result.current.toggleDetails(1, true);
+        result.current.toggleDetails(1);
       });
 
       act(() => {
@@ -263,44 +234,5 @@ describe('LogDetailsContextProvider', () => {
       expect(result.current.showDetails.map((l) => l.uid)).toEqual([log1.uid, log2.uid]);
       expect(result.current.currentLog?.uid).toBe(log1.uid);
     });
-  });
-});
-
-describe('prettifyDetailsJSON', () => {
-  const storageKey = 'grafana.logstable.test.prettifyDetailsJSON';
-
-  afterEach(() => {
-    store.delete(`${storageKey}.prettifyDetailsJSON`);
-  });
-
-  function prettifyWrapper() {
-    return function Wrapper({ children }: { children: ReactNode }) {
-      return (
-        <LogDetailsContextProvider enableLogDetails logOptionsStorageKey={storageKey} logs={[log1, log2]}>
-          {children}
-        </LogDetailsContextProvider>
-      );
-    };
-  }
-
-  test('defaults to true', () => {
-    const { result } = renderHook(() => useLogDetailsContext(), {
-      wrapper: prettifyWrapper(),
-    });
-
-    expect(result.current.prettifyDetailsJSON).toBe(true);
-  });
-
-  test('setPrettifyDetailsJSON updates state and local storage', () => {
-    const { result } = renderHook(() => useLogDetailsContext(), {
-      wrapper: prettifyWrapper(),
-    });
-
-    act(() => {
-      result.current.setPrettifyDetailsJSON(false);
-    });
-
-    expect(result.current.prettifyDetailsJSON).toBe(false);
-    expect(store.getBool(`${storageKey}.prettifyDetailsJSON`, true)).toBe(false);
   });
 });

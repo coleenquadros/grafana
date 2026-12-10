@@ -308,7 +308,7 @@ export function GrafanaEvaluationBehaviorStep({
               <Field
                 noMargin
                 label={label}
-                data-testid={selectors.components.AlertRules.groupPicker}
+                data-testid="group-picker"
                 className={styles.formInput}
                 error={errors.group?.message}
                 invalid={!!errors.group?.message}
@@ -746,7 +746,6 @@ function ForInput({ evaluateEvery }: { evaluateEvery: string }) {
         <Input
           id={evaluateForId}
           width={8}
-          data-testid={selectors.components.AlertRules.pendingPeriodInput}
           {...register(
             'evaluateFor',
             forValidationOptions(() => getValues('evaluateEvery'))

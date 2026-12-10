@@ -5,13 +5,11 @@ import "strings"
 NoDataState:  *"NoData" | "Ok" | "Alerting" | "KeepLast"
 ExecErrState: *"Error" | "Ok" | "Alerting" | "KeepLast"
 
-// TODO(@moustafab): validate regex for time interval ref
-
-#TimeIntervalRef: string
+#TimeIntervalRef: string // TODO(@moustafab): validate regex for time interval ref
 
 // FIXME: the For and KeepFiringFor types should be using the AlertRulePromDuration type, but there seems to be an issue with the generator
 
-#AlertRuleSpec: #RuleSpec & {
+AlertRuleSpec: #RuleSpec & {
 	annotations?: {
 		[string]: TemplateString
 	}
@@ -51,5 +49,4 @@ ExecErrState: *"Error" | "Ok" | "Alerting" | "KeepLast"
 }
 
 // TODO(@moustafab): this should be imported from the notifications package
-
 #NotificationSettings: #SimplifiedRouting | #NamedRoutingTree

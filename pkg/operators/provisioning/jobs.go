@@ -1,15 +1,11 @@
 package provisioning
 
 import (
-	"context"
 	"fmt"
 	"time"
 
-	"github.com/open-feature/go-sdk/openfeature"
-
 	"github.com/grafana/grafana/apps/provisioning/pkg/controller"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
-	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	deletepkg "github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs/delete"
@@ -18,7 +14,6 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs/fixfoldermetadata"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs/migrate"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs/move"
-	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs/perftest"
 	releaseresourcespkg "github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs/releaseresources"
 	jobsync "github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs/sync"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
@@ -29,14 +24,12 @@ import (
 )
 
 type driverConfig struct {
-	concurrentDrivers int
-	maxJobTimeout     time.Duration
-	// jobInterval is the jobs informer's resync cadence; the driver uses it as
-	// the post-claim cooldown so failed-run recovery tracks the configured
-	// pickup interval.
+	concurrentDrivers    int
+	maxJobTimeout        time.Duration
 	jobInterval          time.Duration
 	leaseRenewalInterval time.Duration
 	maxSyncWorkers       int
+	folderAPIVersion     string
 }
 
 // buildDriver constructs the full ConcurrentJobDriver including all workers.
@@ -49,8 +42,9 @@ func buildDriver(
 	dc driverConfig,
 	jobStore jobs.Store,
 	jobHistoryWriter jobs.HistoryWriter,
+	notifications chan struct{},
 ) (*jobs.ConcurrentJobDriver, error) {
-	workers, metrics, err := buildWorkers(cfg, controllerCfg, registry, tracer, dc.maxSyncWorkers)
+	workers, metrics, err := buildWorkers(cfg, controllerCfg, registry, tracer, dc.maxSyncWorkers, dc.folderAPIVersion)
 	if err != nil {
 		return nil, fmt.Errorf("build workers: %w", err)
 	}
@@ -78,25 +72,21 @@ func buildDriver(
 		jobStore,
 		repoGetter,
 		jobHistoryWriter,
+		notifications,
 		registry,
 		metrics,
-		nats.Enabled(controllerCfg.natsSubscriber),
 		workers...,
 	)
 }
 
-func buildWorkers(cfg *setting.Cfg, controllerCfg *ControllerConfig, registry prometheus.Registerer, tracer tracing.Tracer, maxSyncWorkers int) ([]jobs.Worker, *jobs.JobMetrics, error) {
+func buildWorkers(cfg *setting.Cfg, controllerCfg *ControllerConfig, registry prometheus.Registerer, tracer tracing.Tracer, maxSyncWorkers int, folderAPIVersion string) ([]jobs.Worker, *jobs.JobMetrics, error) {
 	featureManager, err := featuremgmt.ProvideManagerService(cfg)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to provide feature manager: %w", err)
 	}
 	features := featuremgmt.ProvideToggles(featureManager)
+	exportEnabled := features.IsEnabledGlobally(featuremgmt.FlagProvisioningExport)                 //nolint:staticcheck
 	folderMetadataEnabled := features.IsEnabledGlobally(featuremgmt.FlagProvisioningFolderMetadata) //nolint:staticcheck
-	// Evaluated per job via OpenFeature so the flag behaves consistently with the
-	// API server (see performanceEnabled in the provisioning apiserver package).
-	perfTestingEnabled := func(ctx context.Context) bool {
-		return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningPerformance, false, openfeature.TransactionContext(ctx))
-	}
 
 	clients, err := controllerCfg.Clients()
 	if err != nil {
@@ -115,7 +105,7 @@ func buildWorkers(cfg *setting.Cfg, controllerCfg *ControllerConfig, registry pr
 		return nil, nil, fmt.Errorf("failed to create provisioning client: %w", err)
 	}
 
-	repositoryResources := resources.NewRepositoryResourcesFactory(parsers, clients, resourceLister, folderMetadataEnabled)
+	repositoryResources := resources.NewRepositoryResourcesFactory(parsers, clients, resourceLister, folderMetadataEnabled, folderAPIVersion)
 	statusPatcher := controller.NewRepositoryStatusPatcher(provisioningClient.ProvisioningV0alpha1())
 
 	urlProvider, err := controllerCfg.URLProvider()
@@ -148,6 +138,8 @@ func buildWorkers(cfg *setting.Cfg, controllerCfg *ControllerConfig, registry pr
 		export.ExportAllWithNewUIDs,
 		stageIfPossible,
 		metrics,
+		exportEnabled,
+		folderAPIVersion,
 	)
 
 	// Migration export preserves original names so the takeover
@@ -159,6 +151,8 @@ func buildWorkers(cfg *setting.Cfg, controllerCfg *ControllerConfig, registry pr
 		export.ExportAll,
 		stageIfPossible,
 		metrics,
+		exportEnabled,
+		folderAPIVersion,
 	)
 	cleaner := migrate.NewNamespaceCleaner(clients)
 	unifiedStorageMigrator := migrate.NewUnifiedStorageMigrator(
@@ -166,7 +160,7 @@ func buildWorkers(cfg *setting.Cfg, controllerCfg *ControllerConfig, registry pr
 		migrateExportWorker,
 		syncWorker,
 	)
-	migrationWorker := migrate.NewMigrationWorkerFromUnified(unifiedStorageMigrator)
+	migrationWorker := migrate.NewMigrationWorkerFromUnified(unifiedStorageMigrator, exportEnabled)
 
 	// Delete
 	deleteWorker := deletepkg.NewWorker(syncWorker, stageIfPossible, repositoryResources, metrics)
@@ -175,7 +169,7 @@ func buildWorkers(cfg *setting.Cfg, controllerCfg *ControllerConfig, registry pr
 	moveWorker := move.NewWorker(syncWorker, stageIfPossible, repositoryResources, metrics)
 
 	// Fix Metadata
-	fixMetadataWorker := fixfoldermetadata.NewWorker(clients)
+	fixMetadataWorker := fixfoldermetadata.NewWorker(resources.FolderGVKForVersion(folderAPIVersion))
 
 	// Release Resources (orphan cleanup — removes ownership annotations)
 	releaseResourcesWorker := releaseresourcespkg.NewWorker(resourceLister, clients, 10)
@@ -183,14 +177,13 @@ func buildWorkers(cfg *setting.Cfg, controllerCfg *ControllerConfig, registry pr
 	// Delete Resources (orphan cleanup — deletes managed resources)
 	deleteResourcesWorker := deleteresourcespkg.NewWorker(resourceLister, clients, 10)
 
-	// Synthetic load-testing worker; a no-op unless provisioning.performance is enabled.
-	perfTestWorker := perftest.NewWorker(perfTestingEnabled)
-
 	// PullRequest
 	renderer := pullrequest.NewNoOpRenderer()
-	urls := pullrequest.URLProvider{Internal: urlProvider, Public: urlProvider}
-	evaluator := pullrequest.NewEvaluator(renderer, parsers, urls, registry)
-	commenter := pullrequest.NewCommenter(false, urls)
+	evaluator := pullrequest.NewEvaluator(renderer, parsers, pullrequest.URLProvider{
+		Internal: urlProvider,
+		Public:   urlProvider,
+	}, registry)
+	commenter := pullrequest.NewCommenter(false)
 	prWorker := pullrequest.NewPullRequestWorker(evaluator, commenter, registry)
 
 	workers := []jobs.Worker{
@@ -202,7 +195,6 @@ func buildWorkers(cfg *setting.Cfg, controllerCfg *ControllerConfig, registry pr
 		fixMetadataWorker,
 		releaseResourcesWorker,
 		deleteResourcesWorker,
-		perfTestWorker,
 		prWorker,
 	}
 

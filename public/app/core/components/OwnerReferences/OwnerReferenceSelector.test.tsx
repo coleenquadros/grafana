@@ -1,11 +1,10 @@
 import { HttpResponse, http } from 'msw';
-import { act, render, screen, waitFor, within } from 'test/test-utils';
+import { render, screen, testWithFeatureToggles, waitFor, within } from 'test/test-utils';
 
+import { type FeatureToggles } from '@grafana/data';
 import { setBackendSrv } from '@grafana/runtime';
-import { FlagKeys } from '@grafana/runtime/internal';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { setupMockServer } from '@grafana/test-utils/server';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { backendSrv } from '../../services/backend_srv';
 
@@ -15,19 +14,13 @@ setBackendSrv(backendSrv);
 const server = setupMockServer();
 mockComboboxRect();
 
-describe.each([
-  { name: 'IAM path', flags: { [FlagKeys.KubernetesTeamsApi]: true } },
-  { name: 'legacy path', flags: { [FlagKeys.KubernetesTeamsApi]: false } },
-])('OwnerReferenceSelector ($name)', ({ flags }) => {
-  beforeEach(() => {
-    setTestFlags(flags);
-  });
+const toggle: Array<keyof FeatureToggles> = ['kubernetesTeamsApi'];
 
-  afterEach(async () => {
-    await act(async () => {
-      setTestFlags({});
-    });
-  });
+describe.each([
+  { name: 'IAM path', toggles: { enable: toggle } },
+  { name: 'legacy path', toggles: { disable: toggle } },
+])('OwnerReferenceSelector ($name)', ({ toggles }) => {
+  testWithFeatureToggles(toggles);
 
   it('shows load error but keeps selector interactive', async () => {
     const { getByRole, findByText } = render(

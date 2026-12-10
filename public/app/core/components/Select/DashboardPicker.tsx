@@ -1,8 +1,7 @@
 import debounce from 'debounce-promise';
-import { forwardRef, useCallback, useEffect, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useState } from 'react';
 
 import { type SelectableValue } from '@grafana/data';
-import { t } from '@grafana/i18n';
 import { type AsyncSelectProps, AsyncSelect } from '@grafana/ui';
 import { AnnoKeyFolder, AnnoKeyFolderTitle } from 'app/features/apiserver/types';
 import { getDashboardAPI } from 'app/features/dashboard/api/dashboard_api';
@@ -14,12 +13,6 @@ import { type DashboardDTO } from 'app/types/dashboard';
 interface Props extends Omit<AsyncSelectProps<DashboardPickerDTO>, 'value' | 'onChange' | 'loadOptions' | ''> {
   value?: DashboardPickerDTO['uid'];
   onChange?: (value?: DashboardPickerDTO) => void;
-  /**
-   * Pre-resolved options listed ahead of search results whenever the query matches their label.
-   * A `value` matching one of them renders without a dashboard fetch.
-   */
-  staticOptions?: Array<SelectableValue<DashboardPickerDTO>>;
-  showUnknown?: boolean;
 }
 
 export type DashboardPickerDTO = Pick<DashboardQueryResult, 'uid' | 'name'> &
@@ -49,9 +42,8 @@ const getDashboards = debounce(findDashboards, 250, { leading: true });
 
 // TODO: this component should provide a way to apply different filters to the search APIs
 export const DashboardPicker = forwardRef<HTMLElement, Props>(
-  ({ value, onChange, placeholder, noOptionsMessage, showUnknown, staticOptions, ...props }, ref) => {
+  ({ value, onChange, placeholder = 'Select dashboard', noOptionsMessage = 'No dashboards found', ...props }, ref) => {
     const [current, setCurrent] = useState<SelectableValue<DashboardPickerDTO>>();
-    const abortRef = useRef<AbortController | null>(null);
 
     // This is required because the async select does not match the raw uid value
     // We can not use a simple Select because the dashboard search should not return *everything*
@@ -60,99 +52,54 @@ export const DashboardPicker = forwardRef<HTMLElement, Props>(
         return;
       }
 
-      const staticOption = staticOptions?.find((option) => option.value?.uid === value);
-      if (staticOption) {
-        setCurrent(staticOption);
-        return;
-      }
-
-      const abortController = new AbortController();
-      abortRef.current = abortController;
-      const setCurrentIfLatest = (next: SelectableValue<DashboardPickerDTO>) => {
-        if (!abortController.signal.aborted) {
-          setCurrent(next);
-        }
-      };
-
       (async () => {
         // value was manually changed from outside or we are rendering for the first time.
         // We need to fetch dashboard information.
-        try {
-          const api = await getDashboardAPI();
-          const dto = await api.getDashboardDTO(value, undefined);
+        const api = await getDashboardAPI();
+        const dto = await api.getDashboardDTO(value, undefined);
 
-          if (isDashboardV2Resource(dto)) {
-            setCurrentIfLatest({
+        if (isDashboardV2Resource(dto)) {
+          setCurrent({
+            value: {
+              uid: dto.metadata.name,
+              name: dto.spec.title,
+              folderTitle: dto.metadata.annotations?.[AnnoKeyFolderTitle],
+              folderUid: dto.metadata.annotations?.[AnnoKeyFolder],
+            },
+            label: formatLabel(dto.metadata.annotations?.[AnnoKeyFolder], dto.spec.title),
+          });
+        } else {
+          if (dto.dashboard) {
+            setCurrent({
               value: {
-                uid: dto.metadata.name,
-                name: dto.spec.title,
-                folderTitle: dto.metadata.annotations?.[AnnoKeyFolderTitle],
-                folderUid: dto.metadata.annotations?.[AnnoKeyFolder],
+                uid: dto.dashboard.uid,
+                name: dto.dashboard.title,
+                folderTitle: dto.meta.folderTitle,
+                folderUid: dto.meta.folderUid,
               },
-              label: formatLabel(dto.metadata.annotations?.[AnnoKeyFolderTitle], dto.spec.title),
-            });
-          } else {
-            if (dto.dashboard) {
-              setCurrentIfLatest({
-                value: {
-                  uid: dto.dashboard.uid,
-                  name: dto.dashboard.title,
-                  folderTitle: dto.meta.folderTitle,
-                  folderUid: dto.meta.folderUid,
-                },
-                label: formatLabel(dto.meta?.folderTitle, dto.dashboard.title),
-              });
-            }
-          }
-        } catch {
-          if (showUnknown) {
-            const name = t('dashboard-picker.unknown-dashboard', 'Unknown dashboard ({{uid}})', { uid: value });
-            setCurrentIfLatest({
-              value: {
-                uid: value,
-                name,
-              },
-              label: name,
+              label: formatLabel(dto.meta?.folderTitle, dto.dashboard.title),
             });
           }
         }
       })();
-
-      return () => {
-        abortController.abort();
-      };
       // we don't need to rerun this effect every time `current` changes
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [value, staticOptions, showUnknown]);
+    }, [value]);
 
     const onPicked = useCallback(
       (sel: SelectableValue<DashboardPickerDTO>) => {
-        abortRef.current?.abort();
         setCurrent(sel);
         onChange?.(sel?.value);
       },
       [onChange, setCurrent]
     );
 
-    const loadOptions = useCallback(
-      async (query = '') => {
-        const dashboards = await getDashboards(query);
-        if (!staticOptions) {
-          return dashboards;
-        }
-        // AsyncSelect does no client-side filtering, so match static options against the query here.
-        const lowerQuery = query.toLowerCase();
-        return [...staticOptions.filter((option) => option.label?.toLowerCase().includes(lowerQuery)), ...dashboards];
-      },
-      [staticOptions]
-    );
-
     return (
       <AsyncSelect
-        loadOptions={loadOptions}
+        loadOptions={getDashboards}
         onChange={onPicked}
-        placeholder={placeholder ?? t('dashboard-picker.placeholder', 'Select dashboard')}
-        noOptionsMessage={noOptionsMessage ?? t('dashboard-picker.no-options', 'No dashboards found')}
+        placeholder={placeholder}
+        noOptionsMessage={noOptionsMessage}
         value={current}
         defaultOptions={true}
         {...props}

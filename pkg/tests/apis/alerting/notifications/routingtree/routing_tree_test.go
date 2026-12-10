@@ -5,12 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	config "github.com/prometheus/alertmanager/config/common"
+	"github.com/prometheus/alertmanager/config"
 	"github.com/prometheus/alertmanager/pkg/labels"
 	"github.com/prometheus/common/model"
 	"github.com/stretchr/testify/assert"
@@ -19,16 +18,25 @@ import (
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/grafana/grafana-app-sdk/resource"
+
 	"github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
-	"github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1/fakes"
 	"github.com/grafana/grafana/pkg/registry/apps/alerting/notifications/routingtree"
-	"github.com/grafana/grafana/pkg/services/accesscontrol"
-	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	policy_exports "github.com/grafana/grafana/pkg/services/ngalert/api/test-data/policy-exports"
-	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
+	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage"
 	v1model "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
-	"github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
+
+	"github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1/fakes"
+	"github.com/grafana/grafana/pkg/bus"
+	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
+	"github.com/grafana/grafana/pkg/services/dashboards"
+	"github.com/grafana/grafana/pkg/services/folder/foldertest"
+	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
+	"github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/tests/api/alerting"
 	"github.com/grafana/grafana/pkg/tests/apis"
@@ -54,7 +62,34 @@ func TestMain(m *testing.M) {
 }
 
 func getTestHelper(t *testing.T) *apis.K8sTestHelper {
-	return apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
+	return apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
+		EnableFeatureToggles: []string{
+			featuremgmt.FlagAlertingMultiplePolicies,
+		},
+	})
+}
+
+func TestIntegrationNotAllowedMethods(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	ctx := context.Background()
+	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
+		DisableFeatureToggles: []string{featuremgmt.FlagAlertingMultiplePolicies},
+	})
+
+	client, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	require.NoError(t, err)
+
+	route := &v1beta1.RoutingTree{
+		ObjectMeta: v1.ObjectMeta{
+			Namespace: "default",
+		},
+		Spec: v1beta1.RoutingTreeSpec{},
+	}
+	_, err = client.Create(ctx, route, resource.CreateOptions{})
+	var statusErr *errors.StatusError
+	assert.ErrorAs(t, err, &statusErr)
+	require.Equalf(t, int32(501), statusErr.Status().Code, "Expected NotImplemented (501) but got %s (%d)", statusErr.Status().Status, statusErr.Status().Code)
 }
 
 func TestIntegrationAccessControl(t *testing.T) {
@@ -536,9 +571,9 @@ func TestIntegrationDataConsistency(t *testing.T) {
 		t.Helper()
 		routeClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 		require.NoError(t, err)
-		managedRoute := v1model.NewManagedRoute(models.DefaultRoutingTreeName, &route)
+		managedRoute := legacy_storage.NewManagedRoute(models.DefaultRoutingTreeName, &route)
 		managedRoute.Version = "" // Avoid version conflict.
-		v1Route, err := routingtree.ConvertToK8sResource(helper.Org1.Admin.Identity.GetOrgID(), managedRoute, managedRoute.GetUID(), func(int64) string { return "default" }, nil)
+		v1Route, err := routingtree.ConvertToK8sResource(helper.Org1.Admin.Identity.GetOrgID(), managedRoute, func(int64) string { return "default" }, nil)
 		require.NoError(t, err)
 		_, err = routeClient.Update(ctx, v1Route, resource.UpdateOptions{})
 		require.NoError(t, err)
@@ -811,7 +846,7 @@ func TestIntegrationExtraConfigsConflicts(t *testing.T) {
 
 	ctx := context.Background()
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		EnableFeatureToggles: []string{"alertingImportAlertmanagerAPI"},
+		EnableFeatureToggles: []string{"alertingMultiplePolicies", "alertingImportAlertmanagerAPI"},
 	})
 
 	cliCfg := helper.Org1.Admin.NewRestConfig()
@@ -871,7 +906,9 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 	require.NoError(t, err)
 
 	env := helper.GetEnv()
-	db := provenance.ProvideProvenanceStore(env.FeatureToggles, env.SQLStore)
+	ac := acimpl.ProvideAccessControl(env.FeatureToggles)
+	db, err := store.ProvideDBStore(env.Cfg, env.FeatureToggles, env.SQLStore, &foldertest.FakeService{}, &dashboards.FakeDashboardService{}, ac, bus.ProvideBus(tracing.InitializeTracerForTest()))
+	require.NoError(t, err)
 
 	nameToIdentifier := func(name string) resource.Identifier {
 		return resource.Identifier{
@@ -882,8 +919,8 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 
 	// Prep config so that referenced receivers and time intervals exist.
 	cfg := policy_exports.Config()
-	createReceiverStubs(t, admin, cfg.GetReceivers())
-	createTimeIntervalStubs(t, admin, cfg.SortedTimeIntervals())
+	createReceiverStubs(t, admin, cfg.AlertmanagerConfig.Receivers)
+	createTimeIntervalStubs(t, admin, cfg.AlertmanagerConfig.TimeIntervals)
 
 	// Sanity check there aren't any existing managed routes other than the default.
 	list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
@@ -953,10 +990,10 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 		t.Helper()
 		// Delete/reset any remaining routes.
 		for name := range cfg.ManagedRoutes {
-			_ = db.SetProvenance(ctx, v1model.NewManagedRoute(name, &v1model.Route{}), org1.OrgID, "") // Just in case it was provisioned.
+			_ = db.SetProvenance(ctx, legacy_storage.NewManagedRoute(name, &v1model.Route{}), org1.OrgID, "") // Just in case it was provisioned.
 			_ = adminClient.Delete(ctx, nameToIdentifier(name), resource.DeleteOptions{})
 		}
-		_ = db.SetProvenance(ctx, v1model.NewManagedRoute(models.DefaultRoutingTreeName, &v1model.Route{}), org1.OrgID, "")
+		_ = db.SetProvenance(ctx, legacy_storage.NewManagedRoute(models.DefaultRoutingTreeName, &v1model.Route{}), org1.OrgID, "")
 		_ = adminClient.Delete(ctx, nameToIdentifier(models.DefaultRoutingTreeName), resource.DeleteOptions{})
 
 		// Recreate them.
@@ -974,7 +1011,7 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 		allCreatedRoutes[models.DefaultRoutingTreeName] = k8sRoute(t, models.DefaultRoutingTreeName, &defaultPolicy)
 
 		for name, route := range allCreatedRoutes {
-			require.NoError(t, db.SetProvenance(ctx, v1model.NewManagedRoute(name, &v1model.Route{}), org1.OrgID, "API"))
+			require.NoError(t, db.SetProvenance(ctx, legacy_storage.NewManagedRoute(name, &v1model.Route{}), org1.OrgID, "API"))
 
 			t.Run(fmt.Sprintf("Policy %s", name), func(t *testing.T) {
 				got, err := adminClient.Get(ctx, nameToIdentifier(name))
@@ -1058,7 +1095,7 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 		t.Run("Update on provisioned should succeed for admin", func(t *testing.T) {
 			for name := range policies {
 				t.Run(fmt.Sprintf("Policy %s", name), func(t *testing.T) {
-					require.NoError(t, db.SetProvenance(ctx, v1model.NewManagedRoute(name, &v1model.Route{}), org1.OrgID, "API"))
+					require.NoError(t, db.SetProvenance(ctx, legacy_storage.NewManagedRoute(name, &v1model.Route{}), org1.OrgID, "API"))
 
 					_, err := adminClient.Update(ctx, k8sRoute(t, name, policy_exports.Empty()), resource.UpdateOptions{ResourceVersion: ""}) // Bypass version check.
 					require.NoError(t, err)
@@ -1080,14 +1117,14 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 				})
 
 				t.Run("Delete provisioned should fail", func(t *testing.T) {
-					require.NoError(t, db.SetProvenance(ctx, v1model.NewManagedRoute(name, &v1model.Route{}), org1.OrgID, "API"))
+					require.NoError(t, db.SetProvenance(ctx, legacy_storage.NewManagedRoute(name, &v1model.Route{}), org1.OrgID, "API"))
 
 					err := adminClient.Delete(ctx, nameToIdentifier(name), resource.DeleteOptions{Preconditions: resource.DeleteOptionsPreconditions{ResourceVersion: ""}})
 					assert.Error(t, err)
 					assert.ErrorContains(t, err, "provenance")
 
 					// Reset provenance.
-					require.NoError(t, db.SetProvenance(ctx, v1model.NewManagedRoute(name, &v1model.Route{}), org1.OrgID, ""))
+					require.NoError(t, db.SetProvenance(ctx, legacy_storage.NewManagedRoute(name, &v1model.Route{}), org1.OrgID, ""))
 				})
 
 				t.Run("Correct ResourceVersion should succeed", func(t *testing.T) {
@@ -1114,44 +1151,6 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 				})
 			})
 		}
-	})
-
-	t.Run("Default routing tree alias", func(t *testing.T) {
-		resetPolicies(t)
-
-		t.Run("Get resolves to the default route and echoes the alias name", func(t *testing.T) {
-			got, err := adminClient.Get(ctx, nameToIdentifier(models.DefaultRoutingTreeNameAlias))
-			require.NoError(t, err)
-
-			expected := k8sRoute(t, models.DefaultRoutingTreeName, &defaultPolicy)
-			assert.Equal(t, expected.Spec, got.Spec)
-			assert.Equal(t, models.DefaultRoutingTreeNameAlias, got.Name)
-		})
-
-		t.Run("Update modifies the root route and echoes the alias name", func(t *testing.T) {
-			updated, err := adminClient.Update(ctx, k8sRoute(t, models.DefaultRoutingTreeNameAlias, policy_exports.Legacy()), resource.UpdateOptions{ResourceVersion: ""})
-			require.NoError(t, err)
-			assert.Equal(t, models.DefaultRoutingTreeNameAlias, updated.Name)
-
-			// Same behavior as updating via the canonical name: the root route itself was modified,
-			// not a new managed route created under the alias.
-			viaCanonicalName, err := adminClient.Get(ctx, nameToIdentifier(models.DefaultRoutingTreeName))
-			require.NoError(t, err)
-			assert.Equal(t, updated.Spec, viaCanonicalName.Spec)
-			assert.Equal(t, models.DefaultRoutingTreeName, viaCanonicalName.Name)
-		})
-
-		t.Run("Create fails", func(t *testing.T) {
-			_, err := adminClient.Create(ctx, k8sRoute(t, models.DefaultRoutingTreeNameAlias, &defaultPolicy), resource.CreateOptions{})
-			require.Error(t, err)
-		})
-
-		t.Run("Delete resets the default route, same as deleting via the canonical name", func(t *testing.T) {
-			err := adminClient.Delete(ctx, nameToIdentifier(models.DefaultRoutingTreeNameAlias), resource.DeleteOptions{})
-			require.NoError(t, err)
-
-			validateGetEqual(t, models.DefaultRoutingTreeName, k8sRoute(t, models.DefaultRoutingTreeName, &defaultPolicy))
-		})
 	})
 }
 
@@ -1335,8 +1334,11 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 				for _, k := range allACMetadata {
 					key := v1beta1.AccessControlAnnotation(k)
 					var expected bool
-					if slices.Contains(tc.expACMetadata, k) {
-						expected = true
+					for _, exp := range tc.expACMetadata {
+						if exp == k {
+							expected = true
+							break
+						}
 					}
 					if expected {
 						assert.Equalf(t, "true", annotations[key], "expected annotation %s to be set", key)
@@ -1444,15 +1446,13 @@ func TestIntegrationMultipleRoutesReferentialIntegrity(t *testing.T) {
 
 	// Prep config so that referenced receivers and time intervals exist.
 	cfg := policy_exports.Config()
-	sortedReceivers := cfg.GetReceivers()
-	receivers := createReceiverStubs(t, admin, sortedReceivers)
-	sortedIntervals := cfg.SortedTimeIntervals()
-	timeIntervals := createTimeIntervalStubs(t, admin, sortedIntervals)
+	receivers := createReceiverStubs(t, admin, cfg.AlertmanagerConfig.Receivers)
+	timeIntervals := createTimeIntervalStubs(t, admin, cfg.AlertmanagerConfig.TimeIntervals)
 
-	recv0 := sortedReceivers[0].Name
-	recv1 := sortedReceivers[1].Name
-	ti0 := sortedIntervals[0].Title
-	ti1 := sortedIntervals[1].Title
+	recv0 := cfg.AlertmanagerConfig.Receivers[0].Name
+	recv1 := cfg.AlertmanagerConfig.Receivers[1].Name
+	ti0 := cfg.AlertmanagerConfig.TimeIntervals[0].Name
+	ti1 := cfg.AlertmanagerConfig.TimeIntervals[1].Name
 
 	// Create routes that reference the receivers and time intervals.
 	routeDef := v1model.Route{
@@ -1540,12 +1540,12 @@ func TestIntegrationMultipleRoutesReferentialIntegrity(t *testing.T) {
 func k8sRoute(t *testing.T, name string, r *v1model.Route) *v1beta1.RoutingTree {
 	err := r.Validate()
 	require.NoError(t, err)
-	managedRoute := v1model.NewManagedRoute(name, r)
+	managedRoute := legacy_storage.NewManagedRoute(name, r)
 	allPermissions := models.NewRoutePermissionSet()
 	allPermissions.Set(models.RoutePermissionWrite, true)
 	allPermissions.Set(models.RoutePermissionDelete, true)
 	allPermissions.Set(models.RoutePermissionAdmin, true)
-	v1Route, err := routingtree.ConvertToK8sResource(-1, managedRoute, name, func(int64) string { return apis.DefaultNamespace }, &allPermissions)
+	v1Route, err := routingtree.ConvertToK8sResource(-1, managedRoute, func(int64) string { return apis.DefaultNamespace }, &allPermissions)
 	require.NoError(t, err)
 	v1Route.TypeMeta = v1.TypeMeta{
 		Kind:       v1beta1.RoutingTreeKind().Kind(),
@@ -1578,10 +1578,10 @@ func createTimeIntervalStubs(t *testing.T, user apis.User, timeIntervals []v1mod
 	for _, ti := range timeIntervals {
 		created, err := timeIntervalClient.Create(context.Background(), &v1beta1.TimeInterval{
 			ObjectMeta: v1.ObjectMeta{Namespace: apis.DefaultNamespace},
-			Spec:       v1beta1.TimeIntervalSpec{Name: ti.Title},
+			Spec:       v1beta1.TimeIntervalSpec{Name: ti.Name},
 		}, resource.CreateOptions{})
 		require.NoError(t, err)
-		res[ti.Title] = created
+		res[ti.Name] = created
 	}
 	return res
 }

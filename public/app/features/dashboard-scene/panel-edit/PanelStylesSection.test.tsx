@@ -36,17 +36,9 @@ jest.mock('@grafana/scenes', () => ({
 // Mocked to prevent the real component's collapse behavior and hook dependencies (useLocalStorage,
 // useQueryParams) from interfering with the tests
 jest.mock('app/features/dashboard/components/PanelEditor/OptionsPaneCategory', () => ({
-  OptionsPaneCategory: ({
-    children,
-    title,
-    renderTitle,
-  }: {
-    children: ReactNode;
-    title?: string;
-    renderTitle?: () => ReactNode;
-  }) => (
+  OptionsPaneCategory: ({ children, renderTitle }: { children: ReactNode; renderTitle?: () => ReactNode }) => (
     <div>
-      <div data-testid="category-title">{renderTitle?.() ?? title}</div>
+      <div data-testid="category-title">{renderTitle?.()}</div>
       {children}
     </div>
   ),

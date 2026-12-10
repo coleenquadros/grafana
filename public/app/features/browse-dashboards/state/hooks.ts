@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { createSelector } from 'reselect';
 
+import { config } from '@grafana/runtime';
 import { type DashboardViewItem } from 'app/features/search/types';
 import { type StoreState, useDispatch, useSelector } from 'app/types/store';
 
@@ -12,7 +13,7 @@ import {
   type DashboardViewItemWithUIItems,
   type UIDashboardViewItem,
 } from '../types';
-import { isVirtualStarredFolder, isVirtualTeamFolder, starredFoldersEnabled } from '../utils/dashboards';
+import { isSharedWithMe, isVirtualTeamFolder } from '../utils/dashboards';
 
 import { fetchNextChildrenPage } from './actions';
 import { getPaginationPlaceholders } from './utils';
@@ -144,19 +145,28 @@ function createFlatTree(
   rootCollection: BrowseDashboardsState['rootItems'],
   childrenByUID: BrowseDashboardsState['childrenByParentUID'],
   openFolders: Record<string, boolean>,
-  level = 0
+  level = 0,
+  excludeKinds: Array<DashboardViewItemWithUIItems['kind'] | UIDashboardViewItem['uiKind']> = [],
+  excludeUIDs: string[] = []
 ): DashboardsTreeItem[] {
   function mapItem(item: DashboardViewItem, parentUID: string | undefined, level: number): DashboardsTreeItem[] {
-    // Only folders have children
-    if (item.kind !== 'folder') {
-      return [{ item, parentUID, level, isOpen: false }];
+    if (excludeKinds.includes(item.kind) || excludeUIDs.includes(item.uid)) {
+      return [];
     }
 
-    const mappedChildren = createFlatTree(item.uid, rootCollection, childrenByUID, openFolders, level + 1);
+    const mappedChildren = createFlatTree(
+      item.uid,
+      rootCollection,
+      childrenByUID,
+      openFolders,
+      level + 1,
+      excludeKinds,
+      excludeUIDs
+    );
 
     const isOpen = Boolean(openFolders[item.uid]);
     const emptyFolder = childrenByUID[item.uid]?.items.length === 0;
-    if (isOpen && emptyFolder) {
+    if (isOpen && emptyFolder && !excludeKinds.includes('empty-folder')) {
       mappedChildren.push({
         isOpen: false,
         level: level + 1,
@@ -174,10 +184,10 @@ function createFlatTree(
 
     const items = [thisItem, ...mappedChildren];
 
-    // Add a divider after the last virtual folder (shared with me / team folders / starred folders)
-    const starredOn = starredFoldersEnabled();
+    // Add a divider after the last virtual folder (shared with me / team folders)
     const isLastVirtualFolder =
-      isVirtualStarredFolder(thisItem.item.uid) || (isVirtualTeamFolder(thisItem.item.uid) && !starredOn);
+      isVirtualTeamFolder(thisItem.item.uid) ||
+      (isSharedWithMe(thisItem.item.uid) && !config.featureToggles.teamFolders);
 
     if (isLastVirtualFolder) {
       items.push({
@@ -207,7 +217,14 @@ function createFlatTree(
     return mapItem(item, folderUID, level);
   });
 
-  const showPlaceholders = (level === 0 && !collection) || (isOpen && collection && !collection.isFullyLoaded);
+  // this is very custom to the folder picker right now
+  // we exclude dashboards, but if you have more than 1 page of dashboards collection.isFullyLoaded is false
+  // so we need to check that we're ignoring dashboards and we've fetched all the folders
+  // TODO generalize this properly (e.g. split state by kind?)
+  const isConsideredLoaded = excludeKinds.includes('dashboard') && collection?.lastFetchedKind === 'dashboard';
+
+  const showPlaceholders =
+    (level === 0 && !collection) || (isOpen && collection && !(collection.isFullyLoaded || isConsideredLoaded));
 
   if (showPlaceholders) {
     children = children.concat(getPaginationPlaceholders(PAGE_SIZE, folderUID, level));

@@ -207,7 +207,7 @@ func TestManagedPermissionsMigrationRunTwice(t *testing.T) {
 			_, errDeleteRole := x.Exec(`DELETE FROM role`)
 			require.NoError(t, errDeleteRole)
 
-			for i := range 2 {
+			for i := 0; i < 2; i++ {
 				if i == 0 {
 					// put permissions
 					putTestPermissions(t, x, tc.putRolePerms)

@@ -3,6 +3,7 @@
 // license that can be found in the LICENSE file.
 
 //go:build !windows && !nacl && !plan9
+// +build !windows,!nacl,!plan9
 
 package xorm
 
@@ -13,7 +14,7 @@ import (
 	"github.com/grafana/grafana/pkg/util/xorm/core"
 )
 
-var _ core.ILogger = (*SyslogLogger)(nil)
+var _ core.ILogger = &SyslogLogger{}
 
 // SyslogLogger will be depricated
 type SyslogLogger struct {

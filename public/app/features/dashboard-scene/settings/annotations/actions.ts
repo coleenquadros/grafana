@@ -2,10 +2,7 @@ import { t } from '@grafana/i18n';
 import { type dataLayers } from '@grafana/scenes';
 import { type AnnotationPanelFilter } from '@grafana/schema/dist/esm/index.gen';
 
-import { addElement } from '../../actions/element/addElement';
-import { duplicateElement } from '../../actions/element/duplicateElement';
-import { removeElement } from '../../actions/element/removeElement';
-import { edit } from '../../actions/utils/edit';
+import { dashboardEditActions } from '../../edit-pane/shared';
 import { type DashboardAnnotationsDataLayer } from '../../scene/DashboardAnnotationsDataLayer';
 import { DashboardDataLayerSet } from '../../scene/DashboardDataLayerSet';
 
@@ -15,8 +12,7 @@ export const annotationEditActions = {
   addAnnotation({ source, addedObject }: { addedObject: DataLayer; source: DashboardDataLayerSet }) {
     const layersBeforeAddition = [...source.state.annotationLayers];
 
-    addElement({
-      meta: { actionId: 'annotation.add' },
+    dashboardEditActions.addElement({
       source,
       addedObject,
       perform() {
@@ -27,28 +23,10 @@ export const annotationEditActions = {
       },
     });
   },
-  duplicateAnnotation(layer: DataLayer) {
-    const dataLayerSet = layer.parent;
-    if (!(dataLayerSet instanceof DashboardDataLayerSet)) {
-      return;
-    }
-
-    const layersBefore = [...dataLayerSet.state.annotationLayers];
-
-    duplicateElement({
-      meta: { actionId: 'annotation.duplicate' },
-      duplicatedObject: layer,
-      source: dataLayerSet,
-      cloneState: { name: `${layer.state.name} - Copy` },
-      perform: (copy) => dataLayerSet.setState({ annotationLayers: [...layersBefore, copy] }),
-      undo: () => dataLayerSet.setState({ annotationLayers: layersBefore }),
-    });
-  },
   removeAnnotation({ source, removedObject }: { removedObject: DataLayer; source: DashboardDataLayerSet }) {
     const layersBeforeRemoval = [...source.state.annotationLayers];
 
-    removeElement({
-      meta: { actionId: 'annotation.remove' },
+    dashboardEditActions.removeElement({
       source,
       removedObject,
       perform() {
@@ -64,8 +42,7 @@ export const annotationEditActions = {
       return;
     }
 
-    edit({
-      meta: { actionId: 'annotation.changeName' },
+    dashboardEditActions.edit({
       description: t(
         'dashboard-scene.annotation-edit-actions.description.change-annotation-name',
         'Change annotation name'
@@ -92,8 +69,7 @@ export const annotationEditActions = {
     });
   },
   changeAnnotationEnabled({ source, oldValue, newValue }: { source: DataLayer; oldValue: boolean; newValue: boolean }) {
-    edit({
-      meta: { actionId: 'annotation.changeEnabled' },
+    dashboardEditActions.edit({
       description: t(
         'dashboard-scene.annotation-edit-actions.description.change-annotation-enabled-state',
         'Change annotation enabled state'
@@ -120,8 +96,7 @@ export const annotationEditActions = {
     });
   },
   changeAnnotationColor({ source, oldValue, newValue }: { source: DataLayer; oldValue: string; newValue: string }) {
-    edit({
-      meta: { actionId: 'annotation.changeColor' },
+    dashboardEditActions.edit({
       description: t(
         'dashboard-scene.annotation-edit-actions.description.change-annotation-color',
         'Change annotation color'
@@ -165,8 +140,7 @@ export const annotationEditActions = {
       }
     };
 
-    edit({
-      meta: { actionId: 'annotation.changeDisplay' },
+    dashboardEditActions.edit({
       description: t(
         'dashboard-scene.annotation-edit-actions.description.change-annotation-controls-display',
         'Change annotation controls display'
@@ -207,8 +181,7 @@ export const annotationEditActions = {
     oldValue?: AnnotationPanelFilter;
     newValue?: AnnotationPanelFilter;
   }) {
-    edit({
-      meta: { actionId: 'annotation.changePanelFilter' },
+    dashboardEditActions.edit({
       description: t(
         'dashboard-scene.annotation-edit-actions.description.change-annotation-panel-filter',
         'Change annotation panel filter'

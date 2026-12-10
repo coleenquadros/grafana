@@ -192,7 +192,10 @@ func (m *permissionMigrator) createRolesMySQL(roles []*accesscontrol.Role) ([]*a
 
 func batch(count, batchSize int, eachFn func(start, end int) error) error {
 	for i := 0; i < count; {
-		end := min(i+batchSize, count)
+		end := i + batchSize
+		if end > count {
+			end = count
+		}
 
 		if err := eachFn(i, end); err != nil {
 			return err

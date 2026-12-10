@@ -9,12 +9,7 @@ exports[`formValuesToRulerGrafanaRuleDTO should correctly convert rule form valu
     "data": [],
     "exec_err_state": "Error",
     "is_paused": false,
-    "metadata": {
-      "editor_settings": {
-        "simplified_notifications_section": true,
-        "simplified_query_and_expressions_section": true,
-      },
-    },
+    "metadata": undefined,
     "missing_series_evals_to_resolve": 0,
     "no_data_state": "NoData",
     "notification_settings": undefined,
@@ -68,12 +63,7 @@ exports[`formValuesToRulerGrafanaRuleDTO should not save both instant and range 
     ],
     "exec_err_state": "Error",
     "is_paused": false,
-    "metadata": {
-      "editor_settings": {
-        "simplified_notifications_section": true,
-        "simplified_query_and_expressions_section": true,
-      },
-    },
+    "metadata": undefined,
     "missing_series_evals_to_resolve": 0,
     "no_data_state": "NoData",
     "notification_settings": undefined,

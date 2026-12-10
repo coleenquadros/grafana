@@ -18,13 +18,7 @@ import {
 } from '../constants';
 import { type ClickedItemData, ColorScheme, ColorSchemeDiff, type TextAlign } from '../types';
 
-import {
-  BAR_GROUP_STRIP_COLOR,
-  BAR_TEXT_COLOR,
-  getBarColorByDiff,
-  getBarColorByPackage,
-  getBarColorByValue,
-} from './colors';
+import { getBarColorByDiff, getBarColorByPackage, getBarColorByValue } from './colors';
 import { type CollapseConfig, type CollapsedMap, type FlameGraphDataContainer, type LevelItem } from './dataTransform';
 
 type RenderOptions = {
@@ -75,8 +69,8 @@ export function useFlameRender(options: RenderOptions) {
     focusedItemData,
     collapsedMap,
   } = options;
+  const { ctx, devicePixelRatio } = useSetupCanvas(canvasRef, wrapperWidth, depth);
   const theme = useTheme2();
-  const { ctx, devicePixelRatio } = useSetupCanvas(canvasRef, wrapperWidth, depth, theme);
 
   // There is a bit of dependency injections here that does not add readability, mainly to prevent recomputing some
   // common stuff for all the nodes in the graph when only once is enough. perf/readability tradeoff.
@@ -268,7 +262,7 @@ function renderGroupingStrip(
     }
   }
 
-  ctx.fillStyle = BAR_GROUP_STRIP_COLOR;
+  ctx.fillStyle = '#666';
   ctx.fill();
 }
 
@@ -417,12 +411,7 @@ function useDevicePixelRatio() {
   return devicePixelRatio;
 }
 
-function useSetupCanvas(
-  canvasRef: RefObject<HTMLCanvasElement | null>,
-  wrapperWidth: number,
-  numberOfLevels: number,
-  theme: GrafanaTheme2
-) {
+function useSetupCanvas(canvasRef: RefObject<HTMLCanvasElement | null>, wrapperWidth: number, numberOfLevels: number) {
   const [ctx, setCtx] = useState<CanvasRenderingContext2D>();
   const devicePixelRatio = useDevicePixelRatio();
 
@@ -440,9 +429,9 @@ function useSetupCanvas(
 
     ctx.textBaseline = 'middle';
     ctx.font = 12 * devicePixelRatio + 'px monospace';
-    ctx.strokeStyle = theme.colors.background.primary;
+    ctx.strokeStyle = 'white';
     setCtx(ctx);
-  }, [canvasRef, setCtx, wrapperWidth, numberOfLevels, devicePixelRatio, theme]);
+  }, [canvasRef, setCtx, wrapperWidth, numberOfLevels, devicePixelRatio]);
   return { ctx, devicePixelRatio };
 }
 
@@ -461,7 +450,7 @@ function renderLabel(
 ) {
   ctx.save();
   ctx.clip(); // so text does not overflow
-  ctx.fillStyle = BAR_TEXT_COLOR;
+  ctx.fillStyle = '#222';
 
   const displayValue = data.valueDisplayProcessor(item.value);
   const unit = displayValue.suffix ? displayValue.text + displayValue.suffix : displayValue.text;

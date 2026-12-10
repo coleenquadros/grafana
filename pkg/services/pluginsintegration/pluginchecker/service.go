@@ -42,7 +42,12 @@ func ProvideService(
 }
 
 func (s *Service) isManaged(ctx context.Context, pluginID string) bool {
-	return slices.Contains(s.managedPluginsManager.ManagedPlugins(ctx), pluginID)
+	for _, managedPlugin := range s.managedPluginsManager.ManagedPlugins(ctx) {
+		if managedPlugin == pluginID {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) isProvisioned(ctx context.Context, pluginID string) bool {

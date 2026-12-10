@@ -31,7 +31,6 @@ type Elector struct {
 	kvStore       kv.KV
 	leaseName     string
 	identity      string
-	component     string
 	leaseDuration time.Duration
 	retryPeriod   time.Duration
 	logger        log.Logger
@@ -51,12 +50,10 @@ func WithManagerOptions(opts ...lease.ManagerOption) Option {
 }
 
 // New creates an Elector. If cfg.Identity is empty, it is auto-generated
-// from hostname:PID. component is the lease.Manager metrics component label,
-// which must be unique per elector sharing a process registry.
+// from hostname:PID.
 func New(
 	kvStore kv.KV,
 	cfg leaderelection.Config,
-	component string,
 	logger log.Logger,
 	reg prometheus.Registerer,
 	opts ...Option,
@@ -81,7 +78,6 @@ func New(
 		kvStore:       kvStore,
 		leaseName:     cfg.LeaseName,
 		identity:      identity,
-		component:     component,
 		leaseDuration: cfg.LeaseDuration,
 		retryPeriod:   cfg.RetryPeriod,
 		logger:        logger,
@@ -109,7 +105,7 @@ func (k *Elector) Run(ctx context.Context, fn func(ctx context.Context), opts ..
 		}),
 	}, opts)
 
-	mgr := lease.NewManager(k.kvStore, k.identity, k.component, k.reg, k.managerOpts...)
+	mgr := lease.NewManager(k.kvStore, k.identity, k.reg, k.managerOpts...)
 
 	for {
 		if err := ctx.Err(); err != nil {
@@ -127,35 +123,26 @@ func (k *Elector) Run(ctx context.Context, fn func(ctx context.Context), opts ..
 }
 
 // tryAcquire attempts to acquire the lease. Returns the lease on success,
-// nil after waiting retryPeriod when acquisition fails, or an error if the
-// context is cancelled.
+// nil if the lease is held by someone else (after waiting retryPeriod
+// before the next attempt), or an error if the context is cancelled.
 func (k *Elector) tryAcquire(ctx context.Context, mgr *lease.Manager) (*lease.Lease, error) {
 	l, err := mgr.Acquire(ctx, k.leaseName, lease.WithTTL(k.leaseDuration), lease.WithAutoRenew())
 	if err == nil {
 		return l, nil
 	}
 
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, ctxErr
+	if errors.Is(err, lease.ErrLeaseAlreadyHeld) {
+		t := time.NewTimer(k.retryPeriod)
+		defer t.Stop()
+		select {
+		case <-t.C:
+			return nil, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 
-	if !errors.Is(err, lease.ErrLeaseAlreadyHeld) {
-		k.logger.Error("Failed to acquire KV lease, retrying",
-			"identity", k.identity,
-			"lease", k.leaseName,
-			"retry_period", k.retryPeriod,
-			"error", err,
-		)
-	}
-
-	t := time.NewTimer(k.retryPeriod)
-	defer t.Stop()
-	select {
-	case <-t.C:
-		return nil, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
+	return nil, fmt.Errorf("acquiring lease: %w", err)
 }
 
 // runAsLeader runs the leader work function. Returns when

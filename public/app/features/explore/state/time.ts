@@ -21,7 +21,6 @@ import {
   toUtcDateTimeIfIsoString,
 } from 'app/core/utils/timePicker';
 import { getTimeSrv } from 'app/features/dashboard/services/TimeSrv';
-import { type InfiniteScrollTimeRange } from 'app/features/logs/components/infiniteScrollUtils';
 import { sortLogsResult } from 'app/features/logs/utils';
 import { getFiscalYearStartMonth, getTimeZone } from 'app/features/profile/state/selectors';
 import { type ExploreItemState } from 'app/types/explore';
@@ -71,10 +70,7 @@ export const updateTimeRange = (options: {
   };
 };
 
-export const loadMoreLogs = (options: {
-  exploreId: string;
-  absoluteRange: InfiniteScrollTimeRange;
-}): ThunkResult<void> => {
+export const loadMoreLogs = (options: { exploreId: string; absoluteRange: AbsoluteTimeRange }): ThunkResult<void> => {
   return (dispatch) => {
     dispatch(runLoadMoreLogsQueries({ ...options }));
   };
@@ -242,8 +238,7 @@ export const timeReducer = (state: ExploreItemState, action: AnyAction): Explore
     const sortOrder = refreshIntervalToSortOrder(refreshInterval);
     const logsResult = sortLogsResult(state.logsResult, sortOrder);
 
-    const leavingLive = RefreshPicker.isLive(state.refreshInterval) && !live;
-    if (leavingLive) {
+    if (RefreshPicker.isLive(state.refreshInterval) && !live) {
       stopQueryState(state.querySubscription);
     }
 
@@ -252,14 +247,11 @@ export const timeReducer = (state: ExploreItemState, action: AnyAction): Explore
       refreshInterval,
       queryResponse: {
         ...state.queryResponse,
-        state: live ? LoadingState.Streaming : leavingLive ? LoadingState.Loading : LoadingState.Done,
-        // Drop the streaming frames so the logs visualizations does not render them when live mode ends.
-        series: leavingLive ? [] : state.queryResponse.series,
-        logsFrames: leavingLive ? [] : state.queryResponse.logsFrames,
+        state: live ? LoadingState.Streaming : LoadingState.Done,
       },
       isLive: live,
       isPaused: live ? false : state.isPaused,
-      logsResult: leavingLive ? { ...logsResult, rows: [] } : logsResult,
+      logsResult,
     };
   }
 

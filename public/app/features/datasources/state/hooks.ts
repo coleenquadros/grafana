@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 
 import { type DataSourcePluginMeta, type DataSourceSettings } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { reportInteraction } from '@grafana/runtime';
 import { cleanUpAction } from 'app/core/actions/cleanUp';
 import { appEvents } from 'app/core/app_events';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -92,10 +91,7 @@ export const useDeleteLoadedDataSource = () => {
         title: t('datasources.use-delete-loaded-data-source.title.delete', 'Delete'),
         text: `Are you sure you want to delete the "${name}" data source?`,
         yesText: 'Delete',
-        onConfirm: () => {
-          reportInteraction('connections_datasource_deleted', {}, { silent: true });
-          dispatch(deleteLoadedDataSource());
-        },
+        onConfirm: () => dispatch(deleteLoadedDataSource()),
       })
     );
   };

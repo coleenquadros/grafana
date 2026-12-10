@@ -1,16 +1,12 @@
-import { isEqual } from 'lodash';
 import { map } from 'rxjs/operators';
 
 import { getFieldDisplayName } from '../../field/fieldState';
 import { type DataFrame, type Field } from '../../types/dataFrame';
-import {
-  type DataTransformerConfig,
-  type SynchronousDataTransformerInfo,
-  type MatcherConfig,
-} from '../../types/transformations';
+import { type DataTransformerInfo, type MatcherConfig } from '../../types/transformations';
 import { getValueMatcher } from '../matchers';
 
 import { DataTransformerID } from './ids';
+import { noopTransformer } from './noop';
 
 export enum FilterByValueType {
   exclude = 'exclude',
@@ -24,8 +20,6 @@ export enum FilterByValueMatch {
 
 export interface FilterByValueFilter {
   fieldName: string;
-  /** Resolve raw identity before display names, which can change with field overrides. */
-  field?: { name: string; labels?: Record<string, string> };
   config: MatcherConfig;
 }
 
@@ -33,14 +27,9 @@ export interface FilterByValueTransformerOptions {
   filters: FilterByValueFilter[];
   type: FilterByValueType;
   match: FilterByValueMatch;
-  missingField?: 'ignore';
 }
 
-export interface FilterByValueConfig extends DataTransformerConfig<FilterByValueTransformerOptions> {
-  id: DataTransformerID.filterByValue;
-}
-
-export const filterByValueTransformer: SynchronousDataTransformerInfo<FilterByValueTransformerOptions> = {
+export const filterByValueTransformer: DataTransformerInfo<FilterByValueTransformerOptions> = {
   id: DataTransformerID.filterByValue,
   name: 'Filter data by values',
   description: 'select a subset of results based on values',
@@ -49,54 +38,123 @@ export const filterByValueTransformer: SynchronousDataTransformerInfo<FilterByVa
     type: FilterByValueType.include,
     match: FilterByValueMatch.any,
   },
-  operator: (options, ctx) => (source) => source.pipe(map(filterByValueTransformer.transformer(options, ctx))),
-  transformer: (options) => (data) => {
-    if (!Array.isArray(options.filters) || options.filters.length === 0) {
-      return data;
+
+  operator: (options, ctx) => (source) => {
+    const filters = options.filters;
+    const matchAll = options.match === FilterByValueMatch.all;
+    const include = options.type === FilterByValueType.include;
+
+    if (!Array.isArray(filters) || filters.length === 0) {
+      return source.pipe(noopTransformer.operator({}, ctx));
     }
-    return data.map((frame) => filterFrame(frame, options, data));
+
+    return source.pipe(
+      map((data) => {
+        if (data.length === 0) {
+          return data;
+        }
+
+        const processed: DataFrame[] = [];
+
+        for (const frame of data) {
+          const rows = new Set<number>();
+          const fieldIndexByName = groupFieldIndexByName(frame, data);
+
+          const matchers = createFilterValueMatchers(filters, fieldIndexByName);
+
+          for (let index = 0; index < frame.length; index++) {
+            if (rows.has(index)) {
+              continue;
+            }
+
+            let matching = true;
+
+            for (const matcher of matchers) {
+              const match = matcher(index, frame, data);
+
+              if (!matchAll && match) {
+                matching = true;
+                break;
+              }
+
+              if (matchAll && !match) {
+                matching = false;
+                break;
+              }
+
+              matching = match;
+            }
+
+            if (matching) {
+              rows.add(index);
+            }
+          }
+
+          const fields: Field[] = [];
+          const frameLength = include ? rows.size : data[0].length - rows.size;
+
+          for (const field of frame.fields) {
+            const buffer = [];
+
+            for (let index = 0; index < frame.length; index++) {
+              if (include && rows.has(index)) {
+                buffer.push(field.values[index]);
+                continue;
+              }
+
+              if (!include && !rows.has(index)) {
+                buffer.push(field.values[index]);
+                continue;
+              }
+            }
+
+            // We keep field config, but clean the state as it's being recalculated when the field overrides are applied
+            fields.push({
+              ...field,
+              values: buffer,
+              state: {},
+            });
+          }
+
+          processed.push({
+            ...frame,
+            fields: fields,
+            length: frameLength,
+          });
+        }
+
+        return processed;
+      })
+    );
   },
 };
 
-function filterFrame(frame: DataFrame, options: FilterByValueTransformerOptions, data: DataFrame[]): DataFrame {
-  const fieldIndexByName: Record<string, number> = {};
-  frame.fields.forEach((field, index) => {
-    fieldIndexByName[getFieldDisplayName(field, frame, data)] = index;
-  });
-  const matchers = options.filters.flatMap((filter) => {
-    const identity = filter.field;
-    const fieldIndex = identity
-      ? frame.fields.findIndex((field) => field.name === identity.name && isEqual(field.labels, identity.labels))
-      : (fieldIndexByName[filter.fieldName] ?? -1);
+const createFilterValueMatchers = (
+  filters: FilterByValueFilter[],
+  fieldIndexByName: Record<string, number>
+): Array<(index: number, frame: DataFrame, data: DataFrame[]) => boolean> => {
+  const noop = () => false;
+
+  return filters.map((filter) => {
+    const fieldIndex = fieldIndexByName[filter.fieldName] ?? -1;
+
     if (fieldIndex < 0) {
-      if (options.missingField === 'ignore') {
-        return [];
-      }
       console.warn(`[FilterByValue] Could not find index for field name: ${filter.fieldName}`);
-      return [() => false];
+      return noop;
     }
+
     const matcher = getValueMatcher(filter.config);
-    return [(index: number) => matcher(index, frame.fields[fieldIndex], frame, data)];
+    return (index, frame, data) => matcher(index, frame.fields[fieldIndex], frame, data);
   });
-  // Ignoring a stale target must not turn an exclude filter into "exclude everything".
-  if (!matchers.length && options.missingField === 'ignore') {
-    return frame;
-  }
-  const matchAll = options.match === FilterByValueMatch.all;
-  const include = options.type === FilterByValueType.include;
-  const indices: number[] = [];
-  for (let index = 0; index < frame.length; index++) {
-    const matches = matchAll ? matchers.every((match) => match(index)) : matchers.some((match) => match(index));
-    if (matches === include) {
-      indices.push(index);
-    }
-  }
-  const fields: Field[] = frame.fields.map((field) => ({
-    ...field,
-    values: indices.map((index) => field.values[index]),
-    ...(field.nanos ? { nanos: indices.map((index) => field.nanos![index]) } : {}),
-    // Overrides recalculate state against the transformed values.
-    state: {},
-  }));
-  return { ...frame, fields, length: indices.length };
-}
+};
+
+const groupFieldIndexByName = (frame: DataFrame, data: DataFrame[]) => {
+  const lookup: Record<string, number> = {};
+
+  frame.fields.forEach((field, fieldIndex) => {
+    const fieldName = getFieldDisplayName(field, frame, data);
+    lookup[fieldName] = fieldIndex;
+  });
+
+  return lookup;
+};

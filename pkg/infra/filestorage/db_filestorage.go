@@ -362,7 +362,10 @@ func (s dbFileStorage) List(ctx context.Context, folderPath string, paging *Pagi
 			return err
 		}
 
-		foundLength := min(len(foundFiles), pageSize)
+		foundLength := len(foundFiles)
+		if foundLength > pageSize {
+			foundLength = pageSize
+		}
 
 		pathToHash := make(map[string]string)
 		hashes := make([]string, 0)
@@ -438,7 +441,7 @@ func (s dbFileStorage) CreateFolder(ctx context.Context, path string) error {
 		var insertErr error
 		sess.MustLogSQL(true)
 		previousFolder := Delimiter
-		for i := range precedingFolders {
+		for i := 0; i < len(precedingFolders); i++ {
 			existing := &file{}
 			currentFolderParentPath := previousFolder
 			previousFolder = Join(previousFolder, getName(precedingFolders[i]))

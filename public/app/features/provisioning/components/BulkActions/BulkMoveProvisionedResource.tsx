@@ -1,5 +1,5 @@
 import { skipToken } from '@reduxjs/toolkit/query';
-import { useRef, useState } from 'react';
+import { useState, useRef } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 
 import { AppEvents } from '@grafana/data';
@@ -7,10 +7,11 @@ import { Trans, t } from '@grafana/i18n';
 import { getAppEvents, reportInteraction } from '@grafana/runtime';
 import { Button, Field, Stack } from '@grafana/ui';
 import { useGetFolderQuery } from 'app/api/clients/folder/v1beta1';
-import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
-import { extractErrorMessage } from 'app/api/utils';
+import { type RepositoryView, type Job } from 'app/api/clients/provisioning/v0alpha1';
+import { AnnoKeySourcePath } from 'app/features/apiserver/types';
 import { AffectedFolderContents } from 'app/features/browse-dashboards/components/BrowseActions/AffectedFolderContents';
-import { collectSelectedItems, getSelectedUIDs } from 'app/features/browse-dashboards/utils/dashboards';
+import { getSelectedFolderUIDs } from 'app/features/browse-dashboards/components/BrowseActions/utils';
+import { collectSelectedItems } from 'app/features/browse-dashboards/utils/dashboards';
 import { getCanPushToConfiguredBranch } from 'app/features/provisioning/components/defaults';
 import {
   RepoViewStatus,
@@ -18,67 +19,54 @@ import {
 } from 'app/features/provisioning/hooks/useGetResourceRepositoryView';
 import { isRootFolderUID } from 'app/features/search/constants';
 
-import { useCommitMessageTemplate } from '../../hooks/useCommitMessageTemplate';
-import { getJobRef, useResourceJob } from '../../hooks/useResourceJob';
-import { useSelectedItemParentUIDs } from '../../hooks/useSelectedItemParentUIDs';
 import { useSelectionRepoValidation } from '../../hooks/useSelectionRepoValidation';
-import { type MoveJobSpec } from '../../types/job';
-import { type CommitTemplateVars } from '../../utils/commitMessage';
-import { getCurrentCommitUser } from '../../utils/currentUser';
-import { getRequestRef, getWorkflowForRef } from '../../utils/workflow';
+import { withSavedByTrailer } from '../../utils/currentUser';
 import { ProvisionedFormGate } from '../ProvisionedFormGate';
 import { MoveActionAvailableTargetWarning } from '../Shared/MoveActionAvailableTargetWarning';
 import { ProvisioningAwareFolderPicker } from '../Shared/ProvisioningAwareFolderPicker';
 import { ResourceEditFormSharedFields } from '../Shared/ResourceEditFormSharedFields';
-import { ResourceJobStatus } from '../Shared/ResourceJobStatus';
 
+import { BulkActionJobStatus } from './BulkActionJobStatus';
+import { type MoveJobSpec, useBulkActionJob } from './useBulkActionJob';
 import {
   type BulkActionFormData,
   type BulkActionProvisionResourceProps,
   getBulkActionInitialValues,
-  getSelectedResourceCountSummary,
   getTargetFolderPathInRepo,
-  isSelectionAlreadyInFolder,
+  isSameFolderPath,
 } from './utils';
 
 interface FormProps extends BulkActionProvisionResourceProps {
   initialValues: BulkActionFormData;
   repository: RepositoryView;
   canPushToConfiguredBranch: boolean;
+  folderPath?: string;
 }
 
-function FormContent({ initialValues, selectedItems, repository, canPushToConfiguredBranch, onDismiss }: FormProps) {
+function FormContent({
+  initialValues,
+  selectedItems,
+  repository,
+  canPushToConfiguredBranch,
+  folderPath,
+  onDismiss,
+}: FormProps) {
+  // States
+  const [job, setJob] = useState<Job>();
   const [targetFolderUID, setTargetFolderUID] = useState<string | undefined>(undefined);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  // Captured at submit time so the success message matches the workflow the job used.
+  const submittedViaBranchWorkflow = useRef(false);
 
-  const { submitted, submit, isCreating } = useResourceJob({ repository });
-  const selectedItemParentUIDs = useSelectedItemParentUIDs(selectedItems);
+  // Hooks
+  const { createBulkJob, isLoading: isCreatingJob } = useBulkActionJob();
   const methods = useForm<BulkActionFormData>({ defaultValues: initialValues });
   const {
     handleSubmit,
     setError,
     clearErrors,
-    watch,
-    setValue,
-    formState: { errors, dirtyFields },
+    formState: { errors },
   } = methods;
-
-  const fallbackMessage = t('browse-dashboards.bulk-move-resources-form.default-commit-message', 'Move resources');
-  // Bulk operations span multiple resources, so `resourceKind` is omitted and `title` is a count
-  // summary rather than a single resource name.
-  const templateVars: CommitTemplateVars = {
-    action: 'move',
-    resourceID: '',
-    title: getSelectedResourceCountSummary(selectedItems),
-    ...getCurrentCommitUser(),
-  };
-  const { locked, message } = useCommitMessageTemplate({
-    repository,
-    vars: templateVars,
-    comment: watch('comment') ?? '',
-    isCommentDirty: Boolean(dirtyFields.comment),
-    setComment: (value) => setValue('comment', value, { shouldDirty: false }),
-    fallbackMessage,
-  });
 
   // Get target folder data
   const { data: targetFolder } = useGetFolderQuery(targetFolderUID ? { name: targetFolderUID } : skipToken);
@@ -95,10 +83,12 @@ function FormContent({ initialValues, selectedItems, repository, canPushToConfig
   };
 
   const handleSubmitForm = async (data: BulkActionFormData) => {
+    setHasSubmitted(true);
+
     // 1. Setup
     const { targetFolderPathInRepo, resources } = setupMoveOperation();
 
-    if (targetFolderUID === undefined || !targetFolderPathInRepo) {
+    if (!targetFolderPathInRepo) {
       setError('targetFolderUID', {
         type: 'manual',
         message: t(
@@ -106,10 +96,11 @@ function FormContent({ initialValues, selectedItems, repository, canPushToConfig
           'Target folder path is invalid or empty, please select again.'
         ),
       });
+      setHasSubmitted(false);
       return;
     }
 
-    if (isSelectionAlreadyInFolder(selectedItemParentUIDs, targetFolderUID)) {
+    if (isSameFolderPath(folderPath, targetFolderPathInRepo)) {
       setError('targetFolderUID', {
         type: 'manual',
         message: t(
@@ -117,40 +108,46 @@ function FormContent({ initialValues, selectedItems, repository, canPushToConfig
           'Selected resources are already in the target folder.'
         ),
       });
+      setHasSubmitted(false);
       return;
     }
 
-    const workflow = getWorkflowForRef(repository, data.ref);
     reportInteraction('grafana_provisioning_bulk_move_submitted', {
-      workflow,
+      workflow: data.workflow,
       repositoryName: repository.name ?? 'unknown',
       repositoryType: repository.type ?? 'unknown',
       resourceCount: resources.length,
     });
 
+    submittedViaBranchWorkflow.current = data.workflow === 'branch';
+
+    // Create the move job spec. The Grafana-saved-by trailer rides through
+    // JobSpec.Message to the resulting git commit.
     const jobSpec: MoveJobSpec = {
       action: 'move',
-      message,
+      message: withSavedByTrailer(
+        data.comment?.trim() || t('browse-dashboards.bulk-move-resources-form.default-commit-message', 'Move resources')
+      ),
       move: {
-        ref: getRequestRef(repository, data.ref),
+        ref: data.workflow === 'write' ? undefined : data.ref,
         targetPath: targetFolderPathInRepo,
         resources,
       },
     };
 
-    try {
-      await submit(jobSpec);
-    } catch (error) {
+    const result = await createBulkJob(repository, jobSpec);
+
+    if (result.success && result.job) {
+      setJob(result.job); // Store the job for tracking
+    } else if (!result.success && result.error) {
       getAppEvents().publish({
         type: AppEvents.alertError.name,
         payload: [
           t('browse-dashboards.bulk-move-resources-form.error-moving-resources', 'Error moving resources'),
-          extractErrorMessage(
-            error,
-            t('browse-dashboards.bulk-actions.error-generic', 'Unexpected error happened when creating job')
-          ),
+          result.error,
         ],
       });
+      setHasSubmitted(false);
     }
   };
 
@@ -158,15 +155,15 @@ function FormContent({ initialValues, selectedItems, repository, canPushToConfig
     <FormProvider {...methods}>
       <form onSubmit={handleSubmit(handleSubmitForm)}>
         <Stack direction="column" gap={2}>
-          {submitted ? (
-            <ResourceJobStatus
-              job={submitted.job}
+          {hasSubmitted && job ? (
+            <BulkActionJobStatus
+              job={job}
               jobType="move"
-              successTitle={
-                getJobRef(submitted.jobSpec)
-                  ? t('provisioning.bulk-action.success-title-branch', 'Requested changes were pushed to a branch')
-                  : t('browse-dashboards.bulk-move-resources-form.success-title', 'Resources moved successfully')
-              }
+              committedTitle={t(
+                'browse-dashboards.bulk-move-resources-form.success-title',
+                'Resources moved successfully'
+              )}
+              pushedToBranch={submittedViaBranchWorkflow.current}
             />
           ) : (
             <>
@@ -174,9 +171,9 @@ function FormContent({ initialValues, selectedItems, repository, canPushToConfig
               <AffectedFolderContents
                 selectedItems={selectedItems}
                 nonEmptyMessage={t('browse-dashboards.bulk-move-resources-form.folder-not-empty', '', {
-                  count: getSelectedUIDs(selectedItems, 'folder').length,
-                  defaultValue_one: 'Selected folder contains resources that will be moved with it',
-                  defaultValue_other: 'Selected folders contain resources that will be moved with them',
+                  count: getSelectedFolderUIDs(selectedItems).length,
+                  defaultValue_one: 'Selected folder contains other resources that will be moved with it',
+                  defaultValue_other: 'Selected folders contain other resources that will be moved with them',
                 })}
               />
               {/* Target folder selection */}
@@ -195,7 +192,7 @@ function FormContent({ initialValues, selectedItems, repository, canPushToConfig
                   repositoryName={repository.name}
                   // selectedItems.folder contains false entries from deselect ancestor propagation
                   // in setItemSelectionState reducer - filter to only truly-selected UIDs
-                  excludeUIDs={getSelectedUIDs(selectedItems, 'folder')}
+                  excludeUIDs={getSelectedFolderUIDs(selectedItems)}
                 />
               </Field>
               <ResourceEditFormSharedFields
@@ -204,16 +201,17 @@ function FormContent({ initialValues, selectedItems, repository, canPushToConfig
                 canPushToConfiguredBranch={canPushToConfiguredBranch}
                 repository={repository}
                 hiddenFields={['path']}
-                lockComment={locked}
-                commitMessage={message}
               />
 
               <Stack gap={2}>
-                <Button variant="secondary" fill="outline" onClick={onDismiss} disabled={isCreating}>
+                <Button variant="secondary" fill="outline" onClick={onDismiss} disabled={isCreatingJob}>
                   <Trans i18nKey="browse-dashboards.bulk-move-resources-form.button-cancel">Cancel</Trans>
                 </Button>
-                <Button type="submit" disabled={isCreating || targetFolderUID === undefined}>
-                  {isCreating
+                <Button
+                  type="submit"
+                  disabled={!!job || isCreatingJob || hasSubmitted || targetFolderUID === undefined}
+                >
+                  {isCreatingJob
                     ? t('browse-dashboards.bulk-move-resources-form.button-moving', 'Moving...')
                     : t('browse-dashboards.bulk-move-resources-form.button-move', 'Move')}
                 </Button>
@@ -237,11 +235,12 @@ export function BulkMoveProvisionedResource({ folderUid, selectedItems, onDismis
     resolvedRepoUID.current = selectedItemsRepoUID;
   }
 
-  const { repository, isReadOnlyRepo, isMissingRepo, isLoading, status } = useGetResourceRepositoryView({
+  const { repository, folder, isReadOnlyRepo, isMissingRepo, isLoading, status } = useGetResourceRepositoryView({
     folderName: isRootPage ? resolvedRepoUID.current : folderUid,
   });
 
   const canPushToConfiguredBranch = getCanPushToConfiguredBranch(repository);
+  const folderPath = folder?.metadata?.annotations?.[AnnoKeySourcePath] || '';
 
   const initialValues = getBulkActionInitialValues(repository, 'bulk-move');
 
@@ -259,6 +258,7 @@ export function BulkMoveProvisionedResource({ folderUid, selectedItems, onDismis
           initialValues={initialValues}
           repository={repository}
           canPushToConfiguredBranch={canPushToConfiguredBranch}
+          folderPath={isRootPage ? '/' : folderPath}
         />
       )}
     </ProvisionedFormGate>

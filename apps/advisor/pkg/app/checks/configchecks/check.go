@@ -4,13 +4,7 @@ import (
 	"context"
 
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checks"
-	"github.com/grafana/grafana/apps/advisor/pkg/translations"
 	"github.com/grafana/grafana/pkg/setting"
-)
-
-const (
-	CheckID              = "config"
-	SecurityConfigStepID = "security_config"
 )
 
 var _ checks.Check = (*check)(nil)
@@ -26,11 +20,11 @@ func New(cfg *setting.Cfg) checks.Check {
 }
 
 func (c *check) ID() string {
-	return CheckID
+	return "config"
 }
 
 func (c *check) Name() string {
-	return translations.CheckName(CheckID)
+	return "config setting"
 }
 
 func (c *check) Items(ctx context.Context) ([]any, error) {

@@ -4,7 +4,6 @@ import { setScopes, setupScopeRoutes } from '../utils/scope-helpers';
 import { testScopes } from '../utils/scopes';
 
 import {
-  expandAdHocFilters,
   getAdHocFilterOptionValues,
   getAdHocFilterPills,
   getAdHocFilterRestoreButton,
@@ -22,11 +21,8 @@ test.use({
   featureToggles: {
     scopeFilters: true,
     groupByVariable: true,
-  },
-  openFeature: {
-    flags: {
-      reloadDashboardsOnParamsChange: true,
-    },
+    reloadDashboardsOnParamsChange: true,
+    dashboardUnifiedDrilldownControls: false,
   },
 });
 
@@ -53,7 +49,10 @@ test.describe(
 
         expect(await adHocFilterPills.count()).toBe(2);
 
-        const adHocVariable = getAdhocFiltersInput(dashboardPage, selectors);
+        const adHocVariable = dashboardPage
+          .getByGrafanaSelector(selectors.pages.Dashboard.SubMenu.submenuItemLabels('adHoc'))
+          .locator('..')
+          .locator('input');
 
         const labelsResponsePromise = page.waitForResponse(apiMocks.labels);
         await adHocVariable.click();
@@ -155,7 +154,7 @@ test.describe(
         const defaultDashboardFilter = adHocFilterPills.first();
         const pillText = await defaultDashboardFilter.textContent();
 
-        const adHocVariable = getAdhocFiltersInput(dashboardPage, selectors);
+        const adHocVariable = getAdhocFiltersInput(dashboardPage, selectors).first();
 
         await defaultDashboardFilter.click();
         await adHocVariable.click();
@@ -181,13 +180,12 @@ test.describe(
 
         await expect(scopesSelectorInput).toHaveAttribute('data-value', /.+/);
 
-        await expandAdHocFilters(page);
-        await expect(adHocFilterPills).toHaveCount(3);
+        expect(await adHocFilterPills.count()).toBe(3);
 
         const defaultDashboardFilter = adHocFilterPills.first();
         const pillText = await defaultDashboardFilter.textContent();
 
-        const adHocVariable = getAdhocFiltersInput(dashboardPage, selectors);
+        const adHocVariable = getAdhocFiltersInput(dashboardPage, selectors).first();
 
         await defaultDashboardFilter.click();
         await adHocVariable.click();

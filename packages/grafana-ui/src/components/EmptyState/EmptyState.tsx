@@ -1,6 +1,7 @@
 import { css } from '@emotion/css';
 import { type AriaRole, type ReactNode } from 'react';
 import * as React from 'react';
+import SVG from 'react-inlinesvg';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 
@@ -10,8 +11,8 @@ import { Stack } from '../Layout/Stack/Stack';
 import { Text } from '../Text/Text';
 
 import { GrotCTA } from './GrotCTA/GrotCTA';
-import { GrotCompleted } from './GrotCompleted/GrotCompleted';
 import { GrotNotFound } from './GrotNotFound/GrotNotFound';
+import GrotCompleted from './grot-completed.svg';
 
 interface Props {
   /**
@@ -52,7 +53,7 @@ export const EmptyState = ({
   role,
 }: React.PropsWithChildren<Props>) => {
   const styles = useStyles2(getStyles);
-  const imageToShow = image ?? getDefaultImageForVariant(variant, styles.image);
+  const imageToShow = image ?? getDefaultImageForVariant(variant);
 
   return (
     <Box paddingY={4} display="flex" direction="column" alignItems="center" role={role}>
@@ -74,16 +75,17 @@ export const EmptyState = ({
   );
 };
 
-function getDefaultImageForVariant(variant: Props['variant'], className?: string) {
+function getDefaultImageForVariant(variant: Props['variant']) {
   switch (variant) {
     case 'call-to-action': {
-      return <GrotCTA width={300} className={className} />;
+      return <GrotCTA width={300} />;
     }
     case 'not-found': {
-      return <GrotNotFound width={300} className={className} />;
+      return <GrotNotFound width={300} />;
     }
     case 'completed': {
-      return <GrotCompleted width={300} className={className} />;
+      // @ts-expect-error react-inlinesvg@4.3.0 return type includes bigint, which isn't in @types/react@18's ReactNode. Remove when we update @types/react.
+      return <SVG src={GrotCompleted} width={300} />;
     }
     default: {
       throw new Error(`Unknown variant: ${variant}`);
@@ -98,8 +100,5 @@ const getStyles = (theme: GrafanaTheme2) => ({
     alignItems: 'center',
     gap: theme.spacing(4),
     maxWidth: '600px',
-  }),
-  image: css({
-    maxWidth: '100%',
   }),
 });

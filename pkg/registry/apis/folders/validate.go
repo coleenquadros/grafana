@@ -2,12 +2,10 @@ package folders
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
-	"go.opentelemetry.io/otel/trace"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -21,7 +19,6 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/folder"
@@ -78,28 +75,7 @@ func validateOwnerReferencesOnManagedFolder(obj *folders.Folder, old *folders.Fo
 	return nil
 }
 
-// the k6 app manages its own subfolders through a service account, so only
-// other identities are kept out of the k6 tree (same rule as k6 visibility)
-func isServiceAccount(ctx context.Context) bool {
-	user, err := identity.GetRequester(ctx)
-	return err == nil && user.IsIdentityType(authlib.TypeServiceAccount)
-}
-
-// hasK6Ancestor checks the whole chain, not just the immediate parent: folders
-// created under k6 before it was restricted must not become parents themselves.
-func hasK6Ancestor(info *folders.FolderInfoList, self string) bool {
-	if info == nil {
-		return false
-	}
-	for _, item := range info.Items {
-		if item.Name == accesscontrol.K6FolderUID && item.Name != self {
-			return true
-		}
-	}
-	return false
-}
-
-func validateOnCreate(ctx context.Context, f *folders.Folder, getter parentsGetter, maxDepth int, dryRun bool) error {
+func validateOnCreate(ctx context.Context, f *folders.Folder, getter parentsGetter, maxDepth int) error {
 	id := f.Name
 
 	if slices.Contains([]string{
@@ -136,12 +112,6 @@ func validateOnCreate(ctx context.Context, f *folders.Folder, getter parentsGett
 	}
 
 	parentName := meta.GetFolder()
-
-	// checked before resolving the tree so it also rejects a k6 parent we cannot read
-	if parentName == accesscontrol.K6FolderUID && !isServiceAccount(ctx) {
-		return folder.ErrFolderCannotBeCreatedInK6.Errorf("folders may not be created in the k6 project")
-	}
-
 	if folder.IsRootFolderUID(parentName) {
 		return nil // OK, we do not need to validate the tree
 	}
@@ -153,21 +123,7 @@ func validateOnCreate(ctx context.Context, f *folders.Folder, getter parentsGett
 	// note: `parents` will include itself as the last item
 	parents, err := getter(ctx, f)
 	if err != nil {
-		return err
-	}
-
-	// Git Sync previews use dry-run creates with parents that may only exist
-	// on a repository branch. Require only the immediate parent when persisting;
-	// an inaccessible ancestor above it must not block folder creation.
-	if !dryRun && len(parents.Items) >= 2 {
-		parent := parents.Items[len(parents.Items)-2]
-		if parent.Detached {
-			return folder.ErrBadRequest.Errorf("cannot create folder under missing or unreadable parent %s", parent.Name)
-		}
-	}
-
-	if hasK6Ancestor(parents, f.Name) && !isServiceAccount(ctx) {
-		return folder.ErrFolderCannotBeCreatedInK6.Errorf("folders may not be created in the k6 project")
+		return fmt.Errorf("unable to create folder inside parent: %w", err)
 	}
 
 	// Can not create a folder that will be too deep.
@@ -207,7 +163,7 @@ func validateOnUpdate(ctx context.Context,
 		return folder.ErrNameExists.Errorf("a folder with that name already exists")
 	}
 
-	if folder.ToLegacyFolderUID(folderObj.GetFolder()) == folder.ToLegacyFolderUID(oldFolder.GetFolder()) {
+	if folderObj.GetFolder() == oldFolder.GetFolder() {
 		return nil
 	}
 
@@ -224,17 +180,6 @@ func validateOnUpdate(ctx context.Context,
 		return folder.ErrFolderCannotBeMovedToK6.Errorf("k6 project may not be moved")
 	}
 
-	// k6 folders stay together, so folders under k6 may not be moved out either
-	if !folder.IsRootFolderUID(oldFolder.GetFolder()) {
-		oldInfo, err := parents(ctx, old)
-		if err != nil {
-			return err
-		}
-		if hasK6Ancestor(oldInfo, obj.Name) {
-			return folder.ErrBadRequest.Errorf("k6 project may not be moved")
-		}
-	}
-
 	if err := checkMoveAccess(ctx, obj.Namespace, obj.Name, oldFolder.GetFolder(), newParent, accessClient); err != nil {
 		return err
 	}
@@ -247,9 +192,14 @@ func validateOnUpdate(ctx context.Context,
 		return nil
 	}
 
+	// folder cannot be moved into the k6 folder
+	if newParent == accesscontrol.K6FolderUID {
+		return folder.ErrFolderCannotBeMovedToK6.Errorf("k6 project may not be moved")
+	}
+
 	parentObj, err := getter.Get(ctx, newParent, &metav1.GetOptions{})
 	if err != nil {
-		return sanitizedBackendError(ctx, "moveTargetLookup", err)
+		return fmt.Errorf("move target not found %w", err)
 	}
 	parent, ok := parentObj.(*folders.Folder)
 	if !ok {
@@ -258,11 +208,6 @@ func validateOnUpdate(ctx context.Context,
 	info, err := parents(ctx, parent)
 	if err != nil {
 		return err
-	}
-
-	// nothing may be moved into the k6 tree, at any depth
-	if hasK6Ancestor(info, obj.Name) {
-		return folder.ErrFolderCannotBeMovedToK6.Errorf("k6 project may not be moved")
 	}
 
 	// Check that the folder being moved is not an ancestor of the target parent.
@@ -297,37 +242,14 @@ func validateOnUpdate(ctx context.Context,
 	return checkSubtreeDepth(ctx, searcher, obj.Namespace, obj.Name, allowedDepth, maxDepth)
 }
 
-// folderTier is the Viewer/Editor/Admin level a user holds on a folder.
-// Comparing tiers across the move catches role-level escalations without
-// firing on per-verb churn.
+// folderTier (declared in sub_access.go) is the Viewer/Editor/Admin level used
+// by the /access subresource. Comparing tiers across the move catches
+// role-level escalations without firing on per-verb churn.
 //
 // Only the folder tier is compared. Built-in roles bundle dashboard, library
 // panel, alert, and annotation actions with the folder tier, so a folder-tier
 // jump catches them transitively. Custom roles that grant sub-resource
 // actions directly at folder scope without folder access are not caught here.
-type folderTier int
-
-const (
-	tierNone folderTier = iota
-	tierViewer
-	tierEditor
-	tierAdmin
-)
-
-// resolveTier picks the highest tier the user qualifies for. Highest match
-// wins: setPermissions → Admin; create/update/delete → Editor; get → Viewer.
-func resolveTier(allowed map[string]bool) folderTier {
-	switch {
-	case allowed["setperms"]:
-		return tierAdmin
-	case allowed["create"] || allowed["update"] || allowed["delete"]:
-		return tierEditor
-	case allowed["get"]:
-		return tierViewer
-	default:
-		return tierNone
-	}
-}
 
 // tierProbes are the verbs we ask Zanzana about to resolve a tier. setperms
 // signals Admin, the Editor verbs (create/update/delete) collectively signal
@@ -362,11 +284,10 @@ func checkMoveAccess(
 
 	folderGVR := folders.FolderResourceInfo.GroupVersionResource()
 
-	// Separators must keep correlation IDs within OpenFGA's regex pattern ^[\w\d-]{1,36}$
 	const (
 		writeDestKey    = "writeDest"
-		newFolderPrefix = "newFolder-"
-		oldFolderPrefix = "oldFolder-"
+		newFolderPrefix = "newFolder|"
+		oldFolderPrefix = "oldFolder|"
 	)
 
 	checks := make([]authlib.BatchCheckItem, 0, 1+2*len(tierProbes))
@@ -407,7 +328,7 @@ func checkMoveAccess(
 		Checks:    checks,
 	})
 	if err != nil {
-		return sanitizedBackendError(ctx, "moveAuthorization", err)
+		return err
 	}
 
 	writeRes, ok := batchResp.Results[writeDestKey]
@@ -415,7 +336,7 @@ func checkMoveAccess(
 		return fmt.Errorf("access check returned no result for destination write")
 	}
 	if writeRes.Error != nil {
-		return sanitizedBackendError(ctx, "moveDestinationAuthorization", writeRes.Error)
+		return writeRes.Error
 	}
 	if !writeRes.Allowed {
 		destLabel := newParentUID
@@ -436,10 +357,10 @@ func checkMoveAccess(
 			return fmt.Errorf("access escalation check returned no result for verb %q", p.verb)
 		}
 		if nf.Error != nil {
-			return sanitizedBackendError(ctx, "moveDestinationEscalationCheck", nf.Error)
+			return nf.Error
 		}
 		if of.Error != nil {
-			return sanitizedBackendError(ctx, "moveSourceEscalationCheck", of.Error)
+			return of.Error
 		}
 		newFolder[p.suffix] = nf.Allowed
 		oldFolder[p.suffix] = of.Allowed
@@ -513,7 +434,7 @@ func checkSubtreeDepthBatched(ctx context.Context, searcher resourcepb.ResourceI
 		var children []string
 		children, hasMore, err = getChildrenBatch(ctx, searcher, namespace, parentUIDs, pageSize, offset)
 		if err != nil {
-			return err
+			return fmt.Errorf("failed to get children: %w", err)
 		}
 
 		if len(children) == 0 {
@@ -558,33 +479,31 @@ func getChildrenBatch(ctx context.Context, searcher resourcepb.ResourceIndexClie
 				Values:   parentUIDs,
 			}},
 		},
-		Fields:       []string{resource.SEARCH_FIELD_NAME},
-		Limit:        limit,
-		Offset:       offset,
-		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+		Limit:  limit,
+		Offset: offset,
 	})
-	if err := resource.StatusErrorFromResponse(resp.GetError(), err); err != nil {
-		backendLogger.FromContext(ctx).Error("Failed to search folders", "operation", "subtreeSearch", "namespace", namespace, "parents", parentUIDs, "error", err)
-		public := backendStatusError(err)
-		return nil, false, &public
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to search folders: %w", err)
 	}
 
-	rows, err := decodeSearchRows(resp)
-	if err != nil {
-		return nil, false, sanitizedBackendError(ctx, "subtreeSearchDecode", fmt.Errorf("failed to decode folder search results: %w", err))
+	if resp.Error != nil {
+		return nil, false, fmt.Errorf("search error: %s", resp.Error.Message)
 	}
-	if len(rows) == 0 {
+
+	if resp.Results == nil || len(resp.Results.Rows) == 0 {
 		return nil, false, nil
 	}
 
-	children := make([]string, 0, len(rows))
-	for _, row := range rows {
-		children = append(children, row.key.Name)
+	children := make([]string, 0, len(resp.Results.Rows))
+	for _, row := range resp.Results.Rows {
+		if row.Key != nil {
+			children = append(children, row.Key.Name)
+		}
 	}
 
 	// The bleve Search path populates TotalHits but not Results.NextPageToken, so
 	// pagination must be driven off TotalHits + offset rather than the token.
-	hasMore := resp.GetResults().GetNextPageToken() != "" || offset+int64(len(rows)) < resp.TotalHits
+	hasMore := resp.Results.NextPageToken != "" || offset+int64(len(resp.Results.Rows)) < resp.TotalHits
 	return children, hasMore, nil
 }
 
@@ -596,10 +515,10 @@ func validateOnDelete(ctx context.Context,
 ) error {
 	// Non-empty folder delete is opt-in via gracePeriodSeconds=0 when kubernetesFolderCascadeDelete
 	// is enabled (same pattern as dashboard delete validation). This only bypasses the empty-folder
-	// check; the cascade in Delete then removes the subtree.
+	// check; until cascade reconciliation runs, child resources are left orphaned.
 	if cascadeDeleteEnabled && forceDeleteFromDeleteOptions(deleteOptions) {
 		logging.FromContext(ctx).Warn(
-			"folder force-delete bypassing empty check; its subtree (child folders and dashboards) will be cascade-deleted, along with alert rules and library elements when running in-process (monolith)",
+			"folder force-delete bypassing empty check; cascade deletion is not yet wired up so sub-folders, dashboards, alert rules, and library elements under this folder will be orphaned. This is a temporary state during the cascade delete rollout.",
 			"folder", f.Name,
 			"namespace", f.Namespace,
 		)
@@ -607,18 +526,19 @@ func validateOnDelete(ctx context.Context,
 	}
 
 	resp, err := searcher.GetStats(ctx, &resourcepb.ResourceStatsRequest{Namespace: f.Namespace, Kinds: countedKinds, Folder: []string{f.Name}})
-	rawErr, publicErr := countStatsErrors(resp.GetError(), err, true)
-	if rawErr == nil && resp.Stats == nil {
-		rawErr = errors.New("count response did not include stats")
-		publicErr = countFailedError(rawErr, true)
-	}
-	if rawErr != nil {
-		_ = tracing.Error(trace.SpanFromContext(ctx), rawErr)
-		logging.FromContext(ctx).Error("Could not verify if folder is empty", "namespace", f.Namespace, "folder", f.Name, "error", rawErr)
-		return publicErr
+	if err != nil {
+		return err
 	}
 
-	allowedResourceTypes := []string{"alertrules", "recordingrules", "dashboards", "library_elements", "librarypanels", "folders", "variables"}
+	if resp != nil && resp.Error != nil {
+		return fmt.Errorf("could not verify if folder is empty: %v", resp.Error)
+	}
+
+	if resp.Stats == nil {
+		return fmt.Errorf("could not verify if folder is empty: %v", resp.Error)
+	}
+
+	allowedResourceTypes := []string{"alertrules", "dashboards", "library_elements", "folders"}
 
 	for _, v := range resp.Stats {
 		if slices.Contains(allowedResourceTypes, v.Resource) && v.Count > 0 {

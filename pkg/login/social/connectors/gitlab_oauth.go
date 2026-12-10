@@ -12,13 +12,13 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/infra/remotecache"
 	"github.com/grafana/grafana/pkg/login/social"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 	ssoModels "github.com/grafana/grafana/pkg/services/ssosettings/models"
 	"github.com/grafana/grafana/pkg/services/ssosettings/validation"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 const (
@@ -53,21 +53,14 @@ type userData struct {
 	raw           []byte
 }
 
-func NewGitLabProvider(ctx context.Context, info *social.OAuthInfo, cfgProvider configprovider.ConfigProvider, orgRoleMapper *OrgRoleMapper, ssoSettings ssosettings.Service, features featuremgmt.FeatureToggles, cache remotecache.CacheStorage) (*SocialGitlab, error) {
-	base, err := newSocialBaseWithCache(social.GitlabProviderName, ctx, orgRoleMapper, info, features, cfgProvider, cache)
-	if err != nil {
-		return nil, err
-	}
-
+func NewGitLabProvider(info *social.OAuthInfo, cfg *setting.Cfg, orgRoleMapper *OrgRoleMapper, ssoSettings ssosettings.Service, features featuremgmt.FeatureToggles, cache remotecache.CacheStorage) *SocialGitlab {
 	provider := &SocialGitlab{
-		SocialBase: base,
+		SocialBase: newSocialBaseWithCache(social.GitlabProviderName, orgRoleMapper, info, features, cfg, cache),
 	}
 
-	if ssoSettings != nil {
-		ssoSettings.RegisterReloadable(social.GitlabProviderName, provider)
-	}
+	ssoSettings.RegisterReloadable(social.GitlabProviderName, provider)
 
-	return provider, nil
+	return provider
 }
 
 func (s *SocialGitlab) Validate(ctx context.Context, newSettings ssoModels.SSOSettings, oldSettings ssoModels.SSOSettings, requester identity.Requester) error {
@@ -107,9 +100,7 @@ func (s *SocialGitlab) Reload(ctx context.Context, settings ssoModels.SSOSetting
 	s.reloadMutex.Lock()
 	defer s.reloadMutex.Unlock()
 
-	if err := s.updateInfo(ctx, social.GitlabProviderName, newInfo); err != nil {
-		return err
-	}
+	s.updateInfo(ctx, social.GitlabProviderName, newInfo)
 
 	return nil
 }
@@ -129,20 +120,19 @@ func (s *SocialGitlab) getGroups(ctx context.Context, client *http.Client) []str
 
 // getGroupsPage returns groups and link to the next page if response is paginated
 func (s *SocialGitlab) getGroupsPage(ctx context.Context, client *http.Client, nextPage int) ([]string, *int) {
-	logger := s.log.FromContext(ctx)
 	type Group struct {
 		FullPath string `json:"full_path"`
 	}
 
 	groupURL, err := url.JoinPath(s.info.ApiUrl, "/groups")
 	if err != nil {
-		logger.Error("Error joining GitLab API URL", "err", err)
+		s.log.Error("Error joining GitLab API URL", "err", err)
 		return nil, nil
 	}
 
 	parsedUrl, err := url.Parse(groupURL)
 	if err != nil {
-		logger.Error("Error parsing GitLab API URL", "err", err)
+		s.log.Error("Error parsing GitLab API URL", "err", err)
 		return nil, nil
 	}
 
@@ -154,7 +144,7 @@ func (s *SocialGitlab) getGroupsPage(ctx context.Context, client *http.Client, n
 
 	response, err := s.httpGet(ctx, client, parsedUrl.String())
 	if err != nil {
-		logger.Error("Error getting groups from GitLab API", "err", err)
+		s.log.Error("Error getting groups from GitLab API", "err", err)
 		return nil, nil
 	}
 
@@ -163,7 +153,7 @@ func (s *SocialGitlab) getGroupsPage(ctx context.Context, client *http.Client, n
 	if respSizeString != "" {
 		foundSize, err := strconv.Atoi(respSizeString)
 		if err != nil {
-			logger.Warn("Error parsing X-Total header from GitLab API", "err", err)
+			s.log.Warn("Error parsing X-Total header from GitLab API", "err", err)
 		} else {
 			respSize = foundSize
 		}
@@ -171,7 +161,7 @@ func (s *SocialGitlab) getGroupsPage(ctx context.Context, client *http.Client, n
 
 	groups := make([]Group, 0, respSize)
 	if err := json.Unmarshal(response.Body, &groups); err != nil {
-		logger.Error("Error parsing JSON from GitLab API", "err", err)
+		s.log.Error("Error parsing JSON from GitLab API", "err", err)
 		return nil, nil
 	}
 
@@ -185,7 +175,7 @@ func (s *SocialGitlab) getGroupsPage(ctx context.Context, client *http.Client, n
 	if nextString != "" {
 		foundNext, err := strconv.Atoi(nextString)
 		if err != nil {
-			logger.Warn("Error parsing X-Next-Page header from GitLab API", "err", err)
+			s.log.Warn("Error parsing X-Next-Page header from GitLab API", "err", err)
 		} else {
 			next = &foundNext
 		}
@@ -195,7 +185,6 @@ func (s *SocialGitlab) getGroupsPage(ctx context.Context, client *http.Client, n
 }
 
 func (s *SocialGitlab) UserInfo(ctx context.Context, client *http.Client, token *oauth2.Token) (*social.BasicUserInfo, error) {
-	logger := s.log.FromContext(ctx)
 	s.reloadMutex.RLock()
 	defer s.reloadMutex.RUnlock()
 
@@ -222,23 +211,20 @@ func (s *SocialGitlab) UserInfo(ctx context.Context, client *http.Client, token 
 	}
 
 	if s.info.AllowAssignGrafanaAdmin && s.info.SkipOrgRoleSync {
-		logger.Debug("AllowAssignGrafanaAdmin and skipOrgRoleSync are both set, Grafana Admin role will not be synced, consider setting one or the other")
+		s.log.Debug("AllowAssignGrafanaAdmin and skipOrgRoleSync are both set, Grafana Admin role will not be synced, consider setting one or the other")
 	}
 
 	if !s.info.SkipOrgRoleSync {
 		directlyMappedRole, grafanaAdmin, err := s.extractRoleAndAdminOptional(data.raw, userInfo.Groups)
 		if err != nil {
-			logger.Warn("Failed to extract role", "err", err)
+			s.log.Warn("Failed to extract role", "err", err)
 		}
 
 		if s.info.AllowAssignGrafanaAdmin {
 			userInfo.IsGrafanaAdmin = &grafanaAdmin
 		}
 
-		userInfo.OrgRoles, err = s.orgRoleMapper.MapOrgRolesContext(ctx, s.orgMappingCfg, userInfo.Groups, directlyMappedRole)
-		if err != nil {
-			return nil, fmt.Errorf("map organization roles: %w", err)
-		}
+		userInfo.OrgRoles = s.orgRoleMapper.MapOrgRoles(s.orgMappingCfg, userInfo.Groups, directlyMappedRole)
 		if s.info.RoleAttributeStrict && len(userInfo.OrgRoles) == 0 {
 			return nil, errRoleAttributeStrictViolation.Errorf("could not evaluate any valid roles using IdP provided data")
 		}
@@ -280,26 +266,25 @@ func (s *SocialGitlab) extractFromAPI(ctx context.Context, client *http.Client, 
 		raw:    response.Body,
 	}
 
-	if s.isDev(ctx) {
-		s.log.FromContext(ctx).Debug("Resolved ID", "data", fmt.Sprintf("%+v", idData))
+	if s.cfg.Env == setting.Dev {
+		s.log.Debug("Resolved ID", "data", fmt.Sprintf("%+v", idData))
 	}
 
 	return idData, nil
 }
 
 func (s *SocialGitlab) extractFromToken(ctx context.Context, client *http.Client, token *oauth2.Token) (*userData, error) {
-	logger := s.log.FromContext(ctx)
-	logger.Debug("Extracting user info from OAuth token")
+	s.log.Debug("Extracting user info from OAuth token")
 
 	idToken := token.Extra("id_token")
 	if idToken == nil {
-		logger.Debug("No id_token found, defaulting to API access")
+		s.log.Debug("No id_token found, defaulting to API access")
 		return nil, nil
 	}
 
 	idTokenString, ok := idToken.(string)
 	if !ok {
-		logger.Warn("ID token is not a string")
+		s.log.Warn("ID token is not a string")
 		return nil, nil
 	}
 
@@ -310,22 +295,22 @@ func (s *SocialGitlab) extractFromToken(ctx context.Context, client *http.Client
 	if s.info.ValidateIDToken && s.info.JwkSetURL != "" {
 		rawJSON, err = s.validateIDTokenSignature(ctx, http.DefaultClient, idTokenString, s.info.JwkSetURL)
 		if err != nil {
-			logger.Warn("Error validating ID token signature", "error", err)
+			s.log.Warn("Error validating ID token signature", "error", err)
 			return nil, err
 		}
 	} else {
 		// Otherwise, just extract the payload without signature validation
 		rawJSON, err = s.retrieveRawJWTPayload(idTokenString)
 		if err != nil {
-			logger.Warn("Error retrieving id_token", "error", err)
+			s.log.Warn("Error retrieving id_token", "error", err)
 			return nil, nil
 		}
 	}
 
-	logger.Debug("Received id_token", "raw_json", string(rawJSON))
+	s.log.Debug("Received id_token", "raw_json", string(rawJSON))
 	var data userData
 	if err := json.Unmarshal(rawJSON, &data); err != nil {
-		logger.Warn("Error decoding id_token JSON", "raw_json", string(rawJSON), "error", err)
+		s.log.Warn("Error decoding id_token JSON", "raw_json", string(rawJSON), "error", err)
 		return nil, nil
 	}
 
@@ -336,16 +321,16 @@ func (s *SocialGitlab) extractFromToken(ctx context.Context, client *http.Client
 
 	userInfo, err := s.retrieveUserInfo(ctx, client)
 	if err != nil {
-		logger.Warn("Error retrieving groups from userinfo. Using only token provided groups", "error", err)
+		s.log.Warn("Error retrieving groups from userinfo. Using only token provided groups", "error", err)
 	} else {
-		logger.Debug("Retrieved groups from userinfo", "sub", userInfo.Sub,
+		s.log.Debug("Retrieved groups from userinfo", "sub", userInfo.Sub,
 			"original_groups", data.Groups, "groups", userInfo.Groups)
 		data.Groups = userInfo.Groups
 	}
 
 	data.raw = rawJSON
 
-	logger.Debug("Resolved user data", "data", fmt.Sprintf("%+v", data))
+	s.log.Debug("Resolved user data", "data", fmt.Sprintf("%+v", data))
 	return &data, nil
 }
 

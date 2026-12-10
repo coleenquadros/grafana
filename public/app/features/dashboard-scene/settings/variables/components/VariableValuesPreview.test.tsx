@@ -15,14 +15,14 @@ function renderPreview(props: VariableValuesPreviewProps) {
         // the <InteractiveTable /> is wrapped in a div because it does not allow a data-testid attribute
         within(
           renderResult.getByTestId(selectors.pages.Dashboard.Settings.Variables.Edit.CustomVariable.previewTable)
-        ).findByRole<HTMLTableElement>('table'),
+        ).getByRole('table') as HTMLTableElement,
     },
   };
 }
 
 describe('VariableValuesPreview', () => {
   describe('multiple properties preview', () => {
-    test('renders the options in a table', async () => {
+    test('renders the options in a table', () => {
       const options: VariableValueOption[] = [
         { label: 'Development', value: 'dev', properties: { region: 'eu' } },
         { label: 'Production', value: 'prod', properties: { region: 'us' } },
@@ -30,7 +30,7 @@ describe('VariableValuesPreview', () => {
       ];
       const { elements } = renderPreview({ options, staticOptions: [] });
 
-      const table = await elements.multiPropsPreviewTable();
+      const table = elements.multiPropsPreviewTable();
 
       const expectedHeaders = ['value', 'text', 'region'];
       const headerCells = within(table).getAllByRole('columnheader');
@@ -55,7 +55,7 @@ describe('VariableValuesPreview', () => {
     });
 
     describe('if several options have the same value', () => {
-      test('renders properly all the options in a table', async () => {
+      test('renders properly all the options in a table', () => {
         const options: VariableValueOption[] = [
           { label: 'Development', value: 'env', properties: { region: 'eu' } },
           { label: 'Production', value: 'env', properties: { region: 'us' } },
@@ -63,7 +63,7 @@ describe('VariableValuesPreview', () => {
         ];
         const { elements } = renderPreview({ options, staticOptions: [] });
 
-        const table = await elements.multiPropsPreviewTable();
+        const table = elements.multiPropsPreviewTable();
 
         const expectedHeaders = ['value', 'text', 'region'];
         const headerCells = within(table).getAllByRole('columnheader');

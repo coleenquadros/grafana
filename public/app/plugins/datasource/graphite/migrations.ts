@@ -1,16 +1,6 @@
 type LegacyAnnotation = {
   target?: string;
-  tags?: string | string[];
-};
-
-// legacy annotations stored tags as a space-separated string, but Grafana's annotation model
-// uses string[] (AnnotationEvent.tags), so both shapes reach this migration
-const migrateLegacyTags = (tags: LegacyAnnotation['tags']): string[] => {
-  if (Array.isArray(tags)) {
-    return tags.filter(Boolean).map(String);
-  }
-
-  return (typeof tags === 'string' ? tags : '').split(' ').filter(Boolean);
+  tags?: string;
 };
 
 // this becomes the target in the migrated annotations
@@ -27,7 +17,7 @@ const migrateLegacyAnnotation = (json: LegacyAnnotation) => {
   // return the tags annotation
   return {
     queryType: 'tags',
-    tags: migrateLegacyTags(json.tags),
+    tags: (json.tags || '').split(' '),
     fromAnnotations: true,
   };
 };

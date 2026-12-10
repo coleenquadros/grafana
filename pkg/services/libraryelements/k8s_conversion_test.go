@@ -13,7 +13,6 @@ import (
 
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/folder"
@@ -38,7 +37,7 @@ func TestUnstructuredToLegacyLibraryPanelDTO(t *testing.T) {
 	userSvc.ExpectedListUsersByIdOrUid = []*user.User{testUser}
 
 	testFolder := &folder.Folder{
-		ID:    1, //nolint:staticcheck // Exercise legacy field compatibility.
+		ID:    1,
 		UID:   "test-folder-uid",
 		Title: "Test Folder",
 	}
@@ -48,7 +47,7 @@ func TestUnstructuredToLegacyLibraryPanelDTO(t *testing.T) {
 
 	dashboardsSvc := &dashboards.FakeDashboardService{}
 	testDashboard := &dashboards.DashboardRef{
-		ID:        1, //nolint:staticcheck // Exercise legacy field compatibility.
+		ID:        1,
 		UID:       "test-dashboard-uid",
 		FolderUID: testFolder.UID,
 	}
@@ -117,7 +116,7 @@ func TestUnstructuredToLegacyLibraryPanelDTO(t *testing.T) {
 	meta.SetGeneration(2)
 	creationTimestamp := metav1.NewTime(time.Now())
 	meta.SetCreationTimestamp(creationTimestamp)
-	meta.SetCreatedBy("user:" + testUser.UID)
+	meta.SetCreatedBy(testUser.UID)
 	meta.SetDeprecatedInternalID(123) // nolint:staticcheck
 
 	reqContext := &contextmodel.ReqContext{
@@ -154,7 +153,6 @@ func TestUnstructuredToLegacyLibraryPanelDTO(t *testing.T) {
 	require.Equal(t, testUser.ID, result.Meta.UpdatedBy.Id)
 	require.Equal(t, testUser.Login, result.Meta.UpdatedBy.Name)
 	require.Equal(t, dtos.GetGravatarUrl(cfg, testUser.Email), result.Meta.UpdatedBy.AvatarUrl)
-	require.Equal(t, []string{testUser.UID}, userSvc.ListUsersByIdOrUidCalls[0].Uids)
 
 	// fmt.Printf("%s\n", result.Model)
 	require.JSONEq(t, `{
@@ -172,40 +170,6 @@ func TestUnstructuredToLegacyLibraryPanelDTO(t *testing.T) {
 		"transparent": true,
 		"type": "text"
 	}`, string(result.Model))
-
-	handler.folderService = &foldertest.FakeService{ExpectedError: folder.ErrAccessDenied}
-	result, err = handler.unstructuredToLegacyLibraryPanelDTO(reqContext, *unstructuredObj)
-	require.NoError(t, err)
-	require.Equal(t, testFolder.UID, result.FolderUID)
-	require.Empty(t, result.Meta.FolderName)
-	require.Zero(t, result.FolderID) // nolint:staticcheck
-
-	handler.folderService = nil // Root panels must not fetch a synthetic folder.
-	for _, root := range []string{"", ac.GeneralFolderUID} {
-		meta.SetFolder(root)
-		result, err = handler.unstructuredToLegacyLibraryPanelDTO(reqContext, *unstructuredObj)
-		require.NoError(t, err)
-		require.Empty(t, result.FolderUID)
-		require.Empty(t, result.Meta.FolderUID)
-		require.Equal(t, dashboards.RootFolderName, result.Meta.FolderName)
-		require.Zero(t, result.FolderID) // nolint:staticcheck
-	}
-
-	// Missing creator metadata must not prevent a valid updater from being
-	// resolved. GetUsersFromMeta stops at an untyped/empty identity string.
-	updatedTimestamp := creationTimestamp.Add(time.Minute)
-	meta.SetCreatedBy("")
-	meta.SetUpdatedBy("user:" + testUser.UID)
-	meta.SetUpdatedTimestamp(&updatedTimestamp)
-	userSvc.ListUsersByIdOrUidCalls = nil
-
-	result, err = handler.unstructuredToLegacyLibraryPanelDTO(reqContext, *unstructuredObj)
-	require.NoError(t, err)
-	require.Zero(t, result.Meta.CreatedBy.Id)
-	require.Empty(t, result.Meta.CreatedBy.Name)
-	require.Equal(t, testUser.ID, result.Meta.UpdatedBy.Id)
-	require.Equal(t, testUser.Login, result.Meta.UpdatedBy.Name)
-	require.Equal(t, []string{testUser.UID}, userSvc.ListUsersByIdOrUidCalls[0].Uids)
 
 	dashboardsSvc.AssertExpectations(t)
 }

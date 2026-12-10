@@ -1,48 +1,33 @@
 import { screen, within } from '@testing-library/react';
-import { HttpResponse, http } from 'msw';
 import { render } from 'test/test-utils';
 
-import { type DataSourceInstanceListItem } from '@grafana/data';
-import { selectors } from '@grafana/e2e-selectors';
-import { config, useDataSourceInstanceList } from '@grafana/runtime';
-import { PROVISIONING_API_BASE as PROVISIONING_BASE } from '@grafana/test-utils/handlers';
-import server from '@grafana/test-utils/server';
-import { setTestFlags } from '@grafana/test-utils/unstable';
-import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
-import { contextSrv } from 'app/core/services/context_srv';
+import { config } from '@grafana/runtime';
 import { ManagerKind } from 'app/features/apiserver/types';
-import { getDashboardTemplatesTab } from 'app/features/dashboard/dashgrid/DashboardLibrary/enterprise-components/DashboardTemplatesTabExtension';
-import { setupProvisioningMswServer } from 'app/features/provisioning/mocks/server';
-import { AccessControlAction } from 'app/types/accessControl';
+import { useIsProvisionedInstance } from 'app/features/provisioning/hooks/useIsProvisionedInstance';
 import { type FolderDTO } from 'app/types/folders';
 
 import { mockFolderDTO } from '../fixtures/folder.fixture';
 
 import CreateNewButton from './CreateNewButton';
 
-setupProvisioningMswServer();
-
-jest.mock(
-  'app/features/dashboard/dashgrid/DashboardLibrary/enterprise-components/DashboardTemplatesTabExtension',
-  () => ({
-    getDashboardTemplatesTab: jest.fn(() => null),
-  })
-);
-
-const mockGetDashboardTemplatesTab = jest.mocked(getDashboardTemplatesTab);
-
-const defaultTestDataSource = {
-  name: 'Test Data Source',
-  uid: 'test-data-source-uid',
-  type: 'grafana-testdata-datasource',
-} as DataSourceInstanceListItem;
-
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  useDataSourceInstanceList: jest.fn(() => ({ isLoading: false, items: [] })),
+jest.mock('app/features/provisioning/hooks/useIsProvisionedInstance', () => ({
+  useIsProvisionedInstance: jest.fn(),
 }));
 
-const mockUseDataSourceInstanceList = jest.mocked(useDataSourceInstanceList);
+jest.mock('@grafana/runtime', () => {
+  return {
+    ...jest.requireActual('@grafana/runtime'),
+    getDataSourceSrv: () => ({
+      getList: jest
+        .fn()
+        .mockReturnValue([
+          { name: 'Test Data Source', uid: 'test-data-source-uid', type: 'grafana-testdata-datasource' },
+        ]),
+    }),
+  };
+});
+
+const mockUseIsProvisionedInstance = useIsProvisionedInstance as jest.MockedFunction<typeof useIsProvisionedInstance>;
 
 const mockParentFolder = mockFolderDTO();
 
@@ -55,6 +40,9 @@ async function renderAndOpen(folder?: FolderDTO) {
 }
 
 describe('NewActionsButton', () => {
+  beforeEach(() => {
+    mockUseIsProvisionedInstance.mockReturnValue(false);
+  });
   it('should display the correct urls with a given parent folder', async () => {
     await renderAndOpen(mockParentFolder);
 
@@ -136,74 +124,29 @@ describe('NewActionsButton', () => {
     expect(screen.getByRole('menuitem', { name: 'Import dashboard' })).toBeInTheDocument();
   });
 
-  describe('creating a folder with Git Sync configured', () => {
-    let originalProvisioning: boolean;
+  it('should show Import dashboard button when entire instance is provisioned', async () => {
+    mockUseIsProvisionedInstance.mockReturnValue(true);
+    const regularFolder = mockFolderDTO(1, { managedBy: undefined });
+    await renderAndOpen(regularFolder);
 
-    beforeEach(() => {
-      originalProvisioning = config.provisioningEnabled;
-      config.provisioningEnabled = true;
-      server.use(
-        http.get(`${PROVISIONING_BASE}/settings`, () =>
-          HttpResponse.json({
-            items: [
-              {
-                name: 'folderless-repo',
-                title: 'Folderless Repo',
-                type: 'github',
-                target: 'folderless',
-                workflows: ['write', 'branch'],
-              } satisfies RepositoryView,
-            ],
-          })
-        )
-      );
-    });
+    expect(screen.getByRole('menuitem', { name: 'New dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'New folder' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Import dashboard' })).toBeInTheDocument();
+  });
 
-    afterEach(() => {
-      config.provisioningEnabled = originalProvisioning;
-    });
+  it('should show Import dashboard button when both instance and folder are provisioned', async () => {
+    mockUseIsProvisionedInstance.mockReturnValue(true);
+    const provisionedFolder = mockFolderDTO(1, { managedBy: ManagerKind.Repo });
+    await renderAndOpen(provisionedFolder);
 
-    // The drawer body owns the Git/database choice, so every close path has to drop it. Held here it
-    // would survive, and the next open would skip the choice.
-    it('forgets the choice when the drawer is closed and reopened', async () => {
-      const { user } = render(<CreateNewButton canCreateDashboard canCreateFolder isReadOnlyRepo={false} />);
-      await user.click(screen.getByText('New'));
-      await user.click(screen.getByRole('menuitem', { name: 'New folder' }));
-
-      /** The Git form is the only one of the two with a commit comment field. */
-      const findGitForm = () => screen.findByRole('textbox', { name: /comment/i });
-      const queryDatabaseForm = () => screen.queryByTestId(selectors.pages.BrowseDashboards.NewFolderForm.form);
-
-      await findGitForm();
-      await user.click(screen.getByRole('button', { name: 'Create in Grafana database instead' }));
-      expect(queryDatabaseForm()).toBeInTheDocument();
-
-      await user.click(screen.getByRole('button', { name: 'Cancel' }));
-      await user.click(screen.getByText('New'));
-      await user.click(screen.getByRole('menuitem', { name: 'New folder' }));
-
-      expect(await findGitForm()).toBeInTheDocument();
-      expect(queryDatabaseForm()).not.toBeInTheDocument();
-    });
+    expect(screen.getByRole('menuitem', { name: 'New dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'New folder' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Import dashboard' })).toBeInTheDocument();
   });
 
   describe('Dashboard from template button', () => {
-    let originalPermissions: typeof contextSrv.user.permissions;
-
     beforeEach(() => {
       config.featureToggles.dashboardTemplates = true;
-      // Reset to defaults: a test datasource is available, custom templates are off.
-      mockUseDataSourceInstanceList.mockReturnValue({ isLoading: false, items: [defaultTestDataSource] });
-      mockGetDashboardTemplatesTab.mockReturnValue(null);
-      setTestFlags({ 'grafana.customDashboardTemplates': false });
-      // Custom templates require dashboardtemplates:read; grant it by default (grafana-provisioned
-      // templates don't depend on it).
-      originalPermissions = contextSrv.user.permissions;
-      contextSrv.user.permissions = { [AccessControlAction.DashboardTemplatesRead]: true };
-    });
-
-    afterEach(() => {
-      contextSrv.user.permissions = originalPermissions;
     });
 
     it('should show a `Use template` button when the feature flag is enabled', async () => {
@@ -211,21 +154,10 @@ describe('NewActionsButton', () => {
       expect(screen.getByRole('menuitem', { name: 'Use template' })).toBeInTheDocument();
     });
 
-    it('should not show a `Use template` button when neither templates feature is enabled', async () => {
+    it('should not show a `Use template` button when the feature flag is disabled', async () => {
       config.featureToggles.dashboardTemplates = false;
-      mockUseDataSourceInstanceList.mockReturnValue({ isLoading: false, items: [] });
       await renderAndOpen();
       expect(screen.queryByRole('menuitem', { name: 'Use template' })).not.toBeInTheDocument();
-    });
-
-    it('should show a `Use template` button when only custom templates are enabled, even without a test datasource', async () => {
-      config.featureToggles.dashboardTemplates = false;
-      mockUseDataSourceInstanceList.mockReturnValue({ isLoading: false, items: [] });
-      mockGetDashboardTemplatesTab.mockReturnValue(() => null);
-      setTestFlags({ 'grafana.customDashboardTemplates': true });
-
-      await renderAndOpen();
-      expect(screen.getByRole('menuitem', { name: 'Use template' })).toBeInTheDocument();
     });
 
     it('should redirect the user to the dashboard from template page when the button is clicked', async () => {

@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
-
-import { useObservable } from '@grafana/data/unstable';
+import { useObservable } from 'react-use';
 
 import {
   useAddedComponentsRegistry,

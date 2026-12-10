@@ -1,8 +1,8 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
-import { type IconName, type NavModelItem } from '@grafana/data';
+import { type NavModelItem } from '@grafana/data';
+import { config } from '@grafana/runtime';
 
-import { getInitialNavTree } from '../navtree/buildNavTree';
 import { getNavSubTitle, getNavTitle } from '../utils/navBarItem-translations';
 
 function translateNav(navTree: NavModelItem[]): NavModelItem[] {
@@ -26,23 +26,17 @@ export interface StarredNavItem {
   id: string;
   title: string;
   url: string;
-  icon?: IconName;
-  sortWeight?: number;
 }
 // Single shared collator avoids per-call Intl.Collator construction
 const collator = new Intl.Collator();
-// Starred children group by sortWeight (dashboards carry none, folders a positive weight), alphabetical within a group.
-// Shared so setStarred (optimistic), setStarredItems (sync), and updateDashboardName (rename) never diverge and reorder the nav.
-const compareStarredChildren = (a: NavModelItem, b: NavModelItem): number =>
-  (a.sortWeight ?? 0) - (b.sortWeight ?? 0) || collator.compare(a.text, b.text);
 
 const navTreeSlice = createSlice({
   name: 'navBarTree',
-  initialState: () => translateNav(getInitialNavTree()),
+  initialState: () => translateNav(config.bootData?.navTree ?? []),
   reducers: {
-    setStarred: (state, action: PayloadAction<StarredNavItem & { isStarred: boolean }>) => {
+    setStarred: (state, action: PayloadAction<{ id: string; title: string; url: string; isStarred: boolean }>) => {
       const starredItems = state.find((navItem) => navItem.id === 'starred');
-      const { id, title, url, icon, sortWeight, isStarred } = action.payload;
+      const { id, title, url, isStarred } = action.payload;
       if (starredItems) {
         if (isStarred) {
           if (!starredItems.children) {
@@ -52,11 +46,9 @@ const navTreeSlice = createSlice({
             id: ID_PREFIX + id,
             text: title,
             url,
-            icon,
-            sortWeight,
           };
           starredItems.children.push(newStarredItem);
-          starredItems.children.sort(compareStarredChildren);
+          starredItems.children.sort((a, b) => collator.compare(a.text, b.text));
         } else {
           const index = starredItems.children?.findIndex((item) => item.id === ID_PREFIX + id) ?? -1;
           if (index > -1) {
@@ -94,7 +86,7 @@ const navTreeSlice = createSlice({
         if (navItem) {
           navItem.text = title;
           navItem.url = url;
-          starredItems.children?.sort(compareStarredChildren);
+          starredItems.children?.sort((a, b) => collator.compare(a.text, b.text));
         }
       }
     },
@@ -117,13 +109,7 @@ const navTreeSlice = createSlice({
       for (const uid of uids) {
         const item = found.get(uid);
         if (item) {
-          children.push({
-            id: ID_PREFIX + uid,
-            text: item.title,
-            url: item.url,
-            icon: item.icon,
-            sortWeight: item.sortWeight,
-          });
+          children.push({ id: ID_PREFIX + uid, text: item.title, url: item.url });
         } else {
           // A starred uid can be missing from the search response when the eventually
           // consistent index hasn't caught up with a fresh star yet, or when the dashboard
@@ -136,7 +122,7 @@ const navTreeSlice = createSlice({
           }
         }
       }
-      starred.children = children.sort(compareStarredChildren);
+      starred.children = children.sort((a, b) => collator.compare(a.text, b.text));
     },
   },
 });

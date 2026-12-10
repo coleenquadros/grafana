@@ -1,3 +1,5 @@
+import { useId, useMemo } from 'react';
+
 import { t } from '@grafana/i18n';
 import {
   type SceneObject,
@@ -8,17 +10,44 @@ import {
   SceneVariableSet,
   sceneUtils,
 } from '@grafana/scenes';
+import { OptionsPaneCategoryDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneCategoryDescriptor';
+import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
 
+import { SectionFiltersList } from '../../edit-pane/SectionFiltersList';
+import { partitionVariablesByDisplay } from '../../edit-pane/dashboard/DashboardVariablesList';
 import {
   type EditableDashboardElement,
   type EditableDashboardElementInfo,
 } from '../../scene/types/EditableDashboardElement';
 import { filterSectionRepeatLocalVariables } from '../../variables/utils';
 
-import { partitionVariablesByDisplay } from './partitionVariables';
-
 export interface SectionFiltersSetState extends SceneObjectState {
   sectionRef: SceneObjectRef<SceneObject>;
+}
+
+function useEditPaneOptions(
+  this: SectionFiltersSet,
+  sectionRef: SceneObjectRef<SceneObject>
+): OptionsPaneCategoryDescriptor[] {
+  const filterListId = useId();
+  const sectionOwner = sectionRef.resolve();
+
+  const options = useMemo(() => {
+    const category = new OptionsPaneCategoryDescriptor({ title: '', id: 'section-filters' });
+
+    category.addItem(
+      new OptionsPaneItemDescriptor({
+        title: '',
+        id: filterListId,
+        skipField: true,
+        render: () => <SectionFiltersList sectionOwner={sectionOwner} />,
+      })
+    );
+
+    return category;
+  }, [filterListId, sectionOwner]);
+
+  return [options];
 }
 
 export class SectionFiltersSet extends SceneObjectBase<SectionFiltersSetState> implements EditableDashboardElement {
@@ -33,9 +62,9 @@ export class SectionFiltersSet extends SceneObjectBase<SectionFiltersSetState> i
 
   public getEditableElementInfo(): EditableDashboardElementInfo {
     return {
-      typeName: t('dashboard.sidebar.elements.section-filters-set', 'Filters'),
+      typeName: t('dashboard.edit-pane.elements.section-filters-set', 'Filters'),
       icon: 'filter',
-      instanceName: t('dashboard.sidebar.elements.section-filters-set', 'Filters'),
+      instanceName: t('dashboard.edit-pane.elements.section-filters-set', 'Filters'),
     };
   }
 
@@ -54,4 +83,6 @@ export class SectionFiltersSet extends SceneObjectBase<SectionFiltersSetState> i
       sceneUtils.isAdHocVariable
     );
   }
+
+  public useEditPaneOptions = useEditPaneOptions.bind(this, this.state.sectionRef);
 }

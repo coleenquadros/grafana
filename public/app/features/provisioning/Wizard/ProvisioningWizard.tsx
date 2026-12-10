@@ -14,7 +14,6 @@ import { getDefaultValues } from '../Config/defaults';
 import { ProvisioningAlert } from '../Shared/ProvisioningAlert';
 import { PROVISIONING_URL } from '../constants';
 import { useCreateOrUpdateRepository } from '../hooks/useCreateOrUpdateRepository';
-import { isGitHubBased, isGitProvider } from '../utils/repositoryTypes';
 
 import { useStepStatus } from './StepStatusContext';
 import { Stepper } from './Stepper';
@@ -53,7 +52,7 @@ export const ProvisioningWizard = memo(function ProvisioningWizard({
       migrate: {
         history: true,
       },
-      githubAuthType: isGitHubBased(type) ? 'github-app' : isGitProvider(type) && type !== 'git' ? 'oauth-app' : 'pat',
+      githubAuthType: type === 'github' ? 'github-app' : 'pat',
       githubAppMode: 'existing',
       githubApp: {},
     },
@@ -67,13 +66,12 @@ export const ProvisioningWizard = memo(function ProvisioningWizard({
     handleSubmit,
   } = methods;
 
-  const [repoName = '', repoType, syncTarget, githubAuthType, githubAppMode, branch] = watch([
+  const [repoName = '', repoType, syncTarget, githubAuthType, githubAppMode] = watch([
     'repositoryName',
     'repository.type',
     'repository.sync.target',
     'githubAuthType',
     'githubAppMode',
-    'repository.branch',
   ]);
 
   const steps = useMemo(() => getSteps(repoType), [repoType]);
@@ -117,7 +115,7 @@ export const ProvisioningWizard = memo(function ProvisioningWizard({
     activeStep === 'finish' && (isStepSuccess || completedSteps.includes('synchronize'));
   const shouldUseCancelBehavior =
     activeStep === 'authType' ||
-    (activeStep === 'connection' && !isGitHubBased(repoType)) ||
+    (activeStep === 'connection' && repoType !== 'github') ||
     isSyncCompleted ||
     isFinishWithSyncCompleted;
 
@@ -248,7 +246,7 @@ export const ProvisioningWizard = memo(function ProvisioningWizard({
               previousText={previousButtonText}
               nextText={nextButtonText}
               isPreviousDisabled={isPreviousDisabled}
-              isNextDisabled={isNextDisabled || (activeStep === 'connection' && isGitProvider(repoType) && !branch)}
+              isNextDisabled={isNextDisabled}
               isSubmitting={isSubmitting}
               onPrevious={handlePrevious}
             />

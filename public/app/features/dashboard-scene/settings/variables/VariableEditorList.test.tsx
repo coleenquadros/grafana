@@ -10,7 +10,6 @@ import { VariableEditorList } from './VariableEditorList';
 
 jest.mock('../../utils/interactions', () => ({
   DashboardInteractions: {
-    editSessionStarted: jest.fn(),
     addVariableButtonClicked: jest.fn(),
   },
 }));

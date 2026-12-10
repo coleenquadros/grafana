@@ -55,7 +55,7 @@ composableKinds: PanelCfg: {
 					showZoom?: bool
 					// let the mouse wheel zoom
 					mouseWheelZoom?: bool
-					// Show attribution of layer sources that do not require it (lower right)
+					// Lower right
 					showAttribution?: bool
 					// Scale options
 					showScale?: bool

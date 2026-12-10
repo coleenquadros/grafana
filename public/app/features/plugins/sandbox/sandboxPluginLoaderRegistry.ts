@@ -1,5 +1,6 @@
 import { PluginSignatureType } from '@grafana/data';
-import { config, getPluginSettings } from '@grafana/runtime';
+import { config } from '@grafana/runtime';
+import { getPluginSettings } from '@grafana/runtime/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import { getPluginDetails } from '../admin/api';

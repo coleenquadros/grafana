@@ -5,28 +5,20 @@ import { t, Trans } from '@grafana/i18n';
 import { Stack, TextLink, useStyles2 } from '@grafana/ui';
 
 import { type InstructionAvailability } from '../Wizard/types';
-import { getServerOrigin } from '../utils/git';
 
-export function TokenPermissionsInfo({ type, url }: { type: InstructionAvailability; url?: string }) {
+export function TokenPermissionsInfo({ type }: { type: InstructionAvailability }) {
   const styles = useStyles2(getStyles);
-  const { tokenText, createTokenLink, createTokenButtonText } = connectStepInstruction({
-    type,
-    serverUrl: getServerOrigin(url),
-  });
+  const { tokenText, createTokenLink, createTokenButtonText } = connectStepInstruction()[type];
 
   return (
     <div className={styles.container}>
       <Stack gap={0.5} wrap={'wrap'}>
         <Trans i18nKey="provisioning.token-permissions-info.go-to">Go to</Trans>
-        {createTokenLink ? (
-          <TextLink external href={createTokenLink}>
-            {tokenText}
-          </TextLink>
-        ) : (
-          <strong>&nbsp;{tokenText}</strong>
-        )}
+        <TextLink external href={createTokenLink}>
+          {tokenText}
+        </TextLink>
         <Trans i18nKey="provisioning.token-permissions-info.and-click">and click</Trans>
-        <strong>&quot;{createTokenButtonText}&quot;.</strong>
+        <strong>"{createTokenButtonText}".</strong>
         <Trans i18nKey="provisioning.token-permissions-info.make-sure">Create a token with these permissions</Trans>:
       </Stack>
 
@@ -76,7 +68,6 @@ type Permission = {
 function getPermissionsForProvider(type: InstructionAvailability): Permission[] {
   switch (type) {
     case 'github':
-    case 'githubEnterprise':
       // GitHub UI is English only, so these strings are not translated
       return [
         { name: 'Contents', access: 'Read and write' },
@@ -112,7 +103,7 @@ function getPermissionsForProvider(type: InstructionAvailability): Permission[] 
         },
         {
           name: t('provisioning.bitbucket.permissions.webhooks-label', 'Webhooks'),
-          access: t('provisioning.bitbucket.permissions.webhooks-read-write-delete', 'Read, write, and delete'),
+          access: t('provisioning.bitbucket.permissions.webhooks-read-write', 'Read and write'),
         },
       ];
     default:
@@ -129,38 +120,26 @@ function AccessLevelField({ label, access }: { label: string; access: string }) 
   );
 }
 
-function connectStepInstruction({ type, serverUrl }: { type: InstructionAvailability; serverUrl?: string }) {
-  switch (type) {
-    case 'bitbucket':
-      return {
-        createTokenLink: 'https://id.atlassian.com/manage-profile/security/api-tokens',
-        tokenText: t('provisioning.token-permissions-info.bitbucket.token-text', 'Bitbucket API tokens'),
-        createTokenButtonText: t(
-          'provisioning.token-permissions-info.bitbucket.create-token-button',
-          'Create API Token with scopes'
-        ),
-      };
-    case 'gitlab':
-      return {
-        createTokenLink: 'https://gitlab.com/-/user_settings/personal_access_tokens',
-        tokenText: t('provisioning.token-permissions-info.gitlab.token-text', 'GitLab Personal Access Token'),
-        createTokenButtonText: t('provisioning.token-permissions-info.gitlab.create-token-button', 'Add new token'),
-      };
-    case 'githubEnterprise':
-      // GitHub Enterprise hosts the token settings on its own server, derived from the repository URL.
-      // GitHub UI is English only, so these strings are not translated.
-      return {
-        createTokenButtonText: 'Fine-grained token',
-        createTokenLink: serverUrl ? `${serverUrl}/settings/personal-access-tokens/new` : '',
-        tokenText: 'Settings -> Personal Access Tokens',
-      };
-    case 'github':
-    default:
-      // GitHub UI is English only, so these strings are not translated
-      return {
-        createTokenLink: 'https://github.com/settings/personal-access-tokens/new',
-        tokenText: 'GitHub Personal Access Token',
-        createTokenButtonText: 'Fine-grained token',
-      };
-  }
+function connectStepInstruction() {
+  return {
+    bitbucket: {
+      createTokenLink: 'https://id.atlassian.com/manage-profile/security/api-tokens',
+      tokenText: t('provisioning.token-permissions-info.bitbucket.token-text', 'Bitbucket API tokens'),
+      createTokenButtonText: t(
+        'provisioning.token-permissions-info.bitbucket.create-token-button',
+        'Create API Token with scopes'
+      ),
+    },
+    gitlab: {
+      createTokenLink: 'https://gitlab.com/-/user_settings/personal_access_tokens',
+      tokenText: t('provisioning.token-permissions-info.gitlab.token-text', 'GitLab Personal Access Token'),
+      createTokenButtonText: t('provisioning.token-permissions-info.gitlab.create-token-button', 'Add new token'),
+    },
+    // GitHub UI is English only, so these strings are not translated
+    github: {
+      createTokenLink: 'https://github.com/settings/personal-access-tokens/new',
+      tokenText: 'GitHub Personal Access Token',
+      createTokenButtonText: 'Fine-grained token',
+    },
+  };
 }

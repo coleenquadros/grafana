@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 
 func TestIntegrationProvisioning_ReleaseResourcesJobAuthorization(t *testing.T) {
 	helper := sharedHelper(t)
+	ctx := context.Background()
 
 	body := common.AsJSON(provisioning.JobSpec{
 		Action:     provisioning.JobActionReleaseResources,
@@ -28,7 +30,7 @@ func TestIntegrationProvisioning_ReleaseResourcesJobAuthorization(t *testing.T) 
 			SubResource("jobs").
 			Body(body).
 			SetHeader("Content-Type", "application/json").
-			Do(t.Context()).StatusCode(&statusCode)
+			Do(ctx).StatusCode(&statusCode)
 
 		require.NoError(t, result.Error(), "admin should be able to create releaseResources job for nonexistent repo")
 		require.Equal(t, http.StatusAccepted, statusCode, "should return 202 Accepted")
@@ -43,7 +45,7 @@ func TestIntegrationProvisioning_ReleaseResourcesJobAuthorization(t *testing.T) 
 			SubResource("jobs").
 			Body(body).
 			SetHeader("Content-Type", "application/json").
-			Do(t.Context()).StatusCode(&statusCode)
+			Do(ctx).StatusCode(&statusCode)
 
 		require.Error(t, result.Error(), "editor should not be able to create releaseResources job")
 		require.Equal(t, http.StatusForbidden, statusCode, "should return 403 Forbidden")
@@ -59,7 +61,7 @@ func TestIntegrationProvisioning_ReleaseResourcesJobAuthorization(t *testing.T) 
 			SubResource("jobs").
 			Body(body).
 			SetHeader("Content-Type", "application/json").
-			Do(t.Context()).StatusCode(&statusCode)
+			Do(ctx).StatusCode(&statusCode)
 
 		require.Error(t, result.Error(), "viewer should not be able to create releaseResources job")
 		require.Equal(t, http.StatusForbidden, statusCode, "should return 403 Forbidden")
@@ -69,14 +71,13 @@ func TestIntegrationProvisioning_ReleaseResourcesJobAuthorization(t *testing.T) 
 	t.Run("releaseResources rejected when repository exists and is healthy", func(t *testing.T) {
 		const repo = "release-conflict-test"
 		testRepo := common.TestRepo{
-			Name:       repo,
-			SyncTarget: "folder",
-			Copies:     map[string]string{},
+			Name:               repo,
+			SyncTarget:         "folder",
+			Copies:             map[string]string{},
+			ExpectedDashboards: 0,
+			ExpectedFolders:    1,
 		}
 		helper.CreateLocalRepo(t, testRepo)
-
-		helper.RequireRepoDashboardCount(t, repo, 0)
-		helper.RequireRepoFolderCount(t, repo, 1)
 
 		existingRepoBody := common.AsJSON(provisioning.JobSpec{
 			Action:     provisioning.JobActionReleaseResources,
@@ -91,7 +92,7 @@ func TestIntegrationProvisioning_ReleaseResourcesJobAuthorization(t *testing.T) 
 			SubResource("jobs").
 			Body(existingRepoBody).
 			SetHeader("Content-Type", "application/json").
-			Do(t.Context()).StatusCode(&statusCode)
+			Do(ctx).StatusCode(&statusCode)
 
 		require.Error(t, result.Error(), "releaseResources should be rejected for a healthy repository")
 		require.Equal(t, http.StatusConflict, statusCode, "should return 409 Conflict")

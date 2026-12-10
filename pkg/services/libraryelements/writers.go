@@ -3,7 +3,6 @@ package libraryelements
 import (
 	"bytes"
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -142,8 +141,11 @@ func parseFolderFilter(query model.SearchLibraryElementsQuery) FolderFilter {
 		folderUIDs = strings.Split(query.FolderFilterUIDs, ",")
 		result.folderUIDs = folderUIDs
 
-		if slices.ContainsFunc(folderUIDs, isUIDGeneralFolder) {
-			result.includeGeneralFolder = true
+		for _, folderUID := range folderUIDs {
+			if isUIDGeneralFolder(folderUID) {
+				result.includeGeneralFolder = true
+				break
+			}
 		}
 	}
 

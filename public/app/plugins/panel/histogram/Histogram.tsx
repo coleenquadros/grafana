@@ -28,7 +28,7 @@ import {
   measureText,
   UPLOT_AXIS_FONT_SIZE,
 } from '@grafana/ui';
-import { getStackingGroups, preparePlotData2, shouldShowLegend } from '@grafana/ui/internal';
+import { getStackingGroups, preparePlotData2 } from '@grafana/ui/internal';
 
 import { defaultFieldConfig, type FieldConfig, type Options } from './panelcfg.gen';
 
@@ -77,17 +77,14 @@ const prepConfig = (frame: DataFrame, theme: GrafanaTheme2) => {
   let builder = new UPlotConfigBuilder();
 
   let isOrdinalX = frame.fields[0].type === FieldType.string;
-  let isOneValue = frame.fields[0].values.length === 1;
 
   // assumes BucketMin is fields[0] and BucktMax is fields[1]
   let bucketSize = getBucketSize(frame);
-  let bucketFactor: number; // only used for log scale
-  let useLogScale = false;
-  if (!isOneValue) {
-    let bucketSize1 = getBucketSize1(frame);
-    bucketFactor = bucketSize1 / bucketSize;
-    useLogScale = bucketSize1 !== bucketSize; // (imperfect floats)
-  }
+  let bucketSize1 = getBucketSize1(frame);
+
+  let bucketFactor = bucketSize1 / bucketSize;
+
+  let useLogScale = bucketSize1 !== bucketSize; // (imperfect floats)
 
   // splits shifter, to ensure splits always start at first bucket
   let xSplits: uPlot.Axis.Splits = (u, axisIdx, scaleMin, scaleMax, foundIncr, foundSpace) => {
@@ -130,8 +127,6 @@ const prepConfig = (frame: DataFrame, theme: GrafanaTheme2) => {
           }
           if (xScaleMax != null) {
             wantedMax = xScaleMax;
-          } else if (isOneValue) {
-            wantedMax = bucketSize; // if theres only one bucket, the max is the size of that bucket
           }
 
           let fullRangeMax = u.data[0][u.data[0].length - 1];
@@ -226,25 +221,7 @@ const prepConfig = (frame: DataFrame, theme: GrafanaTheme2) => {
   let stackingGroups = getStackingGroups(xMinOnlyFrame(frame));
   builder.setStackingGroups(stackingGroups);
 
-  // Uniform bucket width only applies to linear numeric histograms.
-  let pathBuilder = uPlot.paths.bars!(
-    isOrdinalX || useLogScale
-      ? { align: 1, size: [1, Infinity] }
-      : {
-          align: 1,
-          disp: {
-            x0: {
-              unit: 1,
-              // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-              values: (u) => u.data[0] as number[],
-            },
-            size: {
-              unit: 1,
-              values: () => [bucketSize],
-            },
-          },
-        }
-  );
+  let pathBuilder = uPlot.paths.bars!({ align: 1, size: [1, Infinity] });
 
   let seriesIndex = 0;
 
@@ -343,7 +320,7 @@ export class Histogram extends React.Component<HistogramProps, State> {
   renderLegend(config: UPlotConfigBuilder) {
     const { legend } = this.props;
 
-    if (!config || !shouldShowLegend(legend)) {
+    if (!config || legend.showLegend === false) {
       return null;
     }
 

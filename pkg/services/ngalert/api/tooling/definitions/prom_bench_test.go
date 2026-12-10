@@ -20,9 +20,9 @@ func makeAlerts(amount int) []Alert {
 
 	alerts := make([]Alert, amount)
 
-	for i := range alerts {
+	for i := 0; i < len(alerts); i++ {
 		lbls := make(map[string]string)
-		for label := range numLabels {
+		for label := 0; label < numLabels; label++ {
 			lbls[fmt.Sprintf("label_%d", label)] = fmt.Sprintf("label_%d_value_%d", label, i%100)
 		}
 		alerts[i].Labels = LabelsFromMap(lbls)

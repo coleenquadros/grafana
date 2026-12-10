@@ -1,8 +1,8 @@
-import { type FolderRow } from './hooks/useMigrationData';
+import { type FolderRow } from './hooks/useFolderMigrationData';
 import { compareFolders } from './sorting';
 
-function folder(uid: string, title: string, resourceCount: number): FolderRow {
-  return { uid, title, path: [], resourceCount, directResources: [] };
+function folder(uid: string, title: string, dashboardCount: number): FolderRow {
+  return { uid, title, dashboardCount, directDashboards: [] };
 }
 
 describe('compareFolders', () => {

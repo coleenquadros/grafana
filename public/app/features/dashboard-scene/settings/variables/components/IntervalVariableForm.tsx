@@ -1,10 +1,10 @@
 import { css } from '@emotion/css';
-import { Fragment, type ChangeEvent, type FormEvent } from 'react';
+import { type ChangeEvent, type FormEvent } from 'react';
 
 import { type GrafanaTheme2, type SelectableValue } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
-import { FieldSet, useStyles2 } from '@grafana/ui';
+import { useStyles2 } from '@grafana/ui';
 
 import { VariableCheckboxField } from './VariableCheckboxField';
 import { VariableLegend } from './VariableLegend';
@@ -39,12 +39,11 @@ export function IntervalVariableForm({
     value: count,
   }));
   const styles = useStyles2(getStyles);
-  const Wrapper = inline ? Fragment : FieldSet;
 
   const stepCount = STEP_OPTIONS.find((option) => option.value === autoStepCount) ?? STEP_OPTIONS[0];
 
   return (
-    <Wrapper>
+    <>
       {!inline && (
         <VariableLegend>
           <Trans i18nKey="dashboard-scene.interval-variable-form.interval-options">Interval options</Trans>
@@ -100,7 +99,7 @@ export function IntervalVariableForm({
           />
         </div>
       )}
-    </Wrapper>
+    </>
   );
 }
 

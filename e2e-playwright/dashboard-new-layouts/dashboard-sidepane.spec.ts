@@ -1,4 +1,6 @@
-import { test, expect } from './fixtures';
+import { test, expect } from '@grafana/plugin-e2e';
+
+import { Panel, Sidebar } from './page-objects';
 
 test.use({
   featureToggles: {
@@ -19,24 +21,28 @@ test.describe(
     tag: ['@dashboards'],
   },
   () => {
-    test('Can go back to previous selection or pane', async ({ gotoDashboardPage, sidebar, panels }) => {
+    test('Can go back to previous selection or pane', async ({ gotoDashboardPage, selectors, page }) => {
       const dashboardPage = await gotoDashboardPage({});
-      await sidebar.addOptions.addPanel();
+
+      const sidebar = new Sidebar(page, dashboardPage, selectors);
+      const panel = new Panel(page, dashboardPage, selectors);
+
+      await sidebar.addOptions.clickNewPanelButton();
       await sidebar.panelOptions.setTitle('Panel 1');
-      await sidebar.goBack();
+      await sidebar.clickGoBackButton();
 
       // Add another panel
-      await sidebar.addOptions.addPanel();
+      await sidebar.addOptions.clickNewPanelButton();
       await sidebar.panelOptions.setTitle('Panel 2');
 
       // go back to add pane
-      await sidebar.goBack();
+      await sidebar.clickGoBackButton();
 
-      await sidebar.addOptions.addPanel();
+      await sidebar.addOptions.clickNewPanelButton();
 
-      await panels.selectByTitle('Panel 2');
+      await panel.selectByTitle('Panel 2');
 
-      await sidebar.deleteSelection({ confirm: true });
+      await sidebar.clickDeleteButton({ confirm: true });
 
       // When deleting the selected item it should move to previous selection
       await expect(sidebar.panelOptions.getTitleInput()).toHaveValue('New panel');
@@ -48,7 +54,7 @@ test.describe(
       await sidebar.contentOutline.clickItem('Panel 1');
 
       // Go back to outline
-      await sidebar.goBack();
+      await sidebar.clickGoBackButton();
 
       await expect(dashboardPage.getByGrafanaSelector('data-testid sidebar-pane-header-title')).toHaveText(
         'Content outline'

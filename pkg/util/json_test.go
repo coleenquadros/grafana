@@ -68,6 +68,7 @@ func TestSearchJSONForGroups(t *testing.T) {
 	}
 
 	for _, test := range tests {
+		test := test
 		t.Run(test.Name, func(t *testing.T) {
 			t.Parallel()
 			actualResult, err := util.SearchJSONForStringSliceAttr(
@@ -139,6 +140,7 @@ func TestSearchJSONForEmail(t *testing.T) {
 	}
 
 	for _, test := range tests {
+		test := test
 		t.Run(test.Name, func(t *testing.T) {
 			t.Parallel()
 			actualResult, err := util.SearchJSONForStringAttr(test.EmailAttributePath, test.UserInfoJSONResponse)
@@ -173,6 +175,7 @@ func TestSearchJSONForStringAttr(t *testing.T) {
 	}
 
 	for _, test := range tests {
+		test := test
 		t.Run(test.Name, func(t *testing.T) {
 			t.Parallel()
 			actualResult, err := util.SearchJSONForStringAttr(test.AttributePath, test.SearchObject)

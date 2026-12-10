@@ -1,10 +1,13 @@
-import { Stack } from '@grafana/ui';
+import { css } from '@emotion/css';
+
+import { type GrafanaTheme2 } from '@grafana/data';
+import { Stack, useStyles2 } from '@grafana/ui';
 
 import { useAlertingHomePageExtensions } from '../plugins/useAlertingHomePageExtensions';
 
-import { ContentBox } from './ContentBox';
-
 export function PluginIntegrations() {
+  const styles = useStyles2(getStyles);
+
   const { components } = useAlertingHomePageExtensions();
 
   if (components.length === 0) {
@@ -14,10 +17,19 @@ export function PluginIntegrations() {
   return (
     <Stack gap={2} wrap="wrap" direction="row">
       {components.map((Component, i) => (
-        <ContentBox key={i} flex={1} maxWidth="460px">
+        <div key={i} className={styles.box}>
           <Component />
-        </ContentBox>
+        </div>
       ))}
     </Stack>
   );
 }
+
+const getStyles = (theme: GrafanaTheme2) => ({
+  box: css({
+    padding: theme.spacing(2),
+    flex: 1,
+    backgroundColor: theme.colors.background.secondary,
+    maxWidth: '460px',
+  }),
+});

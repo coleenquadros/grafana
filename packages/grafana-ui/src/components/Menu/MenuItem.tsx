@@ -259,7 +259,6 @@ export const MenuItem = React.memo(
 MenuItem.displayName = 'MenuItem';
 
 const getStyles = (theme: GrafanaTheme2) => {
-  const visualRefreshEnabled = theme.flags.visualDesignRefresh;
   const menuPadding = theme.components.menu.padding * theme.spacing.gridSize;
 
   return {
@@ -267,7 +266,7 @@ const getStyles = (theme: GrafanaTheme2) => {
       background: 'none',
       cursor: 'pointer',
       whiteSpace: 'nowrap',
-      color: visualRefreshEnabled ? theme.colors.text.primary : theme.colors.text.secondary,
+      color: theme.colors.text.secondary,
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'stretch',
@@ -282,17 +281,15 @@ const getStyles = (theme: GrafanaTheme2) => {
 
       '&:hover, &:focus-visible': {
         background: theme.colors.action.hover,
-        color: visualRefreshEnabled ? theme.colors.text.maxContrast : theme.colors.text.primary,
+        color: theme.colors.text.primary,
         textDecoration: 'none',
       },
 
       '&:focus-visible': getFocusStyles(theme),
     }),
-    label: css(
-      !visualRefreshEnabled && {
-        color: theme.colors.text.primary,
-      }
-    ),
+    label: css({
+      color: theme.colors.text.primary,
+    }),
     active: css({
       background: theme.colors.action.hover,
       // needed to show active items in forced colors mode
@@ -300,34 +297,22 @@ const getStyles = (theme: GrafanaTheme2) => {
         outline: '1px solid transparent',
       },
     }),
-    destructive: css(
-      {
+    destructive: css({
+      color: theme.colors.error.text,
+
+      svg: {
         color: theme.colors.error.text,
+      },
+
+      '&:hover, &:focus, &:focus-visible': {
+        background: theme.colors.error.main,
+        color: theme.colors.error.contrastText,
 
         svg: {
-          color: theme.colors.error.text,
-        },
-
-        '&:hover, &:focus, &:focus-visible': {
-          background: theme.colors.error.main,
           color: theme.colors.error.contrastText,
-
-          svg: {
-            color: theme.colors.error.contrastText,
-          },
         },
       },
-      visualRefreshEnabled && {
-        '&:hover, &:focus, &:focus-visible': {
-          background: theme.colors.error.background,
-          color: theme.colors.error.contrastText,
-
-          svg: {
-            color: theme.colors.error.contrastText,
-          },
-        },
-      }
-    ),
+    }),
     disabled: css({
       color: theme.colors.action.disabledText,
       label: 'menu-item-disabled',

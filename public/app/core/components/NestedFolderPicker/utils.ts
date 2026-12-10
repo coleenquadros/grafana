@@ -15,21 +15,18 @@ export const getRootFolderItem = (): DashboardsTreeItem => ({
 export const getCustomRootFolderItem = ({
   title,
   managedBy,
-  managerId,
   uid,
 }: {
-  title: string;
+  title?: string;
   managedBy?: ManagerKind;
-  managerId?: string;
-  uid: string;
+  uid?: string;
 }): DashboardsTreeItem => ({
   isOpen: true,
   level: 0,
   item: {
     kind: 'folder' as const,
-    title,
-    uid,
+    title: title || '',
+    uid: uid || '',
     managedBy,
-    managerId,
   },
 });

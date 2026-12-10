@@ -2,9 +2,8 @@ import { useState } from 'react';
 
 import { type SelectableValue, type UrlQueryMap, urlUtil } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { locationService, reportInteraction } from '@grafana/runtime';
+import { config, locationService, reportInteraction } from '@grafana/runtime';
 import { Box, Button, Checkbox, Field, FieldSet, Modal, RadioButtonGroup, Stack } from '@grafana/ui';
-import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 
 import { type Playlist } from '../../api/clients/playlist/v1';
 
@@ -16,7 +15,6 @@ export interface Props {
 }
 
 export const StartModal = ({ playlist, onDismiss }: Props) => {
-  const dashboardNewLayoutsEnabled = isDashboardNewLayoutsEnabled();
   const [mode, setMode] = useState<PlaylistMode>(false);
   const [autoFit, setAutofit] = useState(false);
   const [hideLogo, setHideLogo] = useState(false);
@@ -104,7 +102,7 @@ export const StartModal = ({ playlist, onDismiss }: Props) => {
               />
             </Field>
           )}
-          {dashboardNewLayoutsEnabled && (
+          {config.featureToggles.dashboardNewLayouts && (
             <Field noMargin>
               <Checkbox
                 label={t('playlist.start-modal.label-playlist-nav', 'Navigation buttons')}

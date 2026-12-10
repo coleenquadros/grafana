@@ -161,7 +161,7 @@ func Test_containsProvisionedAlerts(t *testing.T) {
 		rules := gen.GenerateManyRef(1, 6)
 		provenance := make(map[string]models2.Provenance)
 		numProvenanceNone := rand.Intn(len(rules))
-		for i := range numProvenanceNone {
+		for i := 0; i < numProvenanceNone; i++ {
 			provenance[rules[i].UID] = models2.ProvenanceNone
 		}
 		require.Falsef(t, containsProvisionedAlerts(provenance, rules), "the group of rules is not expected to be provisioned but it is. Provenances: %v", provenance)
@@ -181,7 +181,7 @@ func (r *recordingConditionValidator) Validate(_ eval.EvaluationContext, conditi
 	return nil
 }
 
-var _ ConditionValidator = (*recordingConditionValidator)(nil)
+var _ ConditionValidator = &recordingConditionValidator{}
 
 // TestAlertingProxy_withReq_propagatesRequestContext verifies that withReq carries
 // the original request context (including identity) into the new request it creates

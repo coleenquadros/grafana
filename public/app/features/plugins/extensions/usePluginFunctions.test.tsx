@@ -11,7 +11,6 @@ import {
 
 import { ExtensionRegistriesProvider } from './ExtensionRegistriesContext';
 import * as errors from './errors';
-import { isGrafanaDevMode } from './isGrafanaDevMode';
 import { log } from './logs/log';
 import { resetLogMock } from './logs/testUtils';
 import { AddedComponentsRegistry } from './registry/AddedComponentsRegistry';
@@ -22,10 +21,11 @@ import { type PluginExtensionRegistries } from './registry/types';
 import { basicApp } from './test-fixtures/config.apps';
 import { useLoadAppPlugins } from './useLoadAppPlugins';
 import { usePluginFunctions } from './usePluginFunctions';
+import { isGrafanaDevMode } from './utils';
 
 jest.mock('./useLoadAppPlugins');
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
+jest.mock('@grafana/runtime/unstable', () => ({
+  ...jest.requireActual('@grafana/runtime/unstable'),
   getPluginSettings: jest.fn().mockResolvedValue({
     id: 'my-app-plugin',
     enabled: true,
@@ -36,7 +36,11 @@ jest.mock('@grafana/runtime', () => ({
   }),
 }));
 
-jest.mock('./isGrafanaDevMode', () => ({
+jest.mock('./utils', () => ({
+  ...jest.requireActual('./utils'),
+
+  // Manually set the dev mode to false
+  // (to make sure that by default we are testing a production scenario)
   isGrafanaDevMode: jest.fn().mockReturnValue(false),
 }));
 

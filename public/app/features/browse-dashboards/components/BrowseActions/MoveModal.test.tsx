@@ -1,8 +1,8 @@
-import { act, render, screen } from 'test/test-utils';
+import { render, screen } from 'test/test-utils';
 
-import { setBackendSrv } from '@grafana/runtime';
+import { config, setBackendSrv } from '@grafana/runtime';
 import { setupMockServer } from '@grafana/test-utils/server';
-import { getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
+import { getFolderFixtures } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 
 import { MoveModal, type Props } from './MoveModal';
@@ -11,6 +11,8 @@ const [_, { folderA }] = getFolderFixtures();
 
 setBackendSrv(backendSrv);
 setupMockServer();
+
+const originalToggles = { ...config.featureToggles };
 
 describe('browse-dashboards MoveModal', () => {
   const mockOnDismiss = jest.fn();
@@ -67,13 +69,10 @@ describe('browse-dashboards MoveModal', () => {
         props.selectedItems.folder = {
           [folderA.item.uid]: true,
         };
-        setTestFlags({ foldersAppPlatformAPI: toggle });
+        config.featureToggles.foldersAppPlatformAPI = toggle;
       });
-      // The act wrap is needed because resetting fires OpenFeature events while the modal is mounted.
-      afterEach(async () => {
-        await act(async () => {
-          setTestFlags({});
-        });
+      afterEach(() => {
+        config.featureToggles = originalToggles;
       });
 
       it('displays a warning about permissions if a folder is selected', async () => {
@@ -84,11 +83,11 @@ describe('browse-dashboards MoveModal', () => {
         ).toBeInTheDocument();
       });
 
-      it('warns that the selected folder contains resources', async () => {
+      it('warns that the selected folder contains other resources', async () => {
         render(<MoveModal {...props} />);
 
         expect(
-          await screen.findByRole('alert', { name: /contains resources that will be moved/i })
+          await screen.findByRole('alert', { name: /contains other resources that will be moved/i })
         ).toBeInTheDocument();
       });
     });

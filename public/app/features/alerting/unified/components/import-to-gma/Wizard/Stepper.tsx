@@ -4,7 +4,7 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { Icon, useStyles2 } from '@grafana/ui';
 
 import { useStepperState } from './StepperState';
-import { getWizardSteps } from './steps';
+import { getWizardSteps } from './constants';
 import { type StepKey, StepState } from './types';
 
 /**

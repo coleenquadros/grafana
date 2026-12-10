@@ -20,7 +20,6 @@ import (
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/schedule/ticker"
 	"github.com/grafana/grafana/pkg/services/ngalert/state"
-	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -39,6 +38,12 @@ type ScheduleService interface {
 //go:generate mockery --name AlertsSender --structname AlertsSenderMock --inpackage --filename alerts_sender_mock.go --with-expecter
 type AlertsSender interface {
 	Send(ctx context.Context, key ngmodels.AlertRuleKey, alerts definitions.PostableAlerts)
+}
+
+// RulesStore is a store that provides alert rules for scheduling
+type RulesStore interface {
+	GetAlertRulesKeysForScheduling(ctx context.Context) ([]ngmodels.AlertRuleKeyWithVersion, error)
+	GetAlertRulesForScheduling(ctx context.Context, query *ngmodels.GetAlertRulesForSchedulingQuery) error
 }
 
 type RecordingWriter interface {
@@ -81,7 +86,7 @@ type schedule struct {
 
 	evaluatorFactory eval.EvaluatorFactory
 
-	ruleStore         rulestore.SchedulableRuleReader
+	ruleStore         RulesStore
 	ruleSequenceStore RuleSequenceStore
 
 	stateManager *state.Manager
@@ -126,7 +131,7 @@ type SchedulerCfg struct {
 	AppURL                 *url.URL
 	JitterEvaluations      JitterStrategy
 	EvaluatorFactory       eval.EvaluatorFactory
-	RuleStore              rulestore.SchedulableRuleReader
+	RuleStore              RulesStore
 	RuleSequenceStore      RuleSequenceStore
 	Metrics                *metrics.Scheduler
 	AlertSender            AlertsSender
@@ -443,7 +448,7 @@ func (sch *schedule) runJobFn(next readyToRunItem, prev ...readyToRunItem) func(
 		if dropped != nil {
 			sch.log.Warn("Tick dropped because alert rule evaluation is too slow", append(key.LogContext(), "time", next.scheduledAt, "droppedTick", dropped.scheduledAt)...)
 			orgID := fmt.Sprint(key.OrgID)
-			sch.metrics.EvaluationMissed.WithLabelValues(orgID, next.rule.Title, "slow_evaluation").Inc()
+			sch.metrics.EvaluationMissed.WithLabelValues(orgID, next.rule.Title).Inc()
 		}
 	}
 }

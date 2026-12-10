@@ -24,29 +24,28 @@ func TestIntegrationOpenAPIs(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	h := NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:           false, // required for experimental APIs
-		RBACSingleOrganization:      true,  // required for the Users API
-		EnableGlobalSearch:          true,  // the search that spans resource types
-		EnableGlobalHybridSearch:    true,
-		EnableAnnotationAppPlatform: true,
+		AppModeProduction:      false, // required for experimental APIs
+		RBACSingleOrganization: true,  // required for the Users API
 		EnableFeatureToggles: []string{
-			featuremgmt.FlagQueryService,                         // Query Library
+			featuremgmt.FlagQueryService, // Query Library
+			featuremgmt.FlagProvisioning,
+			featuremgmt.FlagGrafanaAdvisor,
 			featuremgmt.FlagGrafanaAPIServerWithExperimentalAPIs, // library panels in v0
 			featuremgmt.FlagQueryServiceWithConnections,
 			featuremgmt.FlagDatasourceUseNewCRUDAPIs,
 			featuremgmt.FlagDatasourcesApiServerEnableResourceEndpoint,
 			// featuremgmt.FlagDatasourcesQueryTypes,
 			featuremgmt.FlagDatasourcesLoadOpenAPI,
+			featuremgmt.FlagKubernetesShortURLs,
 			featuremgmt.FlagKubernetesCorrelations,
+			featuremgmt.FlagKubernetesAlertingHistorian,
 			featuremgmt.FlagKubernetesLogsDrilldown,
 			featuremgmt.FlagKubernetesTeamsApi,
 			featuremgmt.FlagKubernetesUsersApi,
-			featuremgmt.FlagAuthzUserPermissions,
 			featuremgmt.FlagKubernetesServiceAccountsApi,
 			featuremgmt.FlagKubernetesServiceAccountTokensApi,
+			featuremgmt.FlagKubernetesExternalGroupMappingsApi,
 			featuremgmt.FlagDatasourcesApiServerEnableHealthEndpoint,
-			featuremgmt.FlagGrafanaDashboardGlobalVariables,
-			featuremgmt.FlagDashboardNotebooks,
 		},
 	})
 
@@ -58,7 +57,7 @@ func TestIntegrationOpenAPIs(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, runtime.Version(), info.GoVersion)
 		require.Equal(t, "1", info.Major)
-		require.Equal(t, "37", info.Minor)
+		require.Equal(t, "36", info.Minor)
 
 		// Make sure the gitVersion is parsable
 		v, err := version.Parse(info.GitVersion)
@@ -126,9 +125,6 @@ func TestIntegrationOpenAPIs(t *testing.T) {
 		Group:   "preferences.grafana.app",
 		Version: "v1alpha1",
 	}, {
-		Group:   "preferences.grafana.app",
-		Version: "v1",
-	}, {
 		Group:   "collections.grafana.app",
 		Version: "v1alpha1",
 	}, {
@@ -140,9 +136,6 @@ func TestIntegrationOpenAPIs(t *testing.T) {
 	}, {
 		Group:   "rules.alerting.grafana.app",
 		Version: "v0alpha1",
-	}, {
-		Group:   "rules.alerting.grafana.app",
-		Version: "v1beta1",
 	}, {
 		Group:   "historian.alerting.grafana.app",
 		Version: "v0alpha1",
@@ -160,15 +153,6 @@ func TestIntegrationOpenAPIs(t *testing.T) {
 		Version: "v1beta1",
 	}, {
 		Group:   "quotas.grafana.app",
-		Version: "v0alpha1",
-	}, {
-		Group:   "plugins.grafana.app",
-		Version: "v0alpha1",
-	}, {
-		Group:   "search.grafana.app",
-		Version: "v0alpha1",
-	}, {
-		Group:   "annotation.grafana.app",
 		Version: "v0alpha1",
 	}}
 	for _, gv := range groups {

@@ -1,15 +1,24 @@
 import { css } from '@emotion/css';
 import { useCallback, useMemo } from 'react';
 
-import { type GrafanaTheme2, type SelectableValue, type StandardEditorProps } from '@grafana/data';
+import {
+  type GrafanaTheme2,
+  type SelectableValue,
+  type StandardEditorProps,
+  type FieldNamePickerBaseNameMode,
+} from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { type ColorDimensionConfig } from '@grafana/schema';
 import { Combobox, ColorPicker, useStyles2 } from '@grafana/ui';
 import { useFieldDisplayNames, useMatcherSelectOptions } from '@grafana/ui/internal';
 
-import { type ColorDimensionOptions } from '../types';
+interface ColorDimensionSettings {
+  isClearable?: boolean;
+  baseNameMode?: FieldNamePickerBaseNameMode;
+  placeholder?: string;
+}
 
-export const ColorDimensionEditor = (props: StandardEditorProps<ColorDimensionConfig, ColorDimensionOptions>) => {
+export const ColorDimensionEditor = (props: StandardEditorProps<ColorDimensionConfig, ColorDimensionSettings>) => {
   const fixedColorOption = useMemo(
     () => ({
       label: t('dimensions.color-dimension-editor.label-fixed-color', 'Fixed color'),

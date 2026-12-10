@@ -2,29 +2,26 @@ package provisioning
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"time"
 
-	"github.com/grafana/dskit/services"
 	"github.com/grafana/grafana-app-sdk/logging"
+	folderv1beta1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1beta1"
 	appcontroller "github.com/grafana/grafana/apps/provisioning/pkg/controller"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"k8s.io/client-go/tools/cache"
 
-	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
-	"github.com/grafana/grafana/pkg/infra/nats"
-	"github.com/grafana/grafana/pkg/operators/internal/supervision"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
-	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	"github.com/grafana/grafana/pkg/server"
+
+	informer "github.com/grafana/grafana/apps/provisioning/pkg/generated/informers/externalversions"
 )
 
-func RunRepoController(ctx context.Context, deps server.OperatorDependencies) (runErr error) {
+func RunRepoController(ctx context.Context, deps server.OperatorDependencies) error {
 	logger := logging.NewSLogLogger(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelDebug,
 	})).With("logger", "provisioning-repo-controller")
@@ -35,22 +32,15 @@ func RunRepoController(ctx context.Context, deps server.OperatorDependencies) (r
 		return fmt.Errorf("failed to setup provisioning controller: %w", err)
 	}
 
-	ctx, stopSubscriber := supervision.Watch(ctx, controllerCfg.natsSubscriber)
-	defer func() {
-		deps.HealthNotifier.SetNotReady()
-		runErr = errors.Join(runErr, stopSubscriber())
-	}()
-	if err := services.StartAndAwaitRunning(ctx, controllerCfg.natsSubscriber); err != nil {
-		if errors.Is(err, context.Canceled) && ctx.Err() != nil {
-			err = context.Cause(ctx)
-		}
-		return fmt.Errorf("failed to start NATS subscriber: %w", err)
-	}
-
 	provisioningClient, err := controllerCfg.ProvisioningClient()
 	if err != nil {
 		return fmt.Errorf("failed to create provisioning client: %w", err)
 	}
+
+	informerFactory := informer.NewSharedInformerFactoryWithOptions(
+		provisioningClient,
+		controllerCfg.ResyncInterval(),
+	)
 
 	unified, err := controllerCfg.UnifiedStorageClient()
 	if err != nil {
@@ -58,7 +48,7 @@ func RunRepoController(ctx context.Context, deps server.OperatorDependencies) (r
 	}
 
 	resourceLister := resources.NewResourceLister(unified)
-	jobs, err := jobs.NewJobStore(provisioningClient.ProvisioningV0alpha1(), jobClaimExpiry, deps.Registerer)
+	jobs, err := jobs.NewJobStore(provisioningClient.ProvisioningV0alpha1(), 30*time.Second, deps.Registerer)
 	if err != nil {
 		return fmt.Errorf("create API client job store: %w", err)
 	}
@@ -97,22 +87,15 @@ func RunRepoController(ctx context.Context, deps server.OperatorDependencies) (r
 		return fmt.Errorf("failed to get quota getter: %w", err)
 	}
 
+	repoInformer := informerFactory.Provisioning().V0alpha1().Repositories()
 	clients, err := controllerCfg.Clients()
 	if err != nil {
 		return fmt.Errorf("failed to get clients: %w", err)
 	}
 
-	// nil unless keys_only_relist is on, which keeps the full-object re-list.
-	repoKeys, err := controllerCfg.ProvisioningKeysLister(logger, apisprovisioning.RepositoryResourceInfo.GroupVersionResource())
-	if err != nil {
-		return err
-	}
-
-	// The repository delta source and the getter it backs.
-	repoSource, repoGetter := informer.NewRepositoryDeltaSource(controllerCfg.natsSubscriber, provisioningClient, repoKeys, controllerCfg.ResyncInterval(), controllerCfg.RelistProjectionMetrics(), controllerCfg.FreshnessMetrics())
-	controller := controller.NewRepositoryController(
+	controller, err := controller.NewRepositoryController(
 		provisioningClient.ProvisioningV0alpha1(),
-		repoGetter,
+		repoInformer,
 		repoFactory,
 		connectionFactory,
 		resourceLister,
@@ -127,22 +110,20 @@ func RunRepoController(ctx context.Context, deps server.OperatorDependencies) (r
 		controllerCfg.Settings.SectionWithEnvOverrides("provisioning").Key("min_sync_interval").MustDuration(1*time.Minute),
 		controllerCfg.DrainTimeout(),
 		quotaGetter,
-		controller.NewRepositoryQuotaChecker(repoGetter),
 		repository.NewIncrementalSyncPolicy(
 			resources.IsFolderMetadataEnabled(controllerCfg.Settings),
 			controllerCfg.Settings.SectionWithEnvOverrides("provisioning").Key("max_incremental_changes").MustInt(100),
 		),
+		controllerCfg.Settings.SectionWithEnvOverrides("operator").Key("folders_api_version").MustString(folderv1beta1.APIVersion),
 		controllerCfg.Settings.SectionWithEnvOverrides("provisioning").Key("webhook_secret_rotation_interval").MustDuration(30*24*time.Hour),
-		nats.Enabled(controllerCfg.natsSubscriber),
 	)
-	reg, err := repoSource.AddEventHandler(controller.EventHandler())
 	if err != nil {
-		return fmt.Errorf("failed to add repository event handler: %w", err)
+		return fmt.Errorf("failed to create repository controller: %w", err)
 	}
-	go repoSource.Run(ctx.Done())
 
-	if !cache.WaitForCacheSync(ctx.Done(), reg.HasSynced) {
-		return fmt.Errorf("failed to sync repository informer cache")
+	informerFactory.Start(ctx.Done())
+	if !cache.WaitForCacheSync(ctx.Done(), repoInformer.Informer().HasSynced) {
+		return fmt.Errorf("failed to sync informer cache")
 	}
 
 	controller.Run(ctx, controllerCfg.NumberOfWorkers(), func() {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 )
 
 var (
@@ -58,12 +59,6 @@ var (
 	)
 )
 
-// Alertmanager configuration errors.
-var (
-	ErrVersionLockedObjectNotFound = errutil.Conflict("alerting.notifications.alertmanager.versionConflict",
-		errutil.WithPublicMessage("The Alertmanager configuration has changed since it was last loaded. Reload and try again."))
-)
-
 // Route errors.
 var (
 	ErrRouteNotFound = errutil.NotFound("alerting.notifications.routes.notFound", errutil.WithPublicMessage("Route not found"))
@@ -72,6 +67,8 @@ var (
 		"Invalid format of the submitted route: {{.Public.Error}}.",
 		errutil.WithPublic("Invalid format of the submitted route: {{.Public.Error}}. Correct the payload and try again."),
 	)
+
+	ErrMultipleRoutesNotSupported = errutil.NotImplemented("alerting.notifications.routes.multipleNotSupported", errutil.WithPublicMessage(fmt.Sprintf("Multiple routes are not supported, see feature toggle %q", featuremgmt.FlagAlertingMultiplePolicies)))
 
 	ErrRouteVersionConflict = errutil.Conflict("alerting.notifications.routes.conflict").MustTemplate(
 		"Provided version '{{ .Public.Version }}' of route '{{ .Public.Name }}' does not match current version '{{ .Public.CurrentVersion }}'",

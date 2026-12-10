@@ -57,7 +57,7 @@ func TestSchedule_resetMetricsOnStop(t *testing.T) {
 	}()
 
 	// Advance mock clock to trigger ticks and populate metrics
-	for range 3 {
+	for i := 0; i < 3; i++ {
 		mockedClock.Add(time.Second)
 	}
 

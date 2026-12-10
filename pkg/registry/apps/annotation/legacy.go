@@ -15,9 +15,9 @@ const LabelKeyLegacyID = "grafana.app/legacyID"
 // associated with legacy annotation data on the Kubernetes object.
 const AnnotationKeyLegacyData = "grafana.app/legacyData"
 
-// GetLegacyID reads the legacy numeric ID from the object's labels.
+// getLegacyID reads the legacy numeric ID from the object's labels.
 // Returns 0 if the label is absent or unparseable.
-func GetLegacyID(obj metav1.Object) int64 {
+func getLegacyID(obj metav1.Object) int64 {
 	labels := obj.GetLabels()
 	if labels == nil {
 		return 0
@@ -33,8 +33,8 @@ func GetLegacyID(obj metav1.Object) int64 {
 	return id
 }
 
-// SetLegacyID writes the legacy numeric ID label on the object.
-func SetLegacyID(obj metav1.Object, id int64) {
+// setLegacyID writes the legacy numeric ID label on the object.
+func setLegacyID(obj metav1.Object, id int64) {
 	labels := obj.GetLabels()
 	if labels == nil {
 		labels = make(map[string]string, 1)
@@ -43,11 +43,11 @@ func SetLegacyID(obj metav1.Object, id int64) {
 	obj.SetLabels(labels)
 }
 
-// GetLegacyData reads the grafana.app/legacyData annotation from the object.
+// getLegacyData reads the grafana.app/legacyData annotation from the object.
 // The boolean reports whether the annotation was present, letting callers
 // distinguish an omitted value (preserve existing) from an explicit empty
 // value (clear) — mirroring the legacy API's omitted-vs-null data semantics.
-func GetLegacyData(obj metav1.Object) (string, bool) {
+func getLegacyData(obj metav1.Object) (string, bool) {
 	annotations := obj.GetAnnotations()
 	if annotations == nil {
 		return "", false
@@ -56,10 +56,10 @@ func GetLegacyData(obj metav1.Object) (string, bool) {
 	return v, ok
 }
 
-// SetLegacyData writes the given data string to the grafana.app/legacyData
+// setLegacyData writes the given data string to the grafana.app/legacyData
 // annotation on the object. An empty string is written verbatim so callers can
 // signal an explicit clear.
-func SetLegacyData(obj metav1.Object, data string) {
+func setLegacyData(obj metav1.Object, data string) {
 	annotations := obj.GetAnnotations()
 	if annotations == nil {
 		annotations = make(map[string]string, 1)

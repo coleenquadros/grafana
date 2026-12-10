@@ -4,16 +4,16 @@
  * Add a template variable to the dashboard using v2beta1 VariableKind format.
  */
 
-import type * as z from 'zod';
+import { type z } from 'zod';
 
+import { sceneGraph } from '@grafana/scenes';
 import type { VariableKind } from '@grafana/schema/dist/esm/schema/dashboard/v2';
 
 import { createSceneVariableFromVariableModel } from '../../serialization/transformSaveModelSchemaV2ToScene';
 
 import { payloads } from './schemas';
 import { enterEditModeIfNeeded, requiresEdit, type MutationCommand } from './types';
-import { buildVariableChangePath, resolveVariableScope } from './variableScope';
-import { getScopeVariableArray, replaceScopeVariableSet } from './variableUtils';
+import { replaceVariableSet } from './variableUtils';
 
 const addVariablePayloadSchema = payloads.addVariable;
 
@@ -32,13 +32,10 @@ export const addVariableCommand: MutationCommand<AddVariablePayload> = {
     enterEditModeIfNeeded(scene);
 
     try {
-      const { variable: variableKind, position, parentPath } = payload;
+      const { variable: variableKind, position } = payload;
       const name = variableKind.spec.name;
-      const effectiveParentPath = parentPath ?? '/';
 
-      const { scopeOwner, layoutPathPrefix } = resolveVariableScope(scene, effectiveParentPath);
-
-      const existingVariables = scopeOwner.state.$variables;
+      const existingVariables = scene.state.$variables;
       if (existingVariables) {
         const existing = existingVariables.state.variables.find((v) => v.state.name === name);
         if (existing) {
@@ -49,7 +46,8 @@ export const addVariableCommand: MutationCommand<AddVariablePayload> = {
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Zod output is structurally compatible with VariableKind
       const sceneVariable = createSceneVariableFromVariableModel(variableKind as VariableKind);
 
-      const currentVariables = [...getScopeVariableArray(scopeOwner)];
+      const varSet = sceneGraph.getVariables(scene);
+      const currentVariables = [...varSet.state.variables];
 
       if (position !== undefined && position >= 0 && position < currentVariables.length) {
         currentVariables.splice(position, 0, sceneVariable);
@@ -57,14 +55,12 @@ export const addVariableCommand: MutationCommand<AddVariablePayload> = {
         currentVariables.push(sceneVariable);
       }
 
-      replaceScopeVariableSet(scopeOwner, currentVariables);
-
-      const changePath = buildVariableChangePath(layoutPathPrefix, name);
+      replaceVariableSet(scene, currentVariables);
 
       return {
         success: true,
         data: { variable: variableKind },
-        changes: [{ path: changePath, previousValue: null, newValue: variableKind }],
+        changes: [{ path: `/variables/${name}`, previousValue: null, newValue: variableKind }],
       };
     } catch (error) {
       return {

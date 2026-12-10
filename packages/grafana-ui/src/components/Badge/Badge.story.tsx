@@ -1,4 +1,4 @@
-import { type Meta, type StoryFn } from '@storybook/react';
+import { type Meta, type StoryFn } from '@storybook/react-webpack5';
 
 import { iconOptions } from '../../utils/storybook/icons';
 import { Stack } from '../Layout/Stack/Stack';
@@ -22,7 +22,6 @@ const meta: Meta<typeof Badge> = {
     },
     color: { control: 'select' },
     text: { control: 'text' },
-    tooltip: { control: 'text' },
   },
 };
 
@@ -57,4 +56,5 @@ export const LongTextWrapping: StoryFn<typeof Badge> = () => (
     />
   </div>
 );
+
 export default meta;

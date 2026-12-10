@@ -1,9 +1,8 @@
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { of } from 'rxjs';
 import { TestProvider } from 'test/helpers/TestProvider';
 
-import { locationService } from '@grafana/runtime';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { config } from '@grafana/runtime';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -39,15 +38,7 @@ describe('PlaylistPage', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.mocked(contextSrv.hasPermission).mockReturnValue(false);
     (contextSrv as jest.Mocked<typeof contextSrv>).isEditor = false;
-    setTestFlags({ playlistsRBAC: false });
-  });
-
-  afterEach(async () => {
-    // Wrap in act() — setTestFlags fires OpenFeature events that trigger state updates
-    // while the previous test's component is still mounted (RTL cleanup runs afterward).
-    await act(async () => {
-      setTestFlags({});
-    });
+    config.featureToggles.playlistsRBAC = false;
   });
 
   describe('when mounted without a playlist', () => {
@@ -63,7 +54,7 @@ describe('PlaylistPage', () => {
 
     describe('with playlistsRBAC toggle on', () => {
       beforeEach(() => {
-        setTestFlags({ playlistsRBAC: true });
+        config.featureToggles.playlistsRBAC = true;
       });
 
       describe('and user has playlists:write', () => {
@@ -142,7 +133,7 @@ describe('PlaylistPage', () => {
 
     describe('with playlistsRBAC toggle on', () => {
       beforeEach(() => {
-        setTestFlags({ playlistsRBAC: true });
+        config.featureToggles.playlistsRBAC = true;
       });
 
       describe('and user has playlists:write', () => {
@@ -153,9 +144,9 @@ describe('PlaylistPage', () => {
           setup();
           expect(await screen.findByText('A test playlist'));
           expect(await screen.findByRole('link', { name: /New playlist/i })).toBeInTheDocument();
-          expect(await screen.findByRole('button', { name: /Start/i })).toBeInTheDocument();
-          expect(await screen.findByRole('link', { name: /Edit/i })).toBeInTheDocument();
-          expect(await screen.findByRole('button', { name: /Delete/i })).toBeInTheDocument();
+          expect(await screen.findByRole('button', { name: /Start playlist/i })).toBeInTheDocument();
+          expect(await screen.findByRole('link', { name: /Edit playlist/i })).toBeInTheDocument();
+          expect(await screen.findByRole('button', { name: /Delete playlist/i })).toBeInTheDocument();
         });
       });
 
@@ -166,9 +157,9 @@ describe('PlaylistPage', () => {
           setup();
           expect(await screen.findByText('A test playlist')).toBeInTheDocument();
           expect(screen.queryByRole('link', { name: /New playlist/i })).not.toBeInTheDocument();
-          expect(await screen.findByRole('button', { name: /Start/i })).toBeInTheDocument();
-          expect(screen.queryByRole('link', { name: /Edit/i })).not.toBeInTheDocument();
-          expect(screen.queryByRole('button', { name: /Delete/i })).not.toBeInTheDocument();
+          expect(await screen.findByRole('button', { name: /Start playlist/i })).toBeInTheDocument();
+          expect(screen.queryByRole('link', { name: /Edit playlist/i })).not.toBeInTheDocument();
+          expect(screen.queryByRole('button', { name: /Delete playlist/i })).not.toBeInTheDocument();
         });
       });
     });
@@ -181,9 +172,9 @@ describe('PlaylistPage', () => {
           setup();
           expect(await screen.findByText('A test playlist'));
           expect(await screen.findByRole('link', { name: /New playlist/i })).toBeInTheDocument();
-          expect(await screen.findByRole('button', { name: /Start/i })).toBeInTheDocument();
-          expect(await screen.findByRole('link', { name: /Edit/i })).toBeInTheDocument();
-          expect(await screen.findByRole('button', { name: /Delete/i })).toBeInTheDocument();
+          expect(await screen.findByRole('button', { name: /Start playlist/i })).toBeInTheDocument();
+          expect(await screen.findByRole('link', { name: /Edit playlist/i })).toBeInTheDocument();
+          expect(await screen.findByRole('button', { name: /Delete playlist/i })).toBeInTheDocument();
         });
       });
 
@@ -192,39 +183,11 @@ describe('PlaylistPage', () => {
           setup();
           expect(await screen.findByText('A test playlist')).toBeInTheDocument();
           expect(screen.queryByRole('link', { name: /New playlist/i })).not.toBeInTheDocument();
-          expect(await screen.findByRole('button', { name: /Start/i })).toBeInTheDocument();
-          expect(screen.queryByRole('link', { name: /Edit/i })).not.toBeInTheDocument();
-          expect(screen.queryByRole('button', { name: /Delete/i })).not.toBeInTheDocument();
+          expect(await screen.findByRole('button', { name: /Start playlist/i })).toBeInTheDocument();
+          expect(screen.queryByRole('link', { name: /Edit playlist/i })).not.toBeInTheDocument();
+          expect(screen.queryByRole('button', { name: /Delete playlist/i })).not.toBeInTheDocument();
         });
       });
-    });
-  });
-
-  describe('pull request banner', () => {
-    afterEach(() => {
-      locationService.push('/playlists');
-    });
-
-    it('does not show the banner without pull-request params', async () => {
-      locationService.push('/playlists');
-      setup();
-
-      expect(await screen.findByText('There are no playlists created yet')).toBeInTheDocument();
-      expect(screen.queryByText(/open pull request/i)).not.toBeInTheDocument();
-    });
-
-    it('shows the PR banner with source and target branches when redirected with PR params', async () => {
-      locationService.push(
-        '/playlists?new_pull_request_url=https%3A%2F%2Fgithub.com%2Forg%2Frepo%2Fpull%2F1' +
-          '&repo_type=github&action=create&ref=feature-branch&repo_branch=main&repo_url=https%3A%2F%2Fgithub.com%2Forg%2Frepo'
-      );
-      setup();
-
-      // The banner offers to open the pull request...
-      expect(await screen.findByText(/open pull request/i)).toBeInTheDocument();
-      // ...and shows the source and target branches.
-      expect(await screen.findByRole('link', { name: 'feature-branch' })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'main' })).toBeInTheDocument();
     });
   });
 });

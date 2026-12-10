@@ -13,13 +13,11 @@ export function useCreateOrUpdateConnection(name?: string) {
   const [update, updateRequest] = useReplaceConnectionMutation();
 
   const updateOrCreate = useCallback(
-    async (data: ConnectionSpec, privateKey?: string, clientSecret?: string) => {
+    async (data: ConnectionSpec, privateKey?: string) => {
       // API expects base64-encoded private key
       const secure: ConnectionSecure | undefined = privateKey?.length
         ? { privateKey: { create: btoa(privateKey) } }
-        : clientSecret?.length
-          ? { clientSecret: { create: clientSecret } }
-          : undefined;
+        : undefined;
 
       const connection: Connection = {
         metadata: name ? { name } : { generateName: 'c' },

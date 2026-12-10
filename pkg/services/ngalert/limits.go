@@ -4,12 +4,15 @@ import (
 	"context"
 
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
-	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/quota"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-func RegisterQuotas(cfg *setting.Cfg, qs quota.Service, rules rulestore.RuleCounter) error {
+type RuleUsageReader interface {
+	Count(ctx context.Context, orgID int64) (int64, error)
+}
+
+func RegisterQuotas(cfg *setting.Cfg, qs quota.Service, rules RuleUsageReader) error {
 	defaultLimits, err := readQuotaConfig(cfg)
 	if err != nil {
 		return err
@@ -22,7 +25,7 @@ func RegisterQuotas(cfg *setting.Cfg, qs quota.Service, rules rulestore.RuleCoun
 	})
 }
 
-func UsageReporter(rules rulestore.RuleCounter) quota.UsageReporterFunc {
+func UsageReporter(rules RuleUsageReader) quota.UsageReporterFunc {
 	return func(ctx context.Context, scopeParams *quota.ScopeParameters) (*quota.Map, error) {
 		u := &quota.Map{}
 

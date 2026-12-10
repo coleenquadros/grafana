@@ -1,8 +1,9 @@
 import { css } from '@emotion/css';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { getDataSourceSrv } from '@grafana/runtime';
 import { Modal, useStyles2 } from '@grafana/ui';
 import { type DashboardInput, type DataSourceInput, type DashboardJson } from 'app/features/manage-dashboards/types';
 import { type PluginDashboard } from 'app/types/plugins';
@@ -17,12 +18,6 @@ interface SuggestedDashboardsModalProps {
   isOpen: boolean;
   onDismiss: () => void;
   datasourceUid?: string;
-  /**
-   * Datasource type for the currently scoped datasource (e.g. `prometheus`). Resolved
-   * by the parent so the modal and its list child render with a consistent, non-empty
-   * value — the list keys analytics on this and only emits its `loaded` event once.
-   */
-  datasourceType?: string;
   initialMappingContext?: MappingContext | null;
   provisionedDashboards: PluginDashboard[];
   communityDashboards: GnetDashboard[];
@@ -49,7 +44,6 @@ export const SuggestedDashboardsModal = ({
   isOpen,
   onDismiss,
   datasourceUid,
-  datasourceType = '',
   initialMappingContext,
   provisionedDashboards,
   communityDashboards,
@@ -61,6 +55,17 @@ export const SuggestedDashboardsModal = ({
   const [activeView, setActiveView] = useState<ModalView>('list');
   const [mappingContext, setMappingContext] = useState<MappingContext | null>(initialMappingContext || null);
   const styles = useStyles2(getStyles);
+
+  // Get datasource info for modal title
+  const datasourceInfo = useMemo(() => {
+    if (!datasourceUid) {
+      return { type: '' };
+    }
+    const ds = getDataSourceSrv().getInstanceSettings(datasourceUid);
+    return {
+      type: ds?.type || '',
+    };
+  }, [datasourceUid]);
 
   // Update state when initialMappingContext changes or modal opens/closes
   useEffect(() => {
@@ -96,11 +101,11 @@ export const SuggestedDashboardsModal = ({
           ? t('dashboard-library.modal.title-mapping-with-name', 'Configure datasources for {{dashboardName}}', {
               dashboardName: mappingContext.dashboardName,
             })
-          : datasourceType
+          : datasourceInfo.type
             ? t(
                 'dashboard-library.modal.title-with-datasource',
                 'Suggested dashboards for your {{datasourceType}} datasource',
-                { datasourceType }
+                { datasourceType: datasourceInfo.type }
               )
             : t('dashboard-library.modal.title', 'Suggested dashboards')
       }
@@ -118,7 +123,7 @@ export const SuggestedDashboardsModal = ({
             lastPageItemCount={lastPageItemCount}
             onLastPageItemCount={onLastPageItemCount}
             datasourceUid={datasourceUid}
-            datasourceType={datasourceType}
+            datasourceType={datasourceInfo.type}
             isDashboardsLoading={isDashboardsLoading}
             onShowMapping={handleShowMapping}
             onDismiss={onDismiss}
@@ -138,7 +143,7 @@ export const SuggestedDashboardsModal = ({
             dashboardName={mappingContext.dashboardName}
             libraryItemId={String(mappingContext.dashboardJson.gnetId || '')}
             contentKind={mappingContext.contentKind}
-            datasourceTypes={[datasourceType]}
+            datasourceTypes={[datasourceInfo.type]}
           />
         </div>
       )}

@@ -1,4 +1,4 @@
-import { type Meta, type StoryFn } from '@storybook/react';
+import { type Meta, type StoryFn } from '@storybook/react-webpack5';
 
 import { RangeSlider } from './RangeSlider';
 import mdx from './RangeSlider.mdx';
@@ -30,7 +30,7 @@ const meta: Meta<typeof RangeSlider> = {
 export const Basic: StoryFn<typeof RangeSlider> = (args) => {
   return (
     <div style={{ width: '200px', height: '200px' }}>
-      <RangeSlider {...args} defaultValue={[10, 62]} />
+      <RangeSlider {...args} value={[10, 62]} />
     </div>
   );
 };
@@ -38,7 +38,7 @@ export const Basic: StoryFn<typeof RangeSlider> = (args) => {
 export const Vertical: StoryFn<typeof RangeSlider> = (args) => {
   return (
     <div style={{ width: '200px', height: '200px' }}>
-      <RangeSlider {...args} defaultValue={[10, 62]} orientation="vertical" />
+      <RangeSlider {...args} value={[10, 62]} orientation="vertical" />
     </div>
   );
 };

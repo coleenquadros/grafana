@@ -3,17 +3,14 @@ import { useEffect, useState } from 'react';
 import { faro } from '@grafana/faro-web-sdk';
 
 import { loadLanguageExtension } from './languageLoader';
-import { type CodeMirrorEditorLanguage, type CodeMirrorExtension, type CodeMirrorSqlDialect } from './types';
+import { type CodeMirrorEditorLanguage, type CodeMirrorExtension } from './types';
 
 export interface LanguageExtensionState {
   extension: CodeMirrorExtension | null;
   error: Error | null;
 }
 
-export function useLanguageExtension(
-  language?: CodeMirrorEditorLanguage,
-  sqlDialect?: CodeMirrorSqlDialect
-): LanguageExtensionState {
+export function useLanguageExtension(language?: CodeMirrorEditorLanguage): LanguageExtensionState {
   const [languageExtension, setLanguageExtension] = useState<CodeMirrorExtension | null>(null);
   const [error, setError] = useState<Error | null>(null);
 
@@ -29,7 +26,7 @@ export function useLanguageExtension(
     setLanguageExtension(null);
     setError(null);
 
-    void loadLanguageExtension(language, { sqlDialect })
+    void loadLanguageExtension(language)
       .then((extension) => {
         if (!cancelled) {
           setLanguageExtension(extension);
@@ -59,7 +56,7 @@ export function useLanguageExtension(
     return () => {
       cancelled = true;
     };
-  }, [language, sqlDialect]);
+  }, [language]);
 
   return { extension: languageExtension, error };
 }

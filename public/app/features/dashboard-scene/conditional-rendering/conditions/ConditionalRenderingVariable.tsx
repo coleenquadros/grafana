@@ -1,6 +1,5 @@
 import { type ReactElement, useEffect, useMemo, useState } from 'react';
 
-import { parseFlags } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import {
@@ -18,7 +17,7 @@ import {
 import { Box, Combobox, type ComboboxOption, Field, Input, Stack } from '@grafana/ui';
 import { ALL_VARIABLE_TEXT } from 'app/features/variables/constants';
 
-import { edit } from '../../actions/utils/edit';
+import { dashboardEditActions } from '../../edit-pane/shared';
 import { useUserDefinedVariables } from '../../utils/variables';
 import { getLowerTranslatedObjectType } from '../object';
 
@@ -27,16 +26,6 @@ import { type ConditionalRenderingConditionsSerializerRegistryItem } from './ser
 import { checkGroup, getObject, getObjectType } from './utils';
 
 type VariableConditionValueOperator = '=' | '!=' | '=~' | '!~';
-
-/**
- * Builds a RegExp from a user-entered value, honouring RE2-style inline flags
- * such as `(?i)` that JavaScript's RegExp does not support natively (the same
- * syntax accepted elsewhere in Grafana). Throws on genuinely invalid patterns.
- */
-function buildValueRegExp(value: string): RegExp {
-  const { cleaned, flags } = parseFlags(value);
-  return new RegExp(cleaned, flags);
-}
 
 interface ConditionalRenderingVariableState extends SceneObjectState {
   variable: string;
@@ -132,7 +121,7 @@ export class ConditionalRenderingVariable extends SceneObjectBase<ConditionalRen
         : variableValue === comparisonValue || isAllSelected;
     } else {
       try {
-        const regex = buildValueRegExp(this.state.value);
+        const regex = new RegExp(this.state.value);
         hit = Array.isArray(variableValue)
           ? variableValue.some((currentVariableValue) => regex.test(currentVariableValue.toString()))
           : regex.test(variableValue.toString());
@@ -242,7 +231,7 @@ function ConditionalRenderingVariableRenderer({ model }: SceneComponentProps<Con
   const variables = useUserDefinedVariables(model);
 
   const variableNames: ComboboxOption[] = useMemo(
-    () => variables.map((v) => ({ value: v.state.name, label: v.state.label || v.state.name })),
+    () => variables.map((v) => ({ value: v.state.name, label: v.state.label ?? v.state.name })),
     [variables]
   );
 
@@ -268,7 +257,7 @@ function ConditionalRenderingVariableRenderer({ model }: SceneComponentProps<Con
   const valueError = useMemo(() => {
     if (operator === '=~' || operator === '!~') {
       try {
-        buildValueRegExp(newValue);
+        new RegExp(newValue);
         return '';
       } catch (err) {
         return t('dashboard.conditional-rendering.conditions.variable.error.invalid-regex', 'Invalid regex');
@@ -304,8 +293,7 @@ function ConditionalRenderingVariableRenderer({ model }: SceneComponentProps<Con
                 const newVariable = option.value;
 
                 if (newVariable !== variable) {
-                  edit({
-                    meta: { actionId: 'conditional-rendering.changeRule', scope: 'variable-name' },
+                  dashboardEditActions.edit({
                     description: undoText,
                     source: model,
                     perform: () => model.changeVariable(newVariable),
@@ -319,15 +307,13 @@ function ConditionalRenderingVariableRenderer({ model }: SceneComponentProps<Con
           <Combobox
             width="auto"
             minWidth={10}
-            data-testid={selectors.pages.Dashboard.Sidebar.conditionalRendering.variable.operatorSelection}
             options={operatorOptions}
             value={operator}
             onChange={(option) => {
               const newOperator = option.value;
 
               if (newOperator !== operator) {
-                edit({
-                  meta: { actionId: 'conditional-rendering.changeRule', scope: 'variable-operator' },
+                dashboardEditActions.edit({
                   description: undoText,
                   source: model,
                   perform: () => model.changeOperator(newOperator),
@@ -350,8 +336,7 @@ function ConditionalRenderingVariableRenderer({ model }: SceneComponentProps<Con
             }}
             onBlur={() => {
               if (newValue !== value) {
-                edit({
-                  meta: { actionId: 'conditional-rendering.changeRule', scope: 'variable-value' },
+                dashboardEditActions.edit({
                   description: undoText,
                   source: model,
                   perform: () => model.changeValue(newValue),

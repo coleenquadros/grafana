@@ -56,12 +56,15 @@ describe('DashboardModelCompatibilityWrapper', () => {
     expect(wrapper2.timepicker.hidden).toEqual(false);
   });
 
-  it('graphTooltip reflects CursorSync behavior', () => {
+  it('Shared tooltip functions', () => {
     const { scene, wrapper } = setup();
-    expect(wrapper.graphTooltip).toBe(DashboardCursorSync.Off);
+    expect(wrapper.sharedTooltipModeEnabled()).toBe(false);
+    expect(wrapper.sharedCrosshairModeOnly()).toBe(false);
 
     scene.setState({ $behaviors: [new behaviors.CursorSync({ sync: DashboardCursorSync.Crosshair })] });
 
+    expect(wrapper.sharedTooltipModeEnabled()).toBe(true);
+    expect(wrapper.sharedCrosshairModeOnly()).toBe(true);
     expect(wrapper.graphTooltip).toBe(DashboardCursorSync.Crosshair);
   });
 
@@ -87,8 +90,7 @@ describe('DashboardModelCompatibilityWrapper', () => {
   });
 
   it('Can remove panel', () => {
-    const { scene, wrapper } = setup();
-    scene.activateSidebar();
+    const { wrapper } = setup();
 
     expect(wrapper.panels.length).toBe(5);
 

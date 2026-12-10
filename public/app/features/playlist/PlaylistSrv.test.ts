@@ -157,9 +157,9 @@ describe('PlaylistSrv', () => {
     // Start the playlist
     await srv.start(mockPlaylist);
 
-    // Get history entries via the underlying MemoryHistory (test-env only)
+    // Get history entries
     const history = locationService.getHistory();
-    const entries = (history as unknown as { base: { entries: Location[] } }).base.entries;
+    const entries = (history as unknown as { entries: Location[] }).entries;
 
     // The current entry should be the first dashboard
     expect(entries[entries.length - 1].pathname).toBe('/url/to/aaa');

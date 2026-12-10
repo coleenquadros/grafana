@@ -1,14 +1,11 @@
 /**
  * GET_DASHBOARD_INFO command
  *
- * Returns dashboard identity/folder metadata plus every dashboard-level setting
- * that UPDATE_DASHBOARD_SETTINGS can write (title, description, tags, editable,
- * refresh, time range, timezone, cursorSync, links), read from the
- * DashboardScene state. Read-only, no permissions required.
+ * Returns dashboard metadata (title, description, uid, tags, folder info,
+ * timestamps) from the DashboardScene state. Read-only, no permissions required.
  */
 
 import { payloads } from './schemas';
-import { readDashboardSettings } from './shared';
 import { readOnly, type MutationCommand } from './types';
 
 export const getDashboardInfoCommand: MutationCommand<Record<string, never>> = {
@@ -23,13 +20,15 @@ export const getDashboardInfoCommand: MutationCommand<Record<string, never>> = {
     const { scene } = context;
 
     try {
-      const { uid, meta } = scene.state;
+      const { title, description, uid, tags, meta } = scene.state;
 
       return {
         success: true,
         data: {
-          ...readDashboardSettings(scene),
+          title: title ?? '',
+          description: description ?? '',
           uid: uid ?? '',
+          tags: tags ?? [],
           ...(meta && {
             folderTitle: meta.folderTitle,
             folderUid: meta.folderUid,

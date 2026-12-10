@@ -21,7 +21,9 @@ export { FrameGeometrySourceMode };
  */
 export type { FrameGeometrySource, MapLayerOptions } from '@grafana/schema';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+/**
+ * @alpha
+ */
 export interface MapLayerHandler<TConfig = any> {
   init: () => BaseLayer;
   /**
@@ -46,6 +48,8 @@ export interface MapLayerHandler<TConfig = any> {
 
 /**
  * Map layer configuration
+ *
+ * @alpha
  */
 export interface MapLayerRegistryItem<TConfig = MapLayerOptions> extends RegistryItemWithOptions {
   /**
@@ -64,12 +68,6 @@ export interface MapLayerRegistryItem<TConfig = MapLayerOptions> extends Registr
   hideOpacity?: boolean;
 
   /**
-   * The license of the layer source requires attribution, so it can not be hidden.
-   * Pass a function when the requirement depends on the layer configuration.
-   */
-  requiresAttribution?: boolean | ((options: MapLayerOptions<TConfig>) => boolean);
-
-  /**
    * Function that configures transformation and returns a transformer
    * @param options
    */
@@ -78,5 +76,5 @@ export interface MapLayerRegistryItem<TConfig = MapLayerOptions> extends Registr
     options: MapLayerOptions<TConfig>,
     eventBus: EventBus,
     theme: GrafanaTheme2
-  ) => Promise<MapLayerHandler<TConfig>>;
+  ) => Promise<MapLayerHandler>;
 }

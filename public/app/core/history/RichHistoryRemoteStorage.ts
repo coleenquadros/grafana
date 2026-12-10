@@ -1,7 +1,7 @@
 import { lastValueFrom } from 'rxjs';
 
 import { type DataQuery } from '@grafana/data';
-import { getBackendSrv, getDataSourceInstanceSettings } from '@grafana/runtime';
+import { getBackendSrv, getDataSourceSrv } from '@grafana/runtime';
 import { type RichHistoryQuery } from 'app/types/explore';
 
 import { PreferencesService } from '../services/PreferencesService';
@@ -45,7 +45,7 @@ export default class RichHistoryRemoteStorage implements RichHistoryStorage {
       queries: newRichHistoryQuery.queries,
     });
     return {
-      richHistoryQuery: await fromDTO(result),
+      richHistoryQuery: fromDTO(result),
     };
   }
 
@@ -58,7 +58,7 @@ export default class RichHistoryRemoteStorage implements RichHistoryStorage {
   }
 
   async getRichHistory(filters: RichHistorySearchFilters) {
-    const params = await buildQueryParams(filters);
+    const params = buildQueryParams(filters);
 
     let requestId = 'query-history-get-all';
 
@@ -76,7 +76,7 @@ export default class RichHistoryRemoteStorage implements RichHistoryStorage {
     );
 
     const data = queryHistory.data;
-    const richHistory = await Promise.all((data.result.queryHistory || []).map(fromDTO));
+    const richHistory = (data.result.queryHistory || []).map(fromDTO);
     const total = data.result.totalCount || 0;
 
     return { richHistory, total };
@@ -118,14 +118,13 @@ export default class RichHistoryRemoteStorage implements RichHistoryStorage {
   }
 }
 
-async function buildQueryParams(filters: RichHistorySearchFilters): Promise<string> {
-  const datasourceUidParams = await Promise.all(
-    filters.datasourceFilters.map(async (datasourceName) => {
-      const uid = (await getDataSourceInstanceSettings(datasourceName))!.uid;
+function buildQueryParams(filters: RichHistorySearchFilters): string {
+  let params = `${filters.datasourceFilters
+    .map((datasourceName) => {
+      const uid = getDataSourceSrv().getInstanceSettings(datasourceName)!.uid;
       return `datasourceUid=${encodeURIComponent(uid)}`;
     })
-  );
-  let params = datasourceUidParams.join('&');
+    .join('&')}`;
   if (filters.search) {
     params = params + `&searchString=${filters.search}`;
   }

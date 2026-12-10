@@ -13,9 +13,6 @@ type listIter struct {
 	listRV       int64
 	sortAsc      bool
 	useCurrentRV bool
-	keysOnly     bool
-	clusterWide  bool
-	listScope    string
 
 	// any error
 	err error
@@ -33,17 +30,10 @@ type listIter struct {
 
 // ContinueToken implements resource.ListIterator.
 func (l *listIter) ContinueToken() string {
-	rv := l.listRV
 	if l.useCurrentRV {
-		rv = l.rv
+		return ContinueToken{ResourceVersion: l.rv, StartOffset: l.offset, SortAscending: l.sortAsc}.String()
 	}
-	token := ContinueToken{ResourceVersion: rv, StartOffset: l.offset, SortAscending: l.sortAsc}
-	if l.keysOnly {
-		token.KeysOnly = true
-		token.ClusterWide = l.clusterWide
-		token.Namespace = l.listScope
-	}
-	return token.String()
+	return ContinueToken{ResourceVersion: l.listRV, StartOffset: l.offset, SortAscending: l.sortAsc}.String()
 }
 
 func (l *listIter) Error() error {
@@ -78,9 +68,6 @@ func (l *listIter) Next() bool {
 		l.offset++
 		l.err = l.rows.Scan(&l.guid, &l.rv, &l.namespace, &l.group, &l.resource, &l.name, &l.folder, &l.value)
 		return true
-	}
-	if l.err == nil {
-		l.err = l.rows.Err()
 	}
 	return false
 }

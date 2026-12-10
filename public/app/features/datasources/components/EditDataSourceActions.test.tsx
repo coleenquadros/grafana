@@ -1,10 +1,10 @@
-import { render, screen, fireEvent } from 'test/test-utils';
+import { render, screen, fireEvent } from '@testing-library/react';
 
-import { PluginExtensionTypes, type DataSourceInstanceSettings, type IconName } from '@grafana/data';
-import { setPluginLinksHook, useDataSourceInstanceSettings } from '@grafana/runtime';
+import { PluginExtensionTypes, type IconName } from '@grafana/data';
+import { setPluginLinksHook, config, getDataSourceSrv } from '@grafana/runtime';
 import { contextSrv } from 'app/core/services/context_srv';
 
-import { getMockDataSource, getMockDataSourceMeta } from '../mocks/dataSourcesMocks';
+import { getMockDataSource } from '../mocks/dataSourcesMocks';
 
 import { EditDataSourceActions } from './EditDataSourceActions';
 
@@ -17,14 +17,17 @@ jest.mock('../utils', () => ({
 }));
 
 // Mock @grafana/runtime
-jest.mock('@grafana/runtime', () => {
-  const runtime = jest.requireActual('@grafana/runtime');
-  return {
-    ...runtime,
-    useFavoriteDatasources: jest.fn(),
-    useDataSourceInstanceSettings: jest.fn(),
-  };
-});
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  config: {
+    featureToggles: {
+      favoriteDatasources: false,
+    },
+  },
+  getDataSourceSrv: jest.fn(),
+  useFavoriteDatasources: jest.fn(),
+}));
+
 // Mock picker components
 jest.mock('./picker/DataSourcePicker', () => ({
   INTERACTION_EVENT_NAME: 'dashboards_dspicker_clicked',
@@ -34,14 +37,11 @@ jest.mock('./picker/DataSourcePicker', () => ({
 }));
 
 // Mock BuildDashboardButton to avoid needing a Redux Provider
-jest.mock('./BuildDashboardButton', () => {
-  const { LinkButton } = jest.requireActual('@grafana/ui');
-  return {
-    BuildDashboardButton: ({ dataSource }: { dataSource: { uid: string } }) => (
-      <LinkButton href={`/dashboard/new-with-ds/${dataSource.uid}`}>Build a dashboard</LinkButton>
-    ),
-  };
-});
+jest.mock('./BuildDashboardButton', () => ({
+  BuildDashboardButton: ({ dataSource }: { dataSource: { uid: string } }) => (
+    <a href={`dashboard/new-with-ds/${dataSource.uid}`}>Build a dashboard</a>
+  ),
+}));
 
 // Set default plugin links hook
 setPluginLinksHook(() => ({ links: [], isLoading: false }));
@@ -49,23 +49,19 @@ setPluginLinksHook(() => ({ links: [], isLoading: false }));
 // Mock contextSrv
 const mockContextSrv = jest.mocked(contextSrv);
 
-// Mock the instance settings and favorite hooks
-const mockUseDataSourceInstanceSettings = jest.mocked(useDataSourceInstanceSettings);
+// Mock getDataSourceSrv and favorite hooks
+const mockGetDataSourceSrv = jest.mocked(getDataSourceSrv);
 const mockUseFavoriteDatasources = jest.mocked(require('@grafana/runtime').useFavoriteDatasources);
 
 // Create mock datasource instance
-const mockDataSourceInstance: DataSourceInstanceSettings = {
-  id: 1,
+const mockDataSourceInstance = {
   uid: 'test-uid',
   name: 'Test Prometheus',
   type: 'prometheus',
-  access: 'proxy',
-  readOnly: false,
-  jsonData: {},
-  meta: getMockDataSourceMeta({
+  meta: {
     name: 'Prometheus',
     builtIn: false,
-  }),
+  },
 };
 
 // Mock favorite datasources hook return value
@@ -123,9 +119,12 @@ describe('EditDataSourceActions', () => {
     mockContextSrv.hasAccessToExplore.mockReturnValue(true);
 
     // Setup default mocks for favorite functionality
-    mockUseDataSourceInstanceSettings.mockReturnValue({
-      isLoading: false,
-      settings: mockDataSourceInstance,
+    mockGetDataSourceSrv.mockReturnValue({
+      getInstanceSettings: jest.fn().mockReturnValue(mockDataSourceInstance),
+      get: jest.fn(),
+      getList: jest.fn(),
+      reload: jest.fn(),
+      registerRuntimeDataSource: jest.fn(),
     });
 
     // Reset favorite hook mocks
@@ -135,6 +134,7 @@ describe('EditDataSourceActions', () => {
 
     // Default: feature toggle disabled, so no favorite hook
     mockUseFavoriteDatasources.mockReturnValue({ ...mockFavoriteHook, enabled: false });
+    config.featureToggles.favoriteDatasources = false;
 
     // Reset default hook mocks
     mockUseDataSource.mockImplementation((uid: string) => (uid === 'not-found' ? {} : mockDataSource));
@@ -206,7 +206,7 @@ describe('EditDataSourceActions', () => {
       render(<EditDataSourceActions uid="test-uid" />);
 
       const dashboardLink = screen.getByText('Build a dashboard').closest('a');
-      expect(dashboardLink).toHaveAttribute('href', '/dashboard/new-with-ds/test-uid');
+      expect(dashboardLink).toHaveAttribute('href', 'dashboard/new-with-ds/test-uid');
     });
   });
 
@@ -404,6 +404,7 @@ describe('EditDataSourceActions', () => {
 
   describe('Favorite Actions', () => {
     it('should not render favorite button when feature toggle is disabled', () => {
+      config.featureToggles.favoriteDatasources = false;
       mockUseFavoriteDatasources.mockReturnValue({ ...mockFavoriteHook, enabled: false });
 
       render(<EditDataSourceActions uid="test-uid" />);
@@ -416,13 +417,17 @@ describe('EditDataSourceActions', () => {
     });
 
     it('should not render favorite button for built-in datasources', () => {
+      config.featureToggles.favoriteDatasources = true;
       mockUseFavoriteDatasources.mockReturnValue(mockFavoriteHook);
 
       // Mock built-in datasource
       const builtInDataSource = { ...mockDataSourceInstance, meta: { ...mockDataSourceInstance.meta, builtIn: true } };
-      mockUseDataSourceInstanceSettings.mockReturnValue({
-        isLoading: false,
-        settings: builtInDataSource,
+      mockGetDataSourceSrv.mockReturnValue({
+        getInstanceSettings: jest.fn().mockReturnValue(builtInDataSource),
+        get: jest.fn(),
+        getList: jest.fn(),
+        reload: jest.fn(),
+        registerRuntimeDataSource: jest.fn(),
       });
 
       render(<EditDataSourceActions uid="test-uid" />);
@@ -431,19 +436,8 @@ describe('EditDataSourceActions', () => {
       expect(screen.queryByTestId('favorite-button')).not.toBeInTheDocument();
     });
 
-    it('should not render favorite button while the datasource instance settings are being fetched', () => {
-      mockUseFavoriteDatasources.mockReturnValue(mockFavoriteHook);
-      mockUseDataSourceInstanceSettings.mockReturnValue({ isLoading: true });
-
-      render(<EditDataSourceActions uid="test-uid" />);
-
-      expect(screen.queryByTestId('favorite-button')).not.toBeInTheDocument();
-      // Core actions should still be rendered
-      expect(screen.getByText('Explore data')).toBeInTheDocument();
-      expect(screen.getByText('Build a dashboard')).toBeInTheDocument();
-    });
-
     it('should render favorite button when feature toggle is enabled and datasource is not built-in', () => {
+      config.featureToggles.favoriteDatasources = true;
       mockUseFavoriteDatasources.mockReturnValue(mockFavoriteHook);
       mockFavoriteHook.isFavoriteDatasource.mockReturnValue(false);
 
@@ -458,6 +452,7 @@ describe('EditDataSourceActions', () => {
     });
 
     it('should show favorite icon when datasource is favorited', () => {
+      config.featureToggles.favoriteDatasources = true;
       mockUseFavoriteDatasources.mockReturnValue(mockFavoriteHook);
       mockFavoriteHook.isFavoriteDatasource.mockReturnValue(true);
 
@@ -472,6 +467,7 @@ describe('EditDataSourceActions', () => {
     });
 
     it('should add datasource to favorites when star button is clicked', () => {
+      config.featureToggles.favoriteDatasources = true;
       mockUseFavoriteDatasources.mockReturnValue(mockFavoriteHook);
       mockFavoriteHook.isFavoriteDatasource.mockReturnValue(false);
 
@@ -486,6 +482,7 @@ describe('EditDataSourceActions', () => {
     });
 
     it('should remove datasource from favorites when favorite button is clicked', () => {
+      config.featureToggles.favoriteDatasources = true;
       mockUseFavoriteDatasources.mockReturnValue(mockFavoriteHook);
       mockFavoriteHook.isFavoriteDatasource.mockReturnValue(true);
 
@@ -500,6 +497,7 @@ describe('EditDataSourceActions', () => {
     });
 
     it('should call isFavoriteDatasource with correct uid', () => {
+      config.featureToggles.favoriteDatasources = true;
       mockUseFavoriteDatasources.mockReturnValue(mockFavoriteHook);
       mockFavoriteHook.isFavoriteDatasource.mockReturnValue(false);
 
@@ -509,6 +507,7 @@ describe('EditDataSourceActions', () => {
     });
 
     it('should disable favorite button when isLoading is true', () => {
+      config.featureToggles.favoriteDatasources = true;
       mockUseFavoriteDatasources.mockReturnValue({
         ...mockFavoriteHook,
         isLoading: true,

@@ -89,7 +89,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
     fontWeight: 300,
     justifyContent: 'space-between',
     padding: '0 2px',
-    borderRadius: theme.shape.radius.sm,
+    // eslint-disable-next-line @grafana/no-border-radius-literal
+    borderRadius: '2px',
   }),
   colorDotByValue: css({
     label: 'colorDotByValue',

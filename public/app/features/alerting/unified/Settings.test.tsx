@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { render } from 'test/test-utils';
+import { render, testWithFeatureToggles } from 'test/test-utils';
 import { byRole, byTestId, byText } from 'testing-library-selector';
 
 import SettingsPage from './Settings';
@@ -7,8 +7,8 @@ import DataSourcesResponse from './components/settings/mocks/api/datasources.jso
 import { setupGrafanaManagedServer, withExternalOnlySetting } from './components/settings/mocks/server';
 import { setupMswServer } from './mockApi';
 import { grantUserRole } from './mocks';
-import { addSettingsSection } from './settings/extensions';
-import { setupPrometheusAlertingPlugin } from './testSetup/prometheusAlertingPlugin';
+import { addSettingsSection, clearSettingsExtensions } from './settings/extensions';
+import { setupDataSources } from './testSetup/datasources';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -20,6 +20,7 @@ const server = setupMswServer();
 const ui = {
   builtInAlertmanagerSection: byText('Built-in Alertmanager'),
   otherAlertmanagerSection: byText('Other Alertmanagers'),
+  autoSyncCard: byRole('region', { name: /auto-sync configuration/i }),
 
   alertmanagerCard: (name: string) => byTestId(`alertmanager-card-${name}`),
   builtInAlertmanagerCard: byTestId('alertmanager-card-Grafana built-in'),
@@ -39,26 +40,21 @@ const ui = {
   provisionedBadge: byText(/^Provisioned$/),
 
   // New selectors for extension tabs
-  alertmanagerTab: byRole('tab', { name: 'Alertmanagers' }),
+  alertmanagerTab: byRole('tab', { name: 'Alert managers' }),
   enrichmentTab: byRole('tab', { name: 'Enrichment' }),
   notificationsTab: byRole('tab', { name: 'Notifications' }),
   customTab: (name: string) => byRole('tab', { name }),
 };
 
 describe('Alerting settings', () => {
-  const unregisterSections: Array<() => void> = [];
-
-  function registerSettingsSection(section: Parameters<typeof addSettingsSection>[0]) {
-    unregisterSections.push(addSettingsSection(section));
-  }
-
   beforeEach(() => {
     grantUserRole('ServerAdmin');
     setupGrafanaManagedServer(server);
+    clearSettingsExtensions();
   });
 
   afterEach(() => {
-    unregisterSections.splice(0).forEach((unregisterSection) => unregisterSection());
+    clearSettingsExtensions();
   });
 
   it('should render the page with Built-in only enabled, others disabled', async () => {
@@ -151,14 +147,15 @@ describe('Alerting settings', () => {
   });
 
   it('should display additional tabs when settings extensions are registered', async () => {
-    registerSettingsSection({
+    // Register extensions before rendering
+    addSettingsSection({
       id: 'enrichment',
       text: 'Enrichment',
       url: '/alerting/admin/enrichment',
       icon: 'star',
     });
 
-    registerSettingsSection({
+    addSettingsSection({
       id: 'notifications',
       text: 'Notifications',
       url: '/alerting/admin/notifications',
@@ -180,7 +177,8 @@ describe('Alerting settings', () => {
   });
 
   it('should correctly show active state for extension tabs based on route', async () => {
-    registerSettingsSection({
+    // Register an extension
+    addSettingsSection({
       id: 'enrichment',
       text: 'Enrichment',
       url: '/alerting/admin/enrichment',
@@ -208,21 +206,22 @@ describe('Alerting settings', () => {
   });
 
   it('should handle multiple extensions correctly', async () => {
-    registerSettingsSection({
+    // Register multiple extensions
+    addSettingsSection({
       id: 'enrichment',
       text: 'Enrichment',
       url: '/alerting/admin/enrichment',
       icon: 'star',
     });
 
-    registerSettingsSection({
+    addSettingsSection({
       id: 'notifications',
       text: 'Notifications',
       url: '/alerting/admin/notifications',
       icon: 'bell',
     });
 
-    registerSettingsSection({
+    addSettingsSection({
       id: 'custom-settings',
       text: 'Custom Settings',
       url: '/alerting/admin/custom',
@@ -260,39 +259,31 @@ describe('Alerting settings', () => {
     expect(ui.enrichmentTab.query()).not.toBeInTheDocument();
     expect(ui.notificationsTab.query()).not.toBeInTheDocument();
   });
-});
 
-describe('Alerting settings with the Prometheus Alerting plugin', () => {
-  setupPrometheusAlertingPlugin();
-
-  beforeEach(() => {
-    grantUserRole('ServerAdmin');
-    setupGrafanaManagedServer(server);
-  });
-
-  it('leaves external Alertmanager configuration to the plugin but keeps enable/disable', async () => {
+  it('should not render the auto-sync configuration card when the feature flag is off', async () => {
     render(<SettingsPage />);
 
-    expect(await ui.builtInAlertmanagerSection.find()).toBeInTheDocument();
-
-    for (const ds of DataSourcesResponse) {
-      const card = ui.alertmanagerCard(ds.name).get();
-
-      await waitFor(() => {
-        expect(ui.editConfigurationButton.query(card)).not.toBeInTheDocument();
-      });
-      expect(ui.viewConfigurationButton.query(card)).not.toBeInTheDocument();
-    }
-
-    // Whether Grafana delivers its own alerts to an external Alertmanager is still ours to decide,
-    // so the delivery controls stay. (Provisioned data sources never had them.)
-    expect(ui.enableButton.queryAll().length + ui.disableButton.queryAll().length).toBeGreaterThan(0);
+    await waitFor(() => expect(ui.builtInAlertmanagerSection.get()).toBeInTheDocument());
+    expect(ui.autoSyncCard.query()).not.toBeInTheDocument();
   });
 
-  it('keeps "View configuration" on the built-in Alertmanager', async () => {
-    render(<SettingsPage />);
+  describe('with alerting.syncExternalAlertmanager feature flag enabled', () => {
+    testWithFeatureToggles({ enable: ['alerting.syncExternalAlertmanager'] });
 
-    const internalAMCard = await ui.builtInAlertmanagerCard.find();
-    expect(await ui.viewConfigurationButton.find(internalAMCard)).toBeInTheDocument();
+    it('renders the auto-sync configuration card above the Built-in Alertmanager section', async () => {
+      // DataSourcePicker reads from getDataSourceSrv(); initialise it (empty list is fine here).
+      setupDataSources();
+      render(<SettingsPage />);
+
+      await waitFor(() => expect(ui.builtInAlertmanagerSection.get()).toBeInTheDocument());
+
+      const card = await ui.autoSyncCard.find();
+      expect(card).toBeInTheDocument();
+
+      // The card should precede the Built-in Alertmanager heading in document order.
+      const builtInHeading = ui.builtInAlertmanagerSection.get();
+      // eslint-disable-next-line no-bitwise
+      expect(card.compareDocumentPosition(builtInHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
   });
 });

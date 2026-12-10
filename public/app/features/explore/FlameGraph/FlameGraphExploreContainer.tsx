@@ -1,10 +1,10 @@
 import { css } from '@emotion/css';
+import { useBooleanFlagValue } from '@openfeature/react-sdk';
 
 import { type DataFrame, type GrafanaTheme2, CoreApp } from '@grafana/data';
 import { FlameGraph } from '@grafana/flamegraph';
 import { config, reportInteraction } from '@grafana/runtime';
-import { useFlagFlameGraphTableNg, useFlagTableAutoColumnWidths, useFlagTableRefresh } from '@grafana/runtime/internal';
-import { useStyles2, useTheme2 } from '@grafana/ui';
+import { useStyles2 } from '@grafana/ui';
 
 interface Props {
   dataFrames: DataFrame[];
@@ -19,21 +19,16 @@ function interaction(name: string, context: Record<string, string | number> = {}
 }
 
 export const FlameGraphExploreContainer = (props: Props) => {
-  const styles = useStyles2(getStyles);
-  const theme = useTheme2();
-  const useTableNG = useFlagFlameGraphTableNg();
-  const tableRefreshEnabled = useFlagTableRefresh();
-  const contentAwareWidthsEnabled = useFlagTableAutoColumnWidths();
+  const styles = useStyles2((theme) => getStyles(theme));
+  const enableNewUI = useBooleanFlagValue('flameGraphWithCallTree', false);
 
   return (
     <div className={styles.container}>
       <FlameGraph
         data={props.dataFrames[0]}
         stickyHeader={true}
-        getTheme={() => theme}
-        useTableNG={useTableNG}
-        tableRefreshEnabled={tableRefreshEnabled}
-        contentAwareWidthsEnabled={contentAwareWidthsEnabled}
+        getTheme={() => config.theme2}
+        enableNewUI={enableNewUI}
         onTableSymbolClick={() => interaction('table_item_selected')}
         onViewSelected={(view: string) => interaction('view_selected', { view })}
         onTextAlignSelected={(align: string) => interaction('text_align_selected', { align })}

@@ -56,7 +56,9 @@ func RegisterConversions(s *runtime.Scheme) error {
 }
 
 func autoConvert_v2alpha1_AnnotationActions_To_dashboard_AnnotationActions(in *AnnotationActions, out *dashboard.AnnotationActions, s conversion.Scope) error {
-	*out = *(*dashboard.AnnotationActions)(unsafe.Pointer(in))
+	out.CanAdd = in.CanAdd
+	out.CanEdit = in.CanEdit
+	out.CanDelete = in.CanDelete
 	return nil
 }
 
@@ -66,7 +68,9 @@ func Convert_v2alpha1_AnnotationActions_To_dashboard_AnnotationActions(in *Annot
 }
 
 func autoConvert_dashboard_AnnotationActions_To_v2alpha1_AnnotationActions(in *dashboard.AnnotationActions, out *AnnotationActions, s conversion.Scope) error {
-	*out = *(*AnnotationActions)(unsafe.Pointer(in))
+	out.CanAdd = in.CanAdd
+	out.CanEdit = in.CanEdit
+	out.CanDelete = in.CanDelete
 	return nil
 }
 
@@ -76,7 +80,9 @@ func Convert_dashboard_AnnotationActions_To_v2alpha1_AnnotationActions(in *dashb
 }
 
 func autoConvert_v2alpha1_AnnotationPermission_To_dashboard_AnnotationPermission(in *AnnotationPermission, out *dashboard.AnnotationPermission, s conversion.Scope) error {
-	*out = *(*dashboard.AnnotationPermission)(unsafe.Pointer(in))
+	if err := Convert_v2alpha1_AnnotationActions_To_dashboard_AnnotationActions(&in.Dashboard, &out.Dashboard, s); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -86,7 +92,9 @@ func Convert_v2alpha1_AnnotationPermission_To_dashboard_AnnotationPermission(in 
 }
 
 func autoConvert_dashboard_AnnotationPermission_To_v2alpha1_AnnotationPermission(in *dashboard.AnnotationPermission, out *AnnotationPermission, s conversion.Scope) error {
-	*out = *(*AnnotationPermission)(unsafe.Pointer(in))
+	if err := Convert_dashboard_AnnotationActions_To_v2alpha1_AnnotationActions(&in.Dashboard, &out.Dashboard, s); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -96,7 +104,15 @@ func Convert_dashboard_AnnotationPermission_To_v2alpha1_AnnotationPermission(in 
 }
 
 func autoConvert_v2alpha1_DashboardAccess_To_dashboard_DashboardAccess(in *DashboardAccess, out *dashboard.DashboardAccess, s conversion.Scope) error {
-	*out = *(*dashboard.DashboardAccess)(unsafe.Pointer(in))
+	out.Slug = in.Slug
+	out.Url = in.Url
+	out.IsPublic = in.IsPublic
+	out.CanSave = in.CanSave
+	out.CanEdit = in.CanEdit
+	out.CanAdmin = in.CanAdmin
+	out.CanStar = in.CanStar
+	out.CanDelete = in.CanDelete
+	out.AnnotationsPermissions = (*dashboard.AnnotationPermission)(unsafe.Pointer(in.AnnotationsPermissions))
 	return nil
 }
 
@@ -106,7 +122,15 @@ func Convert_v2alpha1_DashboardAccess_To_dashboard_DashboardAccess(in *Dashboard
 }
 
 func autoConvert_dashboard_DashboardAccess_To_v2alpha1_DashboardAccess(in *dashboard.DashboardAccess, out *DashboardAccess, s conversion.Scope) error {
-	*out = *(*DashboardAccess)(unsafe.Pointer(in))
+	out.Slug = in.Slug
+	out.Url = in.Url
+	out.IsPublic = in.IsPublic
+	out.CanSave = in.CanSave
+	out.CanEdit = in.CanEdit
+	out.CanAdmin = in.CanAdmin
+	out.CanStar = in.CanStar
+	out.CanDelete = in.CanDelete
+	out.AnnotationsPermissions = (*AnnotationPermission)(unsafe.Pointer(in.AnnotationsPermissions))
 	return nil
 }
 

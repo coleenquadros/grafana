@@ -7,7 +7,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 )
 
-var _ accesscontrol.AccessControl = (*recordingAccessControlFake)(nil)
+var _ accesscontrol.AccessControl = &recordingAccessControlFake{}
 
 type recordingAccessControlFake struct {
 	accesscontrol.AccessControl

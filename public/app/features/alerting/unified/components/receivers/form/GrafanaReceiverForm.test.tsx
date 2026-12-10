@@ -6,7 +6,6 @@ import { clickSelectOption } from 'test/helpers/selectOptionInTest';
 import { render, screen, waitFor, within } from 'test/test-utils';
 import { byLabelText, byRole, byTestId, byText } from 'testing-library-selector';
 
-import { selectors } from '@grafana/e2e-selectors';
 import { config } from '@grafana/runtime';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { AppNotificationList } from 'app/core/components/AppNotifications/AppNotificationList';
@@ -49,7 +48,7 @@ const renderWithProvider = (
 const server = setupMswServer();
 
 const ui = {
-  typeSelector: byTestId(selectors.pages.Alerting.ContactPointForm.integrationTypeField('items.0.')),
+  typeSelector: byTestId('items.0.type'),
   loadingIndicator: byText('Loading notifiers...'),
   integrationType: byLabelText('Integration'),
   onCallIntegrationType: byRole('radiogroup'),
@@ -65,8 +64,7 @@ const ui = {
   testModal: byRole('dialog'),
   sendTestNotificationButton: byRole('button', { name: /send test notification/i }),
   closeModalButton: byRole('button', { name: /Close/ }),
-  existingOnCallIntegrationSelect: (index: number) =>
-    byTestId(selectors.pages.Alerting.ContactPointForm.settingsField(`items.${index}.settings.url`)),
+  existingOnCallIntegrationSelect: (index: number) => byTestId(`items.${index}.settings.url`),
   saveButton: byRole('button', { name: /save contact point/i }),
   slack: {
     recipient: byRole('textbox', { name: /^Recipient/ }),
@@ -153,7 +151,7 @@ describe('GrafanaReceiverForm', () => {
 
   it('handles nested secure fields correctly', async () => {
     const capturedRequests = captureRequests(
-      (req) => req.url.includes('/v1beta1/namespaces/default/receivers') && req.method === 'POST'
+      (req) => req.url.includes('/v0alpha1/namespaces/default/receivers') && req.method === 'POST'
     );
     const { user } = renderWithProvider(<GrafanaReceiverForm />);
     const { type, click } = user;
@@ -195,10 +193,7 @@ describe('GrafanaReceiverForm', () => {
       await waitFor(() => expect(ui.loadingIndicator.query()).not.toBeInTheDocument());
 
       // Select Slack receiver
-      await clickSelectOption(
-        byTestId(selectors.pages.Alerting.ContactPointForm.integrationTypeField('items.0.')).get(),
-        'Slack'
-      );
+      await clickSelectOption(byTestId('items.0.type').get(), 'Slack');
 
       // Enter a value in the recipient field (required)
       await user.type(ui.slack.recipient.get(), 'my-channel');
@@ -221,10 +216,7 @@ describe('GrafanaReceiverForm', () => {
       await waitFor(() => expect(ui.loadingIndicator.query()).not.toBeInTheDocument());
 
       // Select Slack receiver
-      await clickSelectOption(
-        byTestId(selectors.pages.Alerting.ContactPointForm.integrationTypeField('items.0.')).get(),
-        'Slack'
-      );
+      await clickSelectOption(byTestId('items.0.type').get(), 'Slack');
 
       // Token field should be initially enabled
       const tokenField = ui.slack.token.get();
@@ -324,7 +316,7 @@ describe('GrafanaReceiverForm', () => {
         .build({ id: 'amazon-sns-id', name: contactPointName, metadata: { name: contactPointName } });
 
       const capture = captureRequests(
-        (req) => req.url.includes(`/v1beta1/namespaces/default/receivers/${contactPoint.id}`) && req.method === 'PUT'
+        (req) => req.url.includes(`/v0alpha1/namespaces/default/receivers/${contactPoint.id}`) && req.method === 'PUT'
       );
 
       const { user } = renderWithProvider(<GrafanaReceiverForm contactPoint={contactPoint} editMode={true} />);
@@ -465,9 +457,7 @@ describe('GrafanaReceiverForm', () => {
 
       await waitFor(() => expect(ui.loadingIndicator.query()).not.toBeInTheDocument());
 
-      expect(
-        byTestId(selectors.pages.Alerting.ContactPointForm.integrationTypeField('items.0.')).get()
-      ).toHaveTextContent('Grafana IRM');
+      expect(byTestId('items.0.type').get()).toHaveTextContent('Grafana IRM');
       expect(byLabelText('URL').get()).toHaveValue('https://oncall.example.com');
     });
   });
@@ -599,7 +589,7 @@ describe('GrafanaReceiverForm', () => {
         .build({ id: 'webhook-id', name: contactPointName, metadata: { name: contactPointName } });
 
       const capture = captureRequests(
-        (req) => req.url.includes(`/v1beta1/namespaces/default/receivers/${contactPoint.id}`) && req.method === 'PUT'
+        (req) => req.url.includes(`/v0alpha1/namespaces/default/receivers/${contactPoint.id}`) && req.method === 'PUT'
       );
 
       const { user } = renderWithProvider(<GrafanaReceiverForm contactPoint={contactPoint} editMode={true} />);
@@ -648,7 +638,7 @@ describe('GrafanaReceiverForm', () => {
       const savedIntegrations: Array<{ settings: Record<string, unknown> }> = [];
       server.use(
         http.put(
-          '/apis/notifications.alerting.grafana.app/v1beta1/namespaces/:namespace/receivers/:name',
+          '/apis/notifications.alerting.grafana.app/v0alpha1/namespaces/:namespace/receivers/:name',
           async ({ request }) => {
             const body = await request.clone().json();
             savedIntegrations.push(...body.spec.integrations);
@@ -835,7 +825,7 @@ describe('GrafanaReceiverForm', () => {
       // This proves the correct endpoint was called through UI side effects
       server.use(
         http.post<{ namespace: string; name: string }>(
-          '/apis/notifications.alerting.grafana.app/v1beta1/namespaces/:namespace/receivers/:name/test',
+          '/apis/notifications.alerting.grafana.app/v0alpha1/namespaces/:namespace/receivers/:name/test',
           ({ params }) => {
             if (params.name !== '-') {
               return HttpResponse.json(
@@ -844,7 +834,7 @@ describe('GrafanaReceiverForm', () => {
               );
             }
             return HttpResponse.json({
-              apiVersion: 'notifications.alerting.grafana.app/v1beta1',
+              apiVersion: 'notifications.alerting.grafana.app/v0alpha1',
               kind: 'CreateReceiverIntegrationTest',
               status: 'success',
               duration: '150ms',
@@ -939,11 +929,11 @@ describe('GrafanaReceiverForm', () => {
       // Use a delayed handler to observe the loading state
       server.use(
         http.post<{ namespace: string; name: string }>(
-          '/apis/notifications.alerting.grafana.app/v1beta1/namespaces/:namespace/receivers/:name/test',
+          '/apis/notifications.alerting.grafana.app/v0alpha1/namespaces/:namespace/receivers/:name/test',
           async () => {
             await delay(100);
             return HttpResponse.json({
-              apiVersion: 'notifications.alerting.grafana.app/v1beta1',
+              apiVersion: 'notifications.alerting.grafana.app/v0alpha1',
               kind: 'CreateReceiverIntegrationTest',
               status: 'success',
               duration: '150ms',
@@ -985,10 +975,10 @@ describe('GrafanaReceiverForm', () => {
       const errorMessage = 'Connection refused: unable to reach webhook endpoint';
       server.use(
         http.post<{ namespace: string; name: string }>(
-          '/apis/notifications.alerting.grafana.app/v1beta1/namespaces/:namespace/receivers/:name/test',
+          '/apis/notifications.alerting.grafana.app/v0alpha1/namespaces/:namespace/receivers/:name/test',
           () => {
             return HttpResponse.json({
-              apiVersion: 'notifications.alerting.grafana.app/v1beta1',
+              apiVersion: 'notifications.alerting.grafana.app/v0alpha1',
               kind: 'CreateReceiverIntegrationTest',
               status: 'failure',
               duration: '50ms',
@@ -1024,7 +1014,7 @@ describe('GrafanaReceiverForm', () => {
     it('should display error message when K8s API returns HTTP error', async () => {
       server.use(
         http.post<{ namespace: string; name: string }>(
-          '/apis/notifications.alerting.grafana.app/v1beta1/namespaces/:namespace/receivers/:name/test',
+          '/apis/notifications.alerting.grafana.app/v0alpha1/namespaces/:namespace/receivers/:name/test',
           () => {
             return HttpResponse.json({ message: 'Internal server error: database connection failed' }, { status: 500 });
           }
@@ -1194,11 +1184,11 @@ describe('GrafanaReceiverForm', () => {
 
     it('surfaces the backend message and details.causes in the toast on save failure', async () => {
       const capturedRequests = captureRequests(
-        (req) => req.url.includes('/v1beta1/namespaces/default/receivers') && req.method === 'POST'
+        (req) => req.url.includes('/v0alpha1/namespaces/default/receivers') && req.method === 'POST'
       );
 
       server.use(
-        http.post('/apis/notifications.alerting.grafana.app/v1beta1/namespaces/:namespace/receivers', () =>
+        http.post('/apis/notifications.alerting.grafana.app/v0alpha1/namespaces/:namespace/receivers', () =>
           HttpResponse.json(
             {
               kind: 'Status',
@@ -1251,11 +1241,11 @@ describe('GrafanaReceiverForm', () => {
 
     it('logs 5xx save failures at error level', async () => {
       const capturedRequests = captureRequests(
-        (req) => req.url.includes('/v1beta1/namespaces/default/receivers') && req.method === 'POST'
+        (req) => req.url.includes('/v0alpha1/namespaces/default/receivers') && req.method === 'POST'
       );
 
       server.use(
-        http.post('/apis/notifications.alerting.grafana.app/v1beta1/namespaces/:namespace/receivers', () =>
+        http.post('/apis/notifications.alerting.grafana.app/v0alpha1/namespaces/:namespace/receivers', () =>
           HttpResponse.json({ message: 'database unavailable' }, { status: 500 })
         )
       );

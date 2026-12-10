@@ -1,9 +1,18 @@
 import { type FeatureLike } from 'ol/Feature';
+import type OpenLayersMap from 'ol/Map';
 import VectorImage from 'ol/layer/VectorImage';
 import { Stroke, Style } from 'ol/style';
 import Photo from 'ol-ext/style/Photo';
 
-import { type MapLayerRegistryItem, type PanelData, FieldType, type Field } from '@grafana/data';
+import {
+  type MapLayerRegistryItem,
+  type PanelData,
+  type GrafanaTheme2,
+  type EventBus,
+  FieldType,
+  type Field,
+  type MapLayerOptions,
+} from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { findField } from 'app/features/dimensions/utils';
 import { FrameVectorSource } from 'app/features/geo/utils/frameVectorSource';
@@ -56,7 +65,7 @@ export const photosLayer: MapLayerRegistryItem<PhotoConfig> = {
    * @param options
    * @param theme
    */
-  create: async (_map, options, _eventBus, theme) => {
+  create: async (map: OpenLayersMap, options: MapLayerOptions<PhotoConfig>, eventBus: EventBus, theme: GrafanaTheme2) => {
     // Assert default values
     const config = {
       ...defaultOptions,

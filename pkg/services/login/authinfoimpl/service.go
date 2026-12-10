@@ -46,11 +46,9 @@ func (s *Service) GetAuthInfo(ctx context.Context, query *login.GetAuthInfoQuery
 		return nil, user.ErrUserNotFound
 	}
 
-	logger := s.logger.FromContext(ctx)
-
 	authInfo, err := s.getAuthInfoFromCache(ctx, query)
 	if err != nil && !errors.Is(err, remotecache.ErrCacheItemNotFound) {
-		logger.Warn("failed to retrieve auth info from cache", "error", err)
+		s.logger.Warn("failed to retrieve auth info from cache", "error", err)
 	} else if authInfo != nil {
 		return authInfo, nil
 	}
@@ -62,9 +60,9 @@ func (s *Service) GetAuthInfo(ctx context.Context, query *login.GetAuthInfoQuery
 
 	err = s.setAuthInfoInCache(ctx, query, authInfo)
 	if err != nil {
-		logger.Warn("failed to set auth info in cache", "error", err)
+		s.logger.Warn("failed to set auth info in cache", "error", err)
 	} else {
-		logger.Debug("auth info set in cache", "cacheKey", generateCacheKey(query))
+		s.logger.Debug("auth info set in cache", "cacheKey", generateCacheKey(query))
 	}
 
 	return authInfo, nil
@@ -127,7 +125,7 @@ func (s *Service) getAuthInfoFromCache(ctx context.Context, query *login.GetAuth
 		return nil, err
 	}
 
-	s.logger.FromContext(ctx).Debug("auth info retrieved from cache", "cacheKey", cacheKey)
+	s.logger.Debug("auth info retrieved from cache", "cacheKey", cacheKey)
 
 	return info, nil
 }
@@ -136,10 +134,6 @@ func generateCacheKey(query *login.GetAuthInfoQuery) string {
 	cacheKey := remoteCachePrefix + strconv.FormatInt(query.UserId, 10) + "-" +
 		query.AuthModule + "-" + query.AuthId
 	return cacheKey
-}
-
-func AuthInfoCacheKey(query *login.GetAuthInfoQuery) string {
-	return generateCacheKey(query)
 }
 
 func (s *Service) UpdateAuthInfo(ctx context.Context, cmd *login.UpdateAuthInfoCommand) error {
@@ -190,54 +184,39 @@ func (s *Service) DeleteUserAuthInfo(ctx context.Context, userID int64) error {
 		UserId: userID,
 	}))
 	if err != nil {
-		s.logger.FromContext(ctx).Error("failed to delete auth info from cache", "error", err)
+		s.logger.Error("failed to delete auth info from cache", "error", err)
 	}
 
 	return nil
 }
 
 func (s *Service) deleteUserAuthInfoInCache(ctx context.Context, query *login.GetAuthInfoQuery) {
-	InvalidateAuthInfoCache(ctx, s.remoteCache, s.logger.FromContext(ctx), query)
-}
-
-func InvalidateAuthInfoCache(ctx context.Context, cache remotecache.CacheStorage, logger log.Logger, query *login.GetAuthInfoQuery) {
 	if query.AuthId != "" {
-		err := cache.Delete(ctx, generateCacheKey(&login.GetAuthInfoQuery{
+		err := s.remoteCache.Delete(ctx, generateCacheKey(&login.GetAuthInfoQuery{
 			AuthModule: query.AuthModule,
 			AuthId:     query.AuthId,
 		}))
 		if err != nil {
-			logger.Warn("failed to delete auth info from cache", "error", err)
+			s.logger.Warn("failed to delete auth info from cache", "error", err)
 		}
 	}
 
 	if query.UserId != 0 {
-		errN := cache.Delete(ctx, generateCacheKey(
+		errN := s.remoteCache.Delete(ctx, generateCacheKey(
 			&login.GetAuthInfoQuery{
 				UserId: query.UserId,
 			}))
 		if errN != nil {
-			logger.Warn("failed to delete user auth info from cache", "error", errN)
+			s.logger.Warn("failed to delete user auth info from cache", "error", errN)
 		}
 
-		errA := cache.Delete(ctx, generateCacheKey(
+		errA := s.remoteCache.Delete(ctx, generateCacheKey(
 			&login.GetAuthInfoQuery{
 				UserId:     query.UserId,
 				AuthModule: query.AuthModule,
 			}))
 		if errA != nil {
-			logger.Warn("failed to delete user module auth info from cache", "error", errA)
-		}
-
-		if query.AuthId != "" {
-			errU := cache.Delete(ctx, generateCacheKey(
-				&login.GetAuthInfoQuery{
-					UserId: query.UserId,
-					AuthId: query.AuthId,
-				}))
-			if errU != nil {
-				logger.Warn("failed to delete user authID auth info from cache", "error", errU)
-			}
+			s.logger.Warn("failed to delete user module auth info from cache", "error", errA)
 		}
 	}
 }

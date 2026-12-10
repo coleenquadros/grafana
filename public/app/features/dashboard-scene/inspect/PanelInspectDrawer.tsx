@@ -8,11 +8,7 @@ import {
   type SceneObjectRef,
 } from '@grafana/scenes';
 import { Alert, Drawer, Tab, TabsBar } from '@grafana/ui';
-import {
-  getDataSourceWithInspector,
-  getDataSourceWithErrorsAndNoticesInspector,
-  hasErrorsOrNotices,
-} from 'app/features/dashboard/components/Inspector/hooks';
+import { getDataSourceWithInspector } from 'app/features/dashboard/components/Inspector/hooks';
 import { supportsDataQuery } from 'app/features/dashboard/components/PanelEditor/utils';
 import { InspectTab } from 'app/features/inspector/types';
 
@@ -20,7 +16,6 @@ import { getDashboardSceneFor } from '../utils/utils';
 
 import { HelpWizard } from './HelpWizard/HelpWizard';
 import { InspectDataTab } from './InspectDataTab';
-import { InspectErrorsAndNoticesTab } from './InspectErrorsAndNoticesTab';
 import { InspectJsonTab } from './InspectJsonTab';
 import { InspectMetaDataTab } from './InspectMetaDataTab';
 import { InspectQueryTab } from './InspectQueryTab';
@@ -75,11 +70,6 @@ export class PanelInspectDrawer extends SceneObjectBase<PanelInspectDrawerState>
         const dsWithInspector = await getDataSourceWithInspector(data.state.data);
         if (dsWithInspector) {
           tabs.push(new InspectMetaDataTab({ panelRef, dataSource: dsWithInspector }));
-        }
-
-        if (hasErrorsOrNotices(data.state.data)) {
-          const dsWithErrorsAndNotices = await getDataSourceWithErrorsAndNoticesInspector(data.state.data);
-          tabs.push(new InspectErrorsAndNoticesTab({ panelRef, dataSource: dsWithErrorsAndNotices }));
         }
       }
 

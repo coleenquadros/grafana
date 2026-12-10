@@ -29,7 +29,7 @@ func TestInitializer_Initialize(t *testing.T) {
 			Class: plugins.ClassCore,
 		}
 
-		stepFunc := BackendClientInitStep(&fakeEnvVarsProvider{}, &fakeBackendProvider{}, pluginfakes.InitializeNoopTracerForTest())
+		stepFunc := BackendClientInitStep(&fakeEnvVarsProvider{}, &fakeBackendProvider{plugin: p}, pluginfakes.InitializeNoopTracerForTest())
 
 		var err error
 		p, err = stepFunc(context.Background(), p)
@@ -53,7 +53,7 @@ func TestInitializer_Initialize(t *testing.T) {
 			Class: plugins.ClassExternal,
 		}
 
-		stepFunc := BackendClientInitStep(&fakeEnvVarsProvider{}, &fakeBackendProvider{}, pluginfakes.InitializeNoopTracerForTest())
+		stepFunc := BackendClientInitStep(&fakeEnvVarsProvider{}, &fakeBackendProvider{plugin: p}, pluginfakes.InitializeNoopTracerForTest())
 
 		var err error
 		p, err = stepFunc(context.Background(), p)
@@ -71,7 +71,9 @@ func TestInitializer_Initialize(t *testing.T) {
 			},
 		}
 
-		i := BackendClientInitStep(&fakeEnvVarsProvider{}, &fakeBackendProvider{}, pluginfakes.InitializeNoopTracerForTest())
+		i := BackendClientInitStep(&fakeEnvVarsProvider{}, &fakeBackendProvider{
+			plugin: p,
+		}, pluginfakes.InitializeNoopTracerForTest())
 
 		var err error
 		p, err = i(context.Background(), p)
@@ -83,11 +85,15 @@ func TestInitializer_Initialize(t *testing.T) {
 	})
 }
 
-type fakeBackendProvider struct{}
+type fakeBackendProvider struct {
+	plugins.BackendFactoryProvider
+
+	plugin *plugins.Plugin
+}
 
 func (f *fakeBackendProvider) BackendFactory(_ context.Context, _ *plugins.Plugin) backendplugin.PluginFactoryFunc {
 	return func(_ string, _ log.Logger, _ trace.Tracer, _ func() []string) (backendplugin.Plugin, error) {
-		return &pluginfakes.FakePluginClient{}, nil
+		return f.plugin, nil
 	}
 }
 

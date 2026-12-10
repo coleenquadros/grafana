@@ -108,8 +108,6 @@
   "unicons/minus-circle",
   "unicons/mobile-android",
   "unicons/monitor",
-  "unicons/open-telemetry",
-  "unicons/pages",
   "unicons/pause",
   "unicons/pen",
   "unicons/play",
@@ -185,7 +183,6 @@
   "custom/gf-movepane-left",
   "custom/gf-movepane-right",
   "custom/gf-traces",
-  "custom/gf-variable",
   "mono/favorite",
   "mono/grafana",
   "mono/heart",
@@ -196,7 +193,6 @@
   "unicons/scim",
   "solid/bookmark",
   "unicons/ai-sparkle",
-  "unicons/message-sparkles",
   "unicons/dollar-alt",
   "unicons/window-grid",
   "unicons/ban",
@@ -209,7 +205,5 @@
   "unicons/anthropic-logo",
   "unicons/cursor-logo",
   "unicons/github-copilot-logo",
-  "unicons/github-enterprise",
-  "unicons/robot",
-  "unicons/workflows"
+  "unicons/robot"
 ]

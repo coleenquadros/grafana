@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"strings"
 	"time"
 
@@ -83,7 +82,9 @@ func buildLabelSets(labels []string, labelValues map[string][]string) []promethe
 
 func copyLabelSet(ls prometheus.Labels) prometheus.Labels {
 	newLs := make(prometheus.Labels, len(ls))
-	maps.Copy(newLs, ls)
+	for l, v := range ls {
+		newLs[l] = v
+	}
 	return newLs
 }
 

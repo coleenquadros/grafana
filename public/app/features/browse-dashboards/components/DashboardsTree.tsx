@@ -1,6 +1,6 @@
 import { css, cx } from '@emotion/css';
 import * as React from 'react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef } from 'react';
 import { type TableInstance, useTable } from 'react-table';
 import { VariableSizeList as List } from 'react-window';
 import InfiniteLoader from 'react-window-infinite-loader';
@@ -47,11 +47,7 @@ interface DashboardsTreeProps {
 const HEADER_HEIGHT = 36;
 const ROW_HEIGHT = 36;
 const DIVIDER_HEIGHT = 0; // Yes - make it appear as a border on the row rather than a row itself
-// Initial estimate for the README row; replaced by the ResizeObserver-measured
-// height once the row mounts. The row must cover the real content height:
-// WebKit does not extend the scroller's scrollable area for content that
-// overflows the absolutely-positioned row, so an undersized row makes Safari
-// snap the scroll position back (content past the row is unreachable).
+// README is always the last item, so an approximate height is fine.
 const README_ROW_HEIGHT = 320;
 const README_ROW_PADDING_TOP = 16; // matches theme.spacing(2)
 
@@ -75,20 +71,6 @@ export function DashboardsTree({
   const listRef = useRef<List | null>(null);
   const styles = useStyles2(getStyles);
 
-  const [readmeHeight, setReadmeHeight] = useState(README_ROW_HEIGHT);
-
-  const handleReadmeHeightChange = useCallback((height: number) => {
-    // Ignore 0 (display:none / mid-unmount); React bails out on same-value sets.
-    if (height > 0) {
-      setReadmeHeight(Math.ceil(height));
-    }
-  }, []);
-  useEffect(() => {
-    // The tree stays mounted across folder navigation; a stale measurement would
-    // otherwise persist when the next folder's README panel renders nothing.
-    setReadmeHeight(README_ROW_HEIGHT);
-  }, [folderUID]);
-
   useEffect(() => {
     // If the tree changed identity, then some indexes that were previously loaded may now be unloaded,
     // especially after a refetch after a move/delete.
@@ -101,11 +83,6 @@ export function DashboardsTree({
       listRef.current.resetAfterIndex(0);
     }
   }, [items]);
-
-  useEffect(() => {
-    // VariableSizeList caches row offsets; re-measure when the README grows/shrinks.
-    listRef.current?.resetAfterIndex(0);
-  }, [readmeHeight]);
 
   const tableColumns = useMemo(() => {
     const checkboxColumn: DashboardsTreeColumn = {
@@ -150,21 +127,10 @@ export function DashboardsTree({
       treeID,
       permissions,
       folderUID,
-      onReadmeHeightChange: handleReadmeHeightChange,
     }),
     // we need this to rerender if items changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      table,
-      isSelected,
-      onAllSelectionChange,
-      onItemSelectionChange,
-      items,
-      treeID,
-      permissions,
-      folderUID,
-      handleReadmeHeightChange,
-    ]
+    [table, isSelected, onAllSelectionChange, onItemSelectionChange, items, treeID, permissions, folderUID]
   );
 
   const handleIsItemLoaded = useCallback(
@@ -189,12 +155,12 @@ export function DashboardsTree({
         return DIVIDER_HEIGHT;
       }
       if (row.item.kind === 'ui' && row.item.uiKind === 'readme') {
-        return readmeHeight + README_ROW_PADDING_TOP;
+        return README_ROW_HEIGHT + README_ROW_PADDING_TOP;
       }
 
       return ROW_HEIGHT;
     },
-    [items, readmeHeight]
+    [items]
   );
 
   const itemKey = useCallback(
@@ -276,7 +242,6 @@ interface VirtualListRowProps {
     treeID: string;
     permissions: BrowseDashboardsPermissions;
     folderUID?: string;
-    onReadmeHeightChange: (height: number) => void;
   };
 }
 
@@ -293,15 +258,17 @@ function VirtualListRow({ index, style, data }: VirtualListRowProps) {
 
   if (dashboardItem.kind === 'ui' && dashboardItem.uiKind === 'divider') {
     return (
-      <div key={key} {...rowProps} role="presentation">
-        <hr className={styles.divider} aria-hidden />
+      <div key={key} {...rowProps}>
+        <hr className={styles.divider} />
       </div>
     );
   }
 
   if (dashboardItem.kind === 'ui' && dashboardItem.uiKind === 'readme' && data.folderUID) {
     return (
-      <ReadmeRow key={key} rowProps={rowProps} folderUID={data.folderUID} onHeightChange={data.onReadmeHeightChange} />
+      <div key={key} {...rowProps} className={styles.readmeRow}>
+        <FolderReadmePanel folderUID={data.folderUID} />
+      </div>
     );
   }
 
@@ -328,48 +295,16 @@ function VirtualListRow({ index, style, data }: VirtualListRowProps) {
   );
 }
 
-interface ReadmeRowProps {
-  rowProps: React.HTMLAttributes<HTMLDivElement>;
-  folderUID: string;
-  onHeightChange: (height: number) => void;
-}
-
-function ReadmeRow({ rowProps, folderUID, onHeightChange }: ReadmeRowProps) {
-  const styles = useStyles2(getStyles);
-  const contentRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const element = contentRef.current;
-    if (!element) {
-      return;
-    }
-    const observer = new ResizeObserver(() => {
-      onHeightChange(element.offsetHeight);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [onHeightChange]);
-
-  return (
-    <div {...rowProps} className={styles.readmeRow}>
-      <div ref={contentRef}>
-        <FolderReadmePanel folderUID={folderUID} />
-      </div>
-    </div>
-  );
-}
-
 const getStyles = (theme: GrafanaTheme2) => {
   return {
     // Column flex properties (cell sizing) are set by customFlexTableLayout.ts
 
     row: css({
       gap: theme.spacing(1),
-      borderBottom: `1px solid ${theme.colors.border.weak}`,
     }),
 
     divider: css({
-      borderTop: 'none',
+      borderTop: `1px solid ${theme.colors.border.weak}`,
       width: '100%',
       margin: 0,
     }),
@@ -380,9 +315,8 @@ const getStyles = (theme: GrafanaTheme2) => {
     }),
 
     headerRow: css({
+      backgroundColor: theme.colors.background.secondary,
       height: HEADER_HEIGHT,
-      borderBottom: `1px solid ${theme.colors.border.weak}`,
-      fontWeight: theme.typography.fontWeightMedium,
     }),
 
     bodyRow: css({

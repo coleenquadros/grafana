@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/grafana/dskit/instrument"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -18,10 +17,6 @@ const (
 	successLabel   = "success"
 	resultLabel    = "result"
 	decrypterLabel = "decrypter"
-)
-
-var (
-	histogramBuckets = []float64{.005, .01, .03, .05, .07, .09, .1, .13, .15, .17, .20, .25, .5, 1, 2.5, 5, 10, 25, 50, 100}
 )
 
 // StorageMetrics is a struct that contains all the metrics for all operations of secrets storage.
@@ -41,7 +36,6 @@ type StorageMetrics struct {
 	SecureValueDeleteDuration                  *prometheus.HistogramVec
 	SecureValueAddGCAttemptCount               *prometheus.HistogramVec
 	SecureValueSetInactiveAllFromGroupDuration *prometheus.HistogramVec
-	SecureValueLeaseInactiveDuration           *prometheus.HistogramVec
 
 	DecryptDuration *prometheus.HistogramVec
 }
@@ -54,7 +48,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "keeper_metadata_create_duration_seconds",
 			Help:                            "Duration of keeper metadata create operations",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -64,7 +58,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "keeper_metadata_update_duration_seconds",
 			Help:                            "Duration of keeper metadata update operations",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -74,7 +68,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "keeper_metadata_delete_duration_seconds",
 			Help:                            "Duration of keeper metadata delete operations",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -84,7 +78,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "keeper_metadata_get_duration_seconds",
 			Help:                            "Duration of keeper metadata get operations",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -94,7 +88,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "keeper_metadata_list_duration_seconds",
 			Help:                            "Duration of keeper metadata list operations",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -104,7 +98,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "keeper_metadata_get_keeper_config_duration_seconds",
 			Help:                            "Duration of keeper metadata get keeper config operations",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -116,7 +110,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "secure_value_metadata_create_duration_seconds",
 			Help:                            "Duration of secure value metadata create operations",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -126,7 +120,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "secure_value_metadata_get_duration_seconds",
 			Help:                            "Duration of secure value metadata get operations",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -136,7 +130,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "secure_value_metadata_list_duration_seconds",
 			Help:                            "Duration of secure value metadata list operations",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -146,7 +140,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "secure_value_set_external_id_duration_seconds",
 			Help:                            "Duration of secure value set external id operations",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -156,7 +150,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "secure_value_set_status_duration_seconds",
 			Help:                            "Duration of secure value set status operations",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -166,7 +160,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "secure_value_delete_duration_seconds",
 			Help:                            "Duration of secure value delete operations",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -176,17 +170,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "secure_value_set_inactive_all_from_group_duration_seconds",
 			Help:                            "Duration of secure value set inactive all from group operations",
-			Buckets:                         instrument.DefBuckets,
-			NativeHistogramBucketFactor:     1.1,
-			NativeHistogramMaxBucketNumber:  160,
-			NativeHistogramMinResetDuration: time.Hour,
-		}, []string{successLabel}),
-		SecureValueLeaseInactiveDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Namespace:                       namespace,
-			Subsystem:                       subsystem,
-			Name:                            "secure_value_lease_inactive_duration_seconds",
-			Help:                            "Duration of call to lease inactive secure values",
-			Buckets:                         instrument.DefBuckets,
+			Buckets:                         prometheus.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -196,7 +180,7 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem: subsystem,
 			Name:      "secure_value_add_to_gc_attempt_count_duration_seconds",
 			Help:      "Duration of secure value gc attempt count modification operations",
-			Buckets:   instrument.DefBuckets,
+			Buckets:   prometheus.DefBuckets,
 		}, []string{successLabel}),
 
 		// Decrypt metrics
@@ -205,8 +189,8 @@ func newStorageMetrics() *StorageMetrics {
 			Subsystem:                       subsystem,
 			Name:                            "decrypt_duration_seconds",
 			Help:                            "Duration of decrypt operations",
-			Buckets:                         histogramBuckets,
-			NativeHistogramBucketFactor:     1.1, // enable native histograms
+			Buckets:                         prometheus.DefBuckets,
+			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
 		}, []string{resultLabel, decrypterLabel}),
@@ -238,7 +222,6 @@ func NewStorageMetrics(reg prometheus.Registerer) *StorageMetrics {
 				m.SecureValueSetStatusDuration,
 				m.SecureValueDeleteDuration,
 				m.SecureValueSetInactiveAllFromGroupDuration,
-				m.SecureValueLeaseInactiveDuration,
 				m.DecryptDuration,
 				m.SecureValueAddGCAttemptCount,
 			)

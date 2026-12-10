@@ -183,7 +183,8 @@ func (db *PostgresDialect) TruncateDBTables(engine *xorm.Engine) error {
 }
 
 func (db *PostgresDialect) isThisError(err error, errcode string) bool {
-	if driverErr, ok := errors.AsType[*pq.Error](err); ok {
+	var driverErr *pq.Error
+	if errors.As(err, &driverErr) {
 		if string(driverErr.Code) == errcode {
 			return true
 		}
@@ -193,7 +194,8 @@ func (db *PostgresDialect) isThisError(err error, errcode string) bool {
 }
 
 func (db *PostgresDialect) ErrorMessage(err error) string {
-	if driverErr, ok := errors.AsType[*pq.Error](err); ok {
+	var driverErr *pq.Error
+	if errors.As(err, &driverErr) {
 		return driverErr.Message
 	}
 	return ""
@@ -261,7 +263,7 @@ func (db *PostgresDialect) UpsertMultipleSQL(tableName string, keyCols, updateCo
 	separatorVar = separator
 	nextPlaceHolder := 1
 
-	for i := range count {
+	for i := 0; i < count; i++ {
 		if i == count-1 {
 			separatorVar = ""
 		}
@@ -290,10 +292,6 @@ func (db *PostgresDialect) UpsertMultipleSQL(tableName string, keyCols, updateCo
 	)
 
 	return s, nil
-}
-
-func (db *PostgresDialect) SupportsAdvisoryLocks() bool {
-	return true
 }
 
 func (db *PostgresDialect) Lock(cfg LockCfg) error {

@@ -20,8 +20,7 @@ import { DashboardScene } from '../scene/DashboardScene';
 import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { activateFullSceneTree } from '../utils/test-utils';
 
-import { AnnotationsEditView } from './AnnotationsEditView';
-import { MoveDirection } from './annotations/MoveDirection';
+import { AnnotationsEditView, MoveDirection } from './AnnotationsEditView';
 
 const runRequestMock = jest.fn().mockImplementation((ds: DataSourceApi, request: DataQueryRequest) => {
   const result: PanelData = {
@@ -92,16 +91,8 @@ jest.mock('@grafana/runtime', () => ({
     ...jest.requireActual('@grafana/runtime').config,
     publicDashboardAccessToken: 'ac123',
   },
-  getDataSourceInstanceSettings: jest.fn(async (ref: DataSourceRef | string | null) => {
-    if (!ref) {
-      return noAnnotationsDsInstanceSettings;
-    }
-    if (getDataSourceUID(ref) === '-- Grafana --') {
-      return grafanaDsInstanceSettings;
-    }
-    return { uid: 'ds1' };
-  }),
 }));
+
 describe('AnnotationsEditView', () => {
   describe('Dashboard annotations state', () => {
     let annotationsView: AnnotationsEditView;
@@ -116,27 +107,27 @@ describe('AnnotationsEditView', () => {
       expect(annotationsView.getUrlKey()).toBe('annotations');
     });
 
-    it('should return undefined when datasource does not support annotations', async () => {
-      const ds = await annotationsView.getDataSourceRefForAnnotation();
+    it('should return undefined when datasource does not support annotations', () => {
+      const ds = annotationsView.getDataSourceRefForAnnotation();
       expect(ds).toBe(undefined);
       expect(console.error).toHaveBeenCalledWith('Default datasource does not support annotations');
     });
 
-    it('should add a new annotation and group it with the other annotations', async () => {
+    it('should add a new annotation and group it with the other annotations', () => {
       const dataLayers = dashboardSceneGraph.getDataLayers(annotationsView.getDashboard());
 
       expect(dataLayers?.state.annotationLayers.length).toBe(1);
-      await annotationsView.onNew();
+      annotationsView.onNew();
 
       expect(dataLayers?.state.annotationLayers.length).toBe(2);
       expect(dataLayers?.state.annotationLayers[1].state.name).toBe(NEW_ANNOTATION_NAME);
       expect(dataLayers?.state.annotationLayers[1].isActive).toBe(true);
     });
 
-    it('should move an annotation up one position', async () => {
+    it('should move an annotation up one position', () => {
       const dataLayers = dashboardSceneGraph.getDataLayers(annotationsView.getDashboard());
 
-      await annotationsView.onNew();
+      annotationsView.onNew();
 
       expect(dataLayers?.state.annotationLayers.length).toBe(2);
       expect(dataLayers?.state.annotationLayers[0].state.name).toBe('test');
@@ -147,10 +138,10 @@ describe('AnnotationsEditView', () => {
       expect(dataLayers?.state.annotationLayers[0].state.name).toBe(NEW_ANNOTATION_NAME);
     });
 
-    it('should move an annotation down one position', async () => {
+    it('should move an annotation down one position', () => {
       const dataLayers = dashboardSceneGraph.getDataLayers(annotationsView.getDashboard());
 
-      await annotationsView.onNew();
+      annotationsView.onNew();
 
       expect(dataLayers?.state.annotationLayers.length).toBe(2);
       expect(dataLayers?.state.annotationLayers[0].state.name).toBe('test');

@@ -1,5 +1,5 @@
 import { type AnnotationQuery, getDataSourceRef } from '@grafana/data';
-import { getDataSourceInstanceSettings } from '@grafana/runtime';
+import { getDataSourceSrv } from '@grafana/runtime';
 import {
   type SceneDataLayerProviderState,
   type SceneDataLayerProvider,
@@ -12,7 +12,7 @@ import { DashboardAnnotationsDataLayer } from './DashboardAnnotationsDataLayer';
 import { DataLayerControl } from './DataLayerControl';
 
 export const NEW_ANNOTATION_NAME = 'New annotation';
-const NEW_ANNOTATION_COLOR = 'red';
+export const NEW_ANNOTATION_COLOR = 'red';
 
 export interface DashboardDataLayerSetState extends SceneDataLayerProviderState {
   alertStatesLayer?: AlertStatesDataLayer;
@@ -56,8 +56,8 @@ export class DashboardDataLayerSet
     this.setState({ annotationLayers: [...this.state.annotationLayers, layer] });
   }
 
-  public async createDefaultAnnotationLayer(): Promise<DashboardAnnotationsDataLayer> {
-    const defaultDatasource = await getDataSourceInstanceSettings(null);
+  public createDefaultAnnotationLayer(): DashboardAnnotationsDataLayer {
+    const defaultDatasource = getDataSourceSrv().getInstanceSettings(null);
     const datasourceRef = defaultDatasource?.meta.annotations ? getDataSourceRef(defaultDatasource) : undefined;
 
     const newAnnotationQuery: AnnotationQuery = {

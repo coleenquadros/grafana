@@ -4,7 +4,6 @@ import * as React from 'react';
 
 import { type GrafanaTheme2, type SelectableValue } from '@grafana/data';
 import { Field, Select, useStyles2 } from '@grafana/ui';
-import { useOptionsPaneReadOnly } from 'app/features/dashboard/components/PanelEditor/OptionsPaneReadOnlyContext';
 
 interface VariableSelectFieldProps<T> {
   name: string;
@@ -16,7 +15,7 @@ interface VariableSelectFieldProps<T> {
   description?: React.ReactNode;
 }
 
-export function VariableSelectField<T>({
+export function VariableSelectField({
   name,
   description,
   value,
@@ -24,14 +23,13 @@ export function VariableSelectField<T>({
   onChange,
   testId,
   width,
-}: PropsWithChildren<VariableSelectFieldProps<T>>) {
+}: PropsWithChildren<VariableSelectFieldProps<any>>) {
   const styles = useStyles2(getStyles);
   const uniqueId = useId();
   const inputId = `variable-select-input-${name}-${uniqueId}`;
-  const readOnly = useOptionsPaneReadOnly();
 
   return (
-    <Field label={name} description={description} htmlFor={inputId} disabled={readOnly ? true : undefined}>
+    <Field label={name} description={description} htmlFor={inputId}>
       <Select
         data-testid={testId}
         inputId={inputId}

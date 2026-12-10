@@ -44,10 +44,9 @@ func V12(_ context.Context, dashboard map[string]interface{}) error {
 			continue
 		}
 
-		// Update refresh property. Match the frontend's truthy check so a
-		// non-boolean value like refresh:2 becomes 1, not 0.
+		// Update refresh property
 		if _, hasRefresh := variable["refresh"]; hasRefresh {
-			if IsTruthy(variable["refresh"]) {
+			if GetBoolValue(variable, "refresh") {
 				variable["refresh"] = 1
 			} else {
 				variable["refresh"] = 0
@@ -56,9 +55,9 @@ func V12(_ context.Context, dashboard map[string]interface{}) error {
 
 		// Update hide property based on hideVariable and hideLabel
 		// hideVariable takes priority over hideLabel
-		if IsTruthy(variable["hideVariable"]) {
+		if GetBoolValue(variable, "hideVariable") {
 			variable["hide"] = 2
-		} else if IsTruthy(variable["hideLabel"]) {
+		} else if GetBoolValue(variable, "hideLabel") {
 			variable["hide"] = 1
 		}
 	}

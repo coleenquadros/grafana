@@ -5,14 +5,14 @@ import { type SortingRule } from 'react-table';
 
 import { type DashboardHit } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { Trans, t } from '@grafana/i18n';
-import { reportInteraction } from '@grafana/runtime';
+import { config, reportInteraction } from '@grafana/runtime';
 import {
   Avatar,
   type CellProps,
   type Column,
   EmptyState,
   FilterInput,
-  Button,
+  IconButton,
   InlineField,
   InteractiveTable,
   LinkButton,
@@ -217,33 +217,35 @@ const TeamList = () => {
 
           const showDeleteModal = async () => {
             let ownedFolders: DashboardHit[] = [];
-            foldersQueryRef.current = triggerFoldersQuery({
-              type: 'folder',
-              ownerReference: [`iam.grafana.app/Team/${original.uid}`],
-              limit: 1,
-            });
+            if (config.featureToggles.teamFolders) {
+              foldersQueryRef.current = triggerFoldersQuery({
+                type: 'folder',
+                ownerReference: [`iam.grafana.app/Team/${original.uid}`],
+                limit: 1,
+              });
 
-            const { data: foldersData, isError, error } = await foldersQueryRef.current;
+              const { data: foldersData, isError, error } = await foldersQueryRef.current;
 
-            const isAbortError = error && typeof error === 'object' && 'name' in error && error.name === 'AbortError';
+              const isAbortError = error && typeof error === 'object' && 'name' in error && error.name === 'AbortError';
 
-            if (isError && !isAbortError) {
-              notifyApp.error(
-                t(
-                  'teams.team-list.failed-to-check-folders',
-                  'Failed to check if the team owns folders. Please try again.'
-                )
-              );
-              console.error(error);
-              return;
-            }
+              if (isError && !isAbortError) {
+                notifyApp.error(
+                  t(
+                    'teams.team-list.failed-to-check-folders',
+                    'Failed to check if the team owns folders. Please try again.'
+                  )
+                );
+                console.error(error);
+                return;
+              }
 
-            if (isAbortError) {
-              return;
-            }
+              if (isAbortError) {
+                return;
+              }
 
-            if (foldersData?.hits) {
-              ownedFolders = foldersData.hits;
+              if (foldersData?.hits) {
+                ownedFolders = foldersData.hits;
+              }
             }
 
             reportInteraction('grafana_teams_list_delete_button_clicked', {
@@ -255,7 +257,7 @@ const TeamList = () => {
                 props: {
                   onConfirm: async () => {
                     reportInteraction('grafana_teams_list_delete_modal_confirm_clicked');
-                    await deleteTeam({ uid: original.uid }).unwrap();
+                    await deleteTeam({ uid: original.uid });
                   },
                   teamName: original.name,
                   ownedFolder: ownedFolders && ownedFolders.length > 0,
@@ -267,9 +269,9 @@ const TeamList = () => {
             <Stack direction="row" justifyContent="flex-end" gap={2}>
               {canReadTeam && (
                 <a href={`org/teams/edit/${original.uid}`} style={{ display: 'inline-flex' }}>
-                  <Button
-                    icon="pen"
-                    size="sm"
+                  <IconButton
+                    name="pen"
+                    size="md"
                     variant="secondary"
                     aria-label={t('teams.team-list.columns.aria-label-edit-team', 'Edit team {{teamName}}', {
                       teamName: original.name,
@@ -278,12 +280,12 @@ const TeamList = () => {
                   />
                 </a>
               )}
-              <Button
+              <IconButton
                 onClick={showDeleteModal}
-                variant="secondary"
+                variant="destructive"
                 disabled={!canDelete}
-                icon="trash-alt"
-                size="sm"
+                name="times"
+                size="md"
                 tooltip={t('teams.team-list.columns.tooltip-delete-button', 'Delete {{teamName}}', {
                   teamName: original.name,
                 })}
@@ -305,7 +307,7 @@ const TeamList = () => {
       actions={
         !noTeams ? (
           <LinkButton href={canCreate ? 'org/teams/new' : '#'} disabled={!canCreate}>
-            <Trans i18nKey="teams.team-list.new-team">New team</Trans>
+            <Trans i18nKey="teams.team-list.new-team">New Team</Trans>
           </LinkButton>
         ) : undefined
       }
@@ -335,7 +337,6 @@ const TeamList = () => {
                 <FilterInput
                   placeholder={t('teams.team-list.placeholder-search-teams', 'Search teams')}
                   value={query}
-                  escapeRegex={false}
                   onChange={setQuery}
                 />
               </InlineField>

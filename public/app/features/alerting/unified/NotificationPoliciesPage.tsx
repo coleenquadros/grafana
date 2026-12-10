@@ -1,10 +1,8 @@
 import { css } from '@emotion/css';
-import { skipToken } from '@reduxjs/toolkit/query';
 import { isEqual } from 'lodash';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSet } from 'react-use';
 
-import { isDefaultRoutingTreeName } from '@grafana/alerting';
 import { type GrafanaTheme2, type UrlQueryMap } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
@@ -141,8 +139,9 @@ const NotificationPoliciesTabs = () => {
  * Unified policy tree view that handles both single and multiple policy trees.
  * Owns the single Web Worker instance and alert groups query shared by all PoliciesTree children.
  *
- * For the Grafana Alertmanager, lists all policy trees with create/filter/expand controls.
- * Otherwise (external Alertmanagers), renders a single default policy tree.
+ * When the `alertingMultiplePolicies` feature toggle is enabled (Grafana AM only),
+ * lists all policy trees with create/filter/expand controls.
+ * Otherwise, renders a single default policy tree.
  */
 function PolicyTreeTab() {
   const { selectedAlertmanager = '', isGrafanaAlertmanager } = useAlertmanager();
@@ -150,13 +149,12 @@ function PolicyTreeTab() {
 
   // Single worker + alert groups query shared by all PoliciesTree instances
   const { getRouteGroupsMap } = useRouteGroupsMatcher();
-  const skipAlertGroups = !canSeeAlertGroups || !selectedAlertmanager;
-  const { currentData: alertGroups, refetch } = alertmanagerApi.useGetAlertmanagerAlertGroupsQuery(
-    skipAlertGroups ? skipToken : { amSourceName: selectedAlertmanager }
+  const { currentData: alertGroups, refetch: refetchAlertGroups } = alertmanagerApi.useGetAlertmanagerAlertGroupsQuery(
+    { amSourceName: selectedAlertmanager },
+    { skip: !canSeeAlertGroups || !selectedAlertmanager }
   );
-  const refetchAlertGroups = skipAlertGroups ? undefined : refetch;
 
-  const useMultiplePolicies = isGrafanaAlertmanager;
+  const useMultiplePolicies = isGrafanaAlertmanager && config.featureToggles.alertingMultiplePolicies;
 
   const {
     currentData: allPolicies,
@@ -242,11 +240,10 @@ function PolicyTreeTab() {
     if (selectedPolicyTreeNames.length === 0) {
       return sortedPolicies;
     }
-    // The filter selector stores the raw backend tree name (e.g. "default"), while listed policies carry the
-    // canonicalized name ("user-defined"). Canonicalize both sides so selecting the default tree matches it.
-    const canonicalize = (name?: string) => (isDefaultRoutingTreeName(name) ? ROOT_ROUTE_NAME : name);
-    const selectedCanonical = new Set(selectedPolicyTreeNames.map(canonicalize));
-    return sortedPolicies.filter((policy) => selectedCanonical.has(canonicalize(policy.name)));
+    return sortedPolicies.filter((policy) => {
+      const name = policy.name ?? ROOT_ROUTE_NAME;
+      return selectedPolicyTreeNames.includes(name);
+    });
   }, [sortedPolicies, selectedPolicyTreeNames]);
 
   const hasActiveFilters = Boolean(contactPointFilter) || labelMatchersFilter.length > 0;
@@ -378,13 +375,13 @@ interface QueryParamValues {
 /**
  * Sort policies so that the default policy (ROOT_ROUTE_NAME or unnamed) comes first
  */
-export function sortPoliciesDefaultFirst<T extends { name?: string }>(policies: T[] | undefined): T[] {
+function sortPoliciesDefaultFirst<T extends { name?: string }>(policies: T[] | undefined): T[] {
   if (!policies) {
     return [];
   }
   return [...policies].sort((a, b) => {
-    const aIsDefault = isDefaultRoutingTreeName(a.name);
-    const bIsDefault = isDefaultRoutingTreeName(b.name);
+    const aIsDefault = a.name === ROOT_ROUTE_NAME || !a.name;
+    const bIsDefault = b.name === ROOT_ROUTE_NAME || !b.name;
     if (aIsDefault && !bIsDefault) {
       return -1;
     }

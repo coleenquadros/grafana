@@ -3,7 +3,8 @@ import { useState } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
-import { type PageInfoItem, useFlagPluginInsights } from '@grafana/runtime/internal';
+import { config, reportInteraction } from '@grafana/runtime';
+import { type PageInfoItem } from '@grafana/runtime/internal';
 import {
   Stack,
   Text,
@@ -28,7 +29,6 @@ type Props = { pluginExtentionsInfo: PageInfoItem[]; plugin: CatalogPlugin; widt
 export function PluginDetailsPanel(props: Props): React.ReactElement | null {
   const { pluginExtentionsInfo, plugin, width = '250px' } = props;
   const [reportAbuseModalOpen, setReportAbuseModalOpen] = useState(false);
-  const isPluginInsightsEnabled = useFlagPluginInsights();
 
   const normalizeURL = (url: string | undefined) => url?.replace(/\/$/, '');
 
@@ -53,8 +53,9 @@ export function PluginDetailsPanel(props: Props): React.ReactElement | null {
 
   const styles = useStyles2(getStyles);
 
-  const onClickReportConcern = () => {
+  const onClickReportConcern = (pluginId: string) => {
     setReportAbuseModalOpen(true);
+    reportInteraction('plugin_detail_report_concern', { plugin_id: pluginId });
   };
 
   function createTestId(text: string) {
@@ -70,7 +71,7 @@ export function PluginDetailsPanel(props: Props): React.ReactElement | null {
   return (
     <>
       <Stack direction="column" gap={3} shrink={0} grow={0} width={width} data-testid="plugin-details-panel">
-        {isPluginInsightsEnabled && plugin.insights && plugin.insights?.insights?.length > 0 && (
+        {config.featureToggles.pluginInsights && plugin.insights && plugin.insights?.insights?.length > 0 && (
           <Box borderRadius="lg" padding={2} borderColor="medium" borderStyle="solid">
             <PluginInsights pluginInsights={plugin.insights} />
           </Box>
@@ -238,7 +239,7 @@ export function PluginDetailsPanel(props: Props): React.ReactElement | null {
               }
             >
               <Stack direction="column">
-                <Button variant="secondary" fill="solid" icon="bell" onClick={onClickReportConcern}>
+                <Button variant="secondary" fill="solid" icon="bell" onClick={() => onClickReportConcern(plugin.id)}>
                   <Trans i18nKey="plugins.details.labels.contactGrafanaLabs">Contact Grafana Labs</Trans>
                 </Button>
               </Stack>

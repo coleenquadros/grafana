@@ -39,8 +39,7 @@ export function ScopesDashboardsTreeSearch({ disabled, query, onChange }: Scopes
     <div className={styles.container}>
       <FilterInput
         disabled={disabled}
-        placeholder={t('scopes.dashboards.filter', 'Filter...')}
-        variant="filter"
+        placeholder={t('scopes.dashboards.search', 'Search')}
         value={inputState.value}
         data-testid="scopes-dashboards-search"
         onChange={(value) => setInputState({ value, dirty: true })}

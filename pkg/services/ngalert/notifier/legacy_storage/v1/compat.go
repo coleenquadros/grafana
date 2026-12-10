@@ -7,19 +7,16 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/grafana/alerting/definition/compat"
+	"github.com/grafana/alerting/definition"
 	alertingNotify "github.com/grafana/alerting/notify"
 	"github.com/prometheus/alertmanager/config"
-	"github.com/prometheus/alertmanager/config/common"
 	"github.com/prometheus/alertmanager/pkg/labels"
-	"github.com/prometheus/common/model"
 
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1/store"
 )
 
-func ToModel(in *store.AMConfigDB) *AMConfigV1 {
+func ToModel(in *definitions.PostableUserConfig) *AMConfigV1 {
 	if in == nil {
 		return nil
 	}
@@ -35,127 +32,100 @@ func ToModel(in *store.AMConfigDB) *AMConfigV1 {
 	return &AMConfigV1{
 		Templates:          templates,
 		InhibitionRules:    InhibitionRulesToModel(in.ManagedInhibitionRules),
-		TimeIntervals:      TimeIntervalsToModel(in.AlertmanagerConfig.MuteTimeIntervals, in.AlertmanagerConfig.TimeIntervals),
-		Receivers:          ReceiversToModel(in.AlertmanagerConfig.Receivers),
 		AlertmanagerConfig: PostableApiAlertingConfigToModel(in.AlertmanagerConfig),
 		ExtraConfigs:       ExtraConfigsToModel(in.ExtraConfigs),
 		ManagedRoutes:      ManagedRoutesToModel(in.ManagedRoutes),
 	}
 }
 
-func PostableApiAlertingConfigToModel(in store.AlertingConfigDB) PostableApiAlertingConfig {
+func PostableApiAlertingConfigToModel(in definition.PostableApiAlertingConfig) PostableApiAlertingConfig {
 	return PostableApiAlertingConfig{
 		Config: Config{
-			Route:        RouteToModel(in.Route),
-			InhibitRules: slices.Clone(in.InhibitRules),
+			Global:            in.Global,
+			Route:             RouteToModel(in.Route),
+			InhibitRules:      slices.Clone(in.InhibitRules),
+			Templates:         slices.Clone(in.Templates),
+			MuteTimeIntervals: MuteTimeIntervalsToModel(in.MuteTimeIntervals),
+			TimeIntervals:     TimeIntervalsToModel(in.TimeIntervals),
 		},
+		Receivers: ReceiversToModel(in.Receivers),
 	}
 }
 
-func TimeIntervalsToModel(muteIntervals []store.TimeIntervalDB, timeIntervals []store.TimeIntervalDB) map[ResourceUID]TimeInterval {
-	if muteIntervals == nil && timeIntervals == nil {
-		return nil
-	}
-	// Fold the deprecated mute time intervals into time intervals. Merging both lists under one set
-	// of UIDs is safe because Config rejects duplicate names across them at unmarshal time, so no
-	// definition can silently overwrite another here.
-	out := make(map[ResourceUID]TimeInterval, len(muteIntervals)+len(timeIntervals))
-	for _, interval := range muteIntervals {
-		ti := NewTimeInterval(interval.Name, interval.TimeIntervals, models.ProvenanceNone)
-		out[ti.UID] = ti
-	}
-	for _, interval := range timeIntervals {
-		ti := NewTimeInterval(interval.Name, interval.TimeIntervals, models.ProvenanceNone)
-		out[ti.UID] = ti
-	}
-	return out
-}
-
-func ReceiversToModel(in []*store.ReceiverDB) map[ResourceUID]PostableApiReceiver {
+func MuteTimeIntervalsToModel(in []config.MuteTimeInterval) []MuteTimeInterval {
 	if in == nil {
 		return nil
 	}
-	out := make(map[ResourceUID]PostableApiReceiver, len(in))
-	for _, receiver := range in {
-		if receiver == nil {
-			continue
-		}
-		m := NewReceiver(receiver.Name, PostableGrafanaReceiverDBsToModel(receiver.GrafanaManagedReceivers), models.ProvenanceNone)
-		out[m.UID] = m
-	}
-	return out
-}
-
-func PostableGrafanaReceiverDBsToModel(in []*store.PostableGrafanaReceiverDB) []*PostableGrafanaReceiver {
-	if in == nil {
-		return nil
-	}
-	out := make([]*PostableGrafanaReceiver, 0, len(in))
-	for _, r := range in {
-		out = append(out, &PostableGrafanaReceiver{
-			UID:                   r.UID,
-			Name:                  r.Name,
-			Type:                  r.Type,
-			Version:               r.Version,
-			DisableResolveMessage: r.DisableResolveMessage,
-			Settings:              slices.Clone(r.Settings),
-			SecureSettings:        maps.Clone(r.SecureSettings),
+	out := make([]MuteTimeInterval, 0, len(in))
+	for _, interval := range in {
+		out = append(out, MuteTimeInterval{
+			Name:          interval.Name,
+			TimeIntervals: interval.TimeIntervals,
 		})
 	}
 	return out
 }
 
-func ManagedRoutesToModel(in map[string]*store.ManagedRouteDB) map[string]*Route {
+func TimeIntervalsToModel(in []config.TimeInterval) []TimeInterval {
+	if in == nil {
+		return nil
+	}
+	out := make([]TimeInterval, 0, len(in))
+	for _, interval := range in {
+		out = append(out, TimeInterval{
+			Name:          interval.Name,
+			TimeIntervals: interval.TimeIntervals,
+		})
+	}
+	return out
+}
+
+func ReceiversToModel(in []*definition.PostableApiReceiver) []*PostableApiReceiver {
+	if in == nil {
+		return nil
+	}
+	out := make([]*PostableApiReceiver, 0, len(in))
+	for _, receiver := range in {
+		out = append(out, PostableApiReceiverToModel(receiver))
+	}
+	return out
+}
+
+func PostableApiReceiverToModel(in *definition.PostableApiReceiver) *PostableApiReceiver {
+	if in == nil {
+		return nil
+	}
+	return &PostableApiReceiver{
+		Receiver: in.Receiver,
+		PostableGrafanaReceivers: PostableGrafanaReceivers{
+			GrafanaManagedReceivers: PostableGrafanaReceiversToModel(in.GrafanaManagedReceivers),
+		},
+	}
+}
+
+func PostableGrafanaReceiversToModel(in []*definition.PostableGrafanaReceiver) []*PostableGrafanaReceiver {
+	if in == nil {
+		return nil
+	}
+	out := make([]*PostableGrafanaReceiver, 0, len(in))
+	for _, receiver := range in {
+		out = append(out, new(PostableGrafanaReceiver(*receiver)))
+	}
+	return out
+}
+
+func ManagedRoutesToModel(in map[string]*definition.Route) ManagedRoutes {
 	if in == nil {
 		return nil
 	}
 	routes := make(map[string]*Route, len(in))
 	for name, route := range in {
-		routes[name] = ManagedRouteToModel(route)
+		routes[name] = RouteToModel(route)
 	}
 	return routes
 }
 
-// ManagedRouteToModel converts a persisted managed route into the domain model, computing the
-// derived GroupBy/GroupByAll fields from GroupByStr.
-func ManagedRouteToModel(in *store.ManagedRouteDB) *Route {
-	if in == nil {
-		return nil
-	}
-	out := Route{
-		Receiver:       in.Receiver,
-		GroupByStr:     slices.Clone(in.GroupByStr),
-		GroupWait:      in.GroupWait,
-		GroupInterval:  in.GroupInterval,
-		RepeatInterval: in.RepeatInterval,
-		Provenance:     Provenance(in.Provenance),
-	}
-	out.GroupBy, out.GroupByAll = splitGroupBy(in.GroupByStr)
-
-	if in.Routes != nil {
-		out.Routes = make([]*Route, 0, len(in.Routes))
-		for _, r := range in.Routes {
-			out.Routes = append(out.Routes, RouteToModel(r))
-		}
-	}
-
-	return &out
-}
-
-// splitGroupBy derives Route.GroupBy/GroupByAll from the persisted group_by strings.
-func splitGroupBy(groupByStr []string) (groupBy []model.LabelName, groupByAll bool) {
-	for _, l := range groupByStr {
-		if l == "..." {
-			groupByAll = true
-		} else {
-			groupBy = append(groupBy, model.LabelName(l))
-		}
-	}
-	return groupBy, groupByAll
-}
-
-// AMRouteToModel converts an upstream Alertmanager route into the domain model.
-func AMRouteToModel(in *config.Route) *Route {
+func RouteToModel(in *definition.Route) *Route {
 	if in == nil {
 		return nil
 	}
@@ -164,34 +134,6 @@ func AMRouteToModel(in *config.Route) *Route {
 		GroupByStr:          slices.Clone(in.GroupByStr),
 		GroupBy:             slices.Clone(in.GroupBy),
 		GroupByAll:          in.GroupByAll,
-		Match:               maps.Clone(in.Match),
-		MatchRE:             maps.Clone(in.MatchRE),
-		Matchers:            slices.Clone(in.Matchers),
-		MuteTimeIntervals:   slices.Clone(in.MuteTimeIntervals),
-		ActiveTimeIntervals: slices.Clone(in.ActiveTimeIntervals),
-		Continue:            in.Continue,
-		GroupWait:           in.GroupWait,
-		GroupInterval:       in.GroupInterval,
-		RepeatInterval:      in.RepeatInterval,
-	}
-
-	out.Routes = make([]*Route, 0, len(in.Routes))
-	for _, r := range in.Routes {
-		out.Routes = append(out.Routes, AMRouteToModel(r))
-	}
-
-	return &out
-}
-
-// RouteToModel converts a persisted route into the domain model, computing the derived
-// GroupBy/GroupByAll fields from GroupByStr.
-func RouteToModel(in *store.RouteDB) *Route {
-	if in == nil {
-		return nil
-	}
-	out := Route{
-		Receiver:            in.Receiver,
-		GroupByStr:          slices.Clone(in.GroupByStr),
 		Match:               maps.Clone(in.Match),
 		MatchRE:             maps.Clone(in.MatchRE),
 		Matchers:            slices.Clone(in.Matchers),
@@ -204,7 +146,6 @@ func RouteToModel(in *store.RouteDB) *Route {
 		RepeatInterval:      in.RepeatInterval,
 		Provenance:          Provenance(in.Provenance),
 	}
-	out.GroupBy, out.GroupByAll = splitGroupBy(in.GroupByStr)
 
 	if in.Routes != nil {
 		out.Routes = make([]*Route, 0, len(in.Routes))
@@ -223,7 +164,7 @@ func ObjectMatchersToModel(in definitions.ObjectMatchers) ObjectMatchers {
 	return ObjectMatchers(slices.Clone(in))
 }
 
-func InhibitionRulesToModel(in store.ManagedInhibitionRulesDB) map[ResourceUID]InhibitionRule {
+func InhibitionRulesToModel(in definitions.ManagedInhibitionRules) map[ResourceUID]InhibitionRule {
 	if in == nil {
 		return nil
 	}
@@ -238,11 +179,11 @@ func InhibitionRulesToModel(in store.ManagedInhibitionRulesDB) map[ResourceUID]I
 	return out
 }
 
-func InhibitionRuleToModel(in store.InhibitionRuleDB) InhibitionRule {
+func InhibitionRuleToModel(in definitions.InhibitionRule) InhibitionRule {
 	return NewInhibitionRule(in.Name, MatchersToModel(in.SourceMatchers), MatchersToModel(in.TargetMatchers), in.Equal, models.Provenance(in.Provenance))
 }
 
-func MatchersToModel(in common.Matchers) []Matcher {
+func MatchersToModel(in config.Matchers) []Matcher {
 	out := make([]Matcher, 0, len(in))
 	for _, m := range in {
 		if m == nil {
@@ -253,7 +194,7 @@ func MatchersToModel(in common.Matchers) []Matcher {
 	return out
 }
 
-func ExtraConfigsToModel(in []store.ExtraConfigurationDB) []ExtraConfiguration {
+func ExtraConfigsToModel(in []definitions.ExtraConfiguration) []ExtraConfiguration {
 	if in == nil {
 		return nil
 	}
@@ -264,7 +205,7 @@ func ExtraConfigsToModel(in []store.ExtraConfigurationDB) []ExtraConfiguration {
 	return out
 }
 
-func ExtraConfigToModel(in store.ExtraConfigurationDB) ExtraConfiguration {
+func ExtraConfigToModel(in definitions.ExtraConfiguration) ExtraConfiguration {
 	return ExtraConfiguration{
 		Identifier:         in.Identifier,
 		TemplateFiles:      maps.Clone(in.TemplateFiles),
@@ -274,21 +215,15 @@ func ExtraConfigToModel(in store.ExtraConfigurationDB) ExtraConfiguration {
 
 // -----------------
 
-func ToDBModel(in *AMConfigV1) (*store.AMConfigDB, error) {
+func ToDBModel(in *AMConfigV1) (*AMConfigDB, error) {
 	if in == nil {
 		return nil, nil
 	}
-	dbModel := store.AMConfigDB{
-		ManagedTemplates: TemplatesToManagedTemplates(in.Templates),
-		AlertmanagerConfig: store.AlertingConfigDB{
-			Route:        RouteToDB(in.AlertmanagerConfig.Route),
-			InhibitRules: slices.Clone(in.AlertmanagerConfig.InhibitRules),
-			// This conversion can be lossy since we don't track whether the TimeInterval came from MuteTimeInterval or TimeInterval.
-			TimeIntervals: TimeIntervalsToDB(in.SortedTimeIntervals()),
-			Receivers:     ReceiversToDB(in.GetReceivers()),
-		},
-		ExtraConfigs:  ExtraConfigsToDB(in.ExtraConfigs),
-		ManagedRoutes: ManagedRoutesToDB(in.ManagedRoutes),
+	dbModel := AMConfigDB{
+		ManagedTemplates:   TemplatesToManagedTemplates(in.Templates),
+		AlertmanagerConfig: PostableApiAlertingConfigToDB(in.AlertmanagerConfig),
+		ExtraConfigs:       ExtraConfigsToDB(in.ExtraConfigs),
+		ManagedRoutes:      ManagedRoutesToDB(in.ManagedRoutes),
 	}
 
 	var errs []error
@@ -301,106 +236,102 @@ func ToDBModel(in *AMConfigV1) (*store.AMConfigDB, error) {
 	return &dbModel, errors.Join(errs...)
 }
 
-// TimeIntervalsToDB converts the domain time intervals into the persisted DB shape.
-func TimeIntervalsToDB(in []TimeInterval) []store.TimeIntervalDB {
-	if len(in) == 0 {
+func PostableApiAlertingConfigToDB(in PostableApiAlertingConfig) definition.PostableApiAlertingConfig {
+	return definition.PostableApiAlertingConfig{
+		Config: definition.Config{
+			Global:            in.Global,
+			Route:             RouteToDB(in.Route),
+			InhibitRules:      slices.Clone(in.InhibitRules),
+			Templates:         slices.Clone(in.Templates),
+			MuteTimeIntervals: MuteTimeIntervalsToDB(in.MuteTimeIntervals),
+			TimeIntervals:     TimeIntervalsToDB(in.TimeIntervals),
+		},
+		Receivers: ReceiversToDB(in.Receivers),
+	}
+}
+
+func MuteTimeIntervalsToDB(in []MuteTimeInterval) []config.MuteTimeInterval {
+	if in == nil {
 		return nil
 	}
-	out := make([]store.TimeIntervalDB, 0, len(in))
+	out := make([]config.MuteTimeInterval, 0, len(in))
 	for _, interval := range in {
-		out = append(out, store.TimeIntervalDB{
-			Name:          interval.Title,
+		out = append(out, config.MuteTimeInterval{
+			Name:          interval.Name,
 			TimeIntervals: interval.TimeIntervals,
 		})
 	}
 	return out
 }
 
-// ReceiversToDB converts the domain receivers into the persisted DB shape.
-func ReceiversToDB(in []*PostableApiReceiver) []*store.ReceiverDB {
+func TimeIntervalsToDB(in []TimeInterval) []config.TimeInterval {
 	if in == nil {
 		return nil
 	}
-	out := make([]*store.ReceiverDB, 0, len(in))
+	out := make([]config.TimeInterval, 0, len(in))
+	for _, interval := range in {
+		out = append(out, config.TimeInterval{
+			Name:          interval.Name,
+			TimeIntervals: interval.TimeIntervals,
+		})
+	}
+	return out
+}
+
+func ReceiversToDB(in []*PostableApiReceiver) []*definition.PostableApiReceiver {
+	if in == nil {
+		return nil
+	}
+	out := make([]*definition.PostableApiReceiver, 0, len(in))
 	for _, receiver := range in {
 		out = append(out, PostableApiReceiverToDB(receiver))
 	}
 	return out
 }
 
-func PostableApiReceiverToDB(in *PostableApiReceiver) *store.ReceiverDB {
+func PostableApiReceiverToDB(in *PostableApiReceiver) *definition.PostableApiReceiver {
 	if in == nil {
 		return nil
 	}
-	return &store.ReceiverDB{
-		Name:                    in.Name,
-		GrafanaManagedReceivers: PostableGrafanaReceiversToDB(in.GrafanaManagedReceivers),
+	return &definition.PostableApiReceiver{
+		Receiver: in.Receiver,
+		PostableGrafanaReceivers: definition.PostableGrafanaReceivers{
+			GrafanaManagedReceivers: PostableGrafanaReceiversToDB(in.GrafanaManagedReceivers),
+		},
 	}
 }
 
-func PostableGrafanaReceiversToDB(in []*PostableGrafanaReceiver) []*store.PostableGrafanaReceiverDB {
+func PostableGrafanaReceiversToDB(in []*PostableGrafanaReceiver) []*definition.PostableGrafanaReceiver {
 	if in == nil {
 		return nil
 	}
-	out := make([]*store.PostableGrafanaReceiverDB, 0, len(in))
-	for _, r := range in {
-		out = append(out, &store.PostableGrafanaReceiverDB{
-			UID:                   r.UID,
-			Name:                  r.Name,
-			Type:                  r.Type,
-			Version:               r.Version,
-			DisableResolveMessage: r.DisableResolveMessage,
-			Settings:              slices.Clone(r.Settings),
-			SecureSettings:        maps.Clone(r.SecureSettings),
-		})
+	out := make([]*definition.PostableGrafanaReceiver, 0, len(in))
+	for _, receiver := range in {
+		out = append(out, new(definition.PostableGrafanaReceiver(*receiver)))
 	}
 	return out
 }
 
-func ManagedRoutesToDB(in map[string]*Route) map[string]*store.ManagedRouteDB {
+func ManagedRoutesToDB(in map[string]*Route) definitions.ManagedRoutes {
 	if in == nil {
 		return nil
 	}
-	routes := make(map[string]*store.ManagedRouteDB, len(in))
+	routes := make(definitions.ManagedRoutes, len(in))
 	for name, route := range in {
-		routes[name] = ManagedRouteToDB(route)
+		routes[name] = RouteToDB(route)
 	}
 	return routes
 }
 
-// ManagedRouteToDB converts a domain managed route into its persisted shape, which only holds the
-// fields a managed (root) route supports.
-func ManagedRouteToDB(in *Route) *store.ManagedRouteDB {
+func RouteToDB(in *Route) *definition.Route {
 	if in == nil {
 		return nil
 	}
-	out := store.ManagedRouteDB{
-		Receiver:       in.Receiver,
-		GroupByStr:     slices.Clone(in.GroupByStr),
-		GroupWait:      in.GroupWait,
-		GroupInterval:  in.GroupInterval,
-		RepeatInterval: in.RepeatInterval,
-		Provenance:     string(in.Provenance),
-	}
-
-	if in.Routes != nil {
-		out.Routes = make([]*store.RouteDB, 0, len(in.Routes))
-		for _, r := range in.Routes {
-			out.Routes = append(out.Routes, RouteToDB(r))
-		}
-	}
-
-	return &out
-}
-
-// RouteToDB converts a domain route into its persisted shape.
-func RouteToDB(in *Route) *store.RouteDB {
-	if in == nil {
-		return nil
-	}
-	out := store.RouteDB{
+	out := definition.Route{
 		Receiver:            in.Receiver,
 		GroupByStr:          slices.Clone(in.GroupByStr),
+		GroupBy:             slices.Clone(in.GroupBy),
+		GroupByAll:          in.GroupByAll,
 		Match:               maps.Clone(in.Match),
 		MatchRE:             maps.Clone(in.MatchRE),
 		Matchers:            slices.Clone(in.Matchers),
@@ -411,11 +342,11 @@ func RouteToDB(in *Route) *store.RouteDB {
 		GroupWait:           in.GroupWait,
 		GroupInterval:       in.GroupInterval,
 		RepeatInterval:      in.RepeatInterval,
-		Provenance:          string(in.Provenance),
+		Provenance:          definition.Provenance(in.Provenance),
 	}
 
 	if in.Routes != nil {
-		out.Routes = make([]*store.RouteDB, 0, len(in.Routes))
+		out.Routes = make([]*definition.Route, 0, len(in.Routes))
 		for _, r := range in.Routes {
 			out.Routes = append(out.Routes, RouteToDB(r))
 		}
@@ -431,12 +362,12 @@ func ObjectMatchersToDB(in ObjectMatchers) definitions.ObjectMatchers {
 	return definitions.ObjectMatchers(slices.Clone(in))
 }
 
-func InhibitionRulesToDB(in map[ResourceUID]InhibitionRule) (store.ManagedInhibitionRulesDB, error) {
+func InhibitionRulesToDB(in map[ResourceUID]InhibitionRule) (definitions.ManagedInhibitionRules, error) {
 	if in == nil {
 		return nil, nil
 	}
 	var errs []error
-	out := make(store.ManagedInhibitionRulesDB, len(in))
+	out := make(definitions.ManagedInhibitionRules, len(in))
 	for _, ir := range in {
 		m, err := InhibitionRuleToDB(ir)
 		if err != nil {
@@ -447,7 +378,7 @@ func InhibitionRulesToDB(in map[ResourceUID]InhibitionRule) (store.ManagedInhibi
 	return out, errors.Join(errs...)
 }
 
-func InhibitionRuleToDB(in InhibitionRule) (*store.InhibitionRuleDB, error) {
+func InhibitionRuleToDB(in InhibitionRule) (*definitions.InhibitionRule, error) {
 	var errs []error
 
 	sourceMatchers, err := MatchersToDB(in.SourceMatchers)
@@ -458,22 +389,24 @@ func InhibitionRuleToDB(in InhibitionRule) (*store.InhibitionRuleDB, error) {
 	if err != nil {
 		errs = append(errs, fmt.Errorf("invalid target matchers: %w", err))
 	}
-	return &store.InhibitionRuleDB{
-		Name:           string(in.UID),
-		SourceMatchers: sourceMatchers,
-		TargetMatchers: targetMatchers,
-		Equal:          slices.Clone(in.Equal),
-		Provenance:     string(in.Provenance),
+	return &definitions.InhibitionRule{
+		Name: string(in.UID),
+		InhibitRule: definitions.InhibitRule{
+			SourceMatchers: sourceMatchers,
+			TargetMatchers: targetMatchers,
+			Equal:          slices.Clone(in.Equal),
+		},
+		Provenance: definition.Provenance(in.Provenance),
 	}, errors.Join(errs...)
 }
 
-func MatchersToDB(in []Matcher) (common.Matchers, error) {
+func MatchersToDB(in []Matcher) (config.Matchers, error) {
 	if len(in) == 0 {
 		return nil, nil
 	}
 
 	var errs []error
-	result := make(common.Matchers, 0, len(in))
+	result := make(config.Matchers, 0, len(in))
 	for _, m := range in {
 		matchType, err := MatcherTypeToDB(m.Type)
 		if err != nil {
@@ -509,34 +442,45 @@ func MatcherTypeToDB(mType MatcherType) (labels.MatchType, error) {
 	}
 }
 
-func ExtraConfigsToDB(in []ExtraConfiguration) []store.ExtraConfigurationDB {
+func ExtraConfigsToDB(in []ExtraConfiguration) []definitions.ExtraConfiguration {
 	if in == nil {
 		return nil
 	}
-	out := make([]store.ExtraConfigurationDB, len(in))
+	out := make([]definitions.ExtraConfiguration, len(in))
 	for i, cfg := range in {
 		out[i] = ExtraConfigToDB(cfg)
 	}
 	return out
 }
 
-func ExtraConfigToDB(in ExtraConfiguration) store.ExtraConfigurationDB {
-	return store.ExtraConfigurationDB{
+func ExtraConfigToDB(in ExtraConfiguration) definitions.ExtraConfiguration {
+	return definitions.ExtraConfiguration{
 		Identifier:         in.Identifier,
 		TemplateFiles:      maps.Clone(in.TemplateFiles),
 		AlertmanagerConfig: in.AlertmanagerConfig,
 	}
 }
 
-// PostableMimirReceiverToPostableGrafanaReceiver converts an upstream (Mimir) receiver into a
-// receiver that carries the equivalent Grafana integrations. The result never contains legacy
-// models, so callers do not need to convert again.
-func PostableMimirReceiverToPostableGrafanaReceiver(r compat.Receiver) (*PostableApiReceiver, error) {
-	v0, err := alertingNotify.ConfigReceiverToMimirIntegrations(r)
+// PostableMimirReceiverToPostableGrafanaReceiver converts all legacy models to PostableGrafanaReceiver.
+// If receiver does not have any legacy receivers, returns the original receiver.
+// Otherwise, returns a copy that contains converted integrations (and shallow copy of existing Grafana integrations).
+func PostableMimirReceiverToPostableGrafanaReceiver(r *PostableApiReceiver) (*PostableApiReceiver, error) {
+	if !r.HasMimirIntegrations() {
+		return r, nil
+	}
+	v0, err := alertingNotify.ConfigReceiverToMimirIntegrations(r.Receiver)
 	if err != nil {
 		return nil, fmt.Errorf("failed to convert v0 receiver to integrations: %w", err)
 	}
-	integrations := make([]*PostableGrafanaReceiver, 0, len(v0))
+	result := &PostableApiReceiver{
+		Receiver: definition.Receiver{
+			Name: r.Name,
+		},
+		PostableGrafanaReceivers: PostableGrafanaReceivers{
+			GrafanaManagedReceivers: make([]*PostableGrafanaReceiver, 0, len(v0)+len(r.GrafanaManagedReceivers)),
+		},
+	}
+	result.GrafanaManagedReceivers = append(result.GrafanaManagedReceivers, r.GrafanaManagedReceivers...)
 	typeCount := make(map[string]int)
 	for _, cfg := range v0 {
 		integrationType := string(cfg.Schema.Type())
@@ -546,9 +490,9 @@ func PostableMimirReceiverToPostableGrafanaReceiver(r compat.Receiver) (*Postabl
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert Mimir integration config to PostableGrafanaReceiver: %w", err)
 		}
-		integrations = append(integrations, integration)
+		result.GrafanaManagedReceivers = append(result.GrafanaManagedReceivers, integration)
 	}
-	return new(NewReceiver(r.Name, integrations, models.ProvenanceNone)), nil
+	return result, nil
 }
 
 // MimirIntegrationConfigToPostableGrafanaReceiver converts a Mimir integration configuration to a PostableGrafanaReceiver. All settings are unencrypted. Needs to be encrypted later.

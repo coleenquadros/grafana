@@ -19,7 +19,7 @@ const (
 	renderCookieName = "renderKey"
 )
 
-var _ authn.ContextAwareClient = (*Render)(nil)
+var _ authn.ContextAwareClient = new(Render)
 
 func ProvideRender(renderService rendering.Service) *Render {
 	return &Render{renderService}
@@ -35,13 +35,9 @@ func (c *Render) Name() string {
 
 func (c *Render) Authenticate(ctx context.Context, r *authn.Request) (*authn.Identity, error) {
 	key := getRenderKey(r)
-	renderUsr, ok := c.renderService.GetRenderUser(ctx, key, r.OrgID)
+	renderUsr, ok := c.renderService.GetRenderUser(ctx, key)
 	if !ok {
-		url := ""
-		if r.HTTPRequest != nil && r.HTTPRequest.URL != nil {
-			url = " for url: " + r.HTTPRequest.URL.String()
-		}
-		return nil, errInvalidRenderKey.Errorf("found no render user for key in org %d%v", r.OrgID, url)
+		return nil, errInvalidRenderKey.Errorf("found no render user for key: %s", key)
 	}
 
 	if renderUsr.UserID <= 0 {
@@ -70,7 +66,7 @@ func (c *Render) Authenticate(ctx context.Context, r *authn.Request) (*authn.Ide
 	}, nil
 }
 
-func (c *Render) IsEnabled(context.Context) bool {
+func (c *Render) IsEnabled() bool {
 	return true
 }
 

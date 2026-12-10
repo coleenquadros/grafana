@@ -1,6 +1,7 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 
 import { handleRequestError } from '@grafana/api-clients';
+import { generatedAPI as legacyUserAPI } from '@grafana/api-clients/internal/rtkq/legacy/user';
 import { createBaseQuery } from '@grafana/api-clients/rtkq';
 import { invalidateQuotaUsage } from '@grafana/api-clients/rtkq/quotas/v0alpha1';
 import { AppEvents, locationUtil } from '@grafana/data';
@@ -33,15 +34,16 @@ import {
 
 import { getDashboardScenePageStateManager } from '../../dashboard-scene/pages/DashboardScenePageStateManager';
 import { deletedDashboardsCache } from '../../search/service/deletedDashboardsCache';
-import { invalidateVariablesAfterFolderDelete } from '../../variables-management/cache';
 import { refetchChildren, refreshParents } from '../state/actions';
 import { findItem } from '../state/utils';
-import { getFolderURL } from '../utils/dashboards';
 
 import { PAGE_SIZE } from './constants';
 import { isProvisionedDashboard } from './isProvisioned';
 
 async function refreshTeamFolders() {
+  if (!config.featureToggles.teamFolders) {
+    return;
+  }
   dispatch(refetchChildren({ parentUID: TEAM_FOLDERS_UID, pageSize: PAGE_SIZE }));
 }
 
@@ -75,12 +77,10 @@ interface RestoreDashboardArgs {
 // We need to do this as the API will return different responses depending on the type of storage used and existing
 // resource types, even when we are using the old api/ endpoint.
 const normalizeDescendantCounts = (folderCounts: DescendantCountDTO): DescendantCount => ({
-  folders: folderCounts.folders || folderCounts.folder || 0,
-  dashboards: folderCounts.dashboards || folderCounts.dashboard || 0,
-  librarypanels: folderCounts.librarypanels || folderCounts.library_elements || folderCounts.librarypanel || 0,
-  alertrules: folderCounts.alertrules || folderCounts.alertrule || 0,
-  recordingrules: folderCounts.recordingrules || 0,
-  variables: folderCounts.variables || 0,
+  folders: folderCounts.folders ?? folderCounts.folder ?? 0,
+  dashboards: folderCounts.dashboards ?? folderCounts.dashboard ?? 0,
+  library_elements: folderCounts.library_elements ?? folderCounts.librarypanel ?? 0,
+  alertrules: folderCounts.alertrules ?? folderCounts.alertrule ?? 0,
 });
 
 export interface ListFolderQueryArgs {
@@ -170,7 +170,7 @@ export const browseDashboardsAPI = createApi({
           version,
         },
       }),
-      onQueryStarted: ({ uid, title, parentUid }, { queryFulfilled, dispatch }) => {
+      onQueryStarted: ({ parentUid }, { queryFulfilled, dispatch }) => {
         queryFulfilled.then(() => {
           dispatch(
             refetchChildren({
@@ -179,10 +179,6 @@ export const browseDashboardsAPI = createApi({
             })
           );
           refreshTeamFolders();
-          // Browse-tree refetch doesn't touch the mounted Starred nav row; update its label directly.
-          if (title) {
-            dispatch(updateDashboardName({ id: uid, title, url: getFolderURL(uid) }));
-          }
         });
       },
     }),
@@ -197,7 +193,7 @@ export const browseDashboardsAPI = createApi({
       }),
       onQueryStarted: ({ folderUID, destinationUID }, { queryFulfilled, dispatch }) => {
         queryFulfilled.then(() => {
-          dispatch(refreshParents({ kind: 'folder', uids: [folderUID] }));
+          dispatch(refreshParents([folderUID]));
           dispatch(
             refetchChildren({
               parentUID: destinationUID,
@@ -223,12 +219,8 @@ export const browseDashboardsAPI = createApi({
           dispatch(refetchChildren({ parentUID: parentUid, pageSize: PAGE_SIZE }));
           refreshTeamFolders();
           invalidateQuotaUsage(dispatch);
-          dispatch(setStarred({ id: uid, title: '', url: '', isStarred: false }));
         } catch {
           // Error handled by mutation caller
-        } finally {
-          // Variables are cascade-deleted before the folder write; a failed DELETE can still drop them.
-          invalidateVariablesAfterFolderDelete();
         }
       },
     }),
@@ -247,10 +239,8 @@ export const browseDashboardsAPI = createApi({
           const totalCounts: DescendantCount = {
             folders: folderUIDs.length,
             dashboards: dashboardUIDs.length,
-            librarypanels: 0,
+            library_elements: 0,
             alertrules: 0,
-            recordingrules: 0,
-            variables: 0,
           };
 
           for (const folderCounts of results) {
@@ -258,9 +248,7 @@ export const browseDashboardsAPI = createApi({
             totalCounts.folders += normalizedCounts.folders;
             totalCounts.dashboards += normalizedCounts.dashboards;
             totalCounts.alertrules += normalizedCounts.alertrules;
-            totalCounts.librarypanels += normalizedCounts.librarypanels;
-            totalCounts.recordingrules += normalizedCounts.recordingrules;
-            totalCounts.variables += normalizedCounts.variables;
+            totalCounts.library_elements += normalizedCounts.library_elements;
           }
 
           return { data: totalCounts };
@@ -282,7 +270,7 @@ export const browseDashboardsAPI = createApi({
           const dashboard = isDashboardV2Resource(fullDash) ? fullDash.spec : fullDash.dashboard;
           const k8s = isDashboardV2Resource(fullDash) ? fullDash.metadata : undefined;
 
-          if (config.provisioningEnabled) {
+          if (config.featureToggles.provisioning) {
             if (isProvisionedDashboard(fullDash)) {
               appEvents.publish({
                 type: AppEvents.alertWarning.name,
@@ -309,7 +297,7 @@ export const browseDashboardsAPI = createApi({
               pageSize: PAGE_SIZE,
             })
           );
-          dispatch(refreshParents({ kind: 'dashboard', uids: dashboardUIDs }));
+          dispatch(refreshParents(dashboardUIDs));
         });
       },
     }),
@@ -349,7 +337,7 @@ export const browseDashboardsAPI = createApi({
               pageSize: PAGE_SIZE,
             })
           );
-          dispatch(refreshParents({ kind: 'folder', uids: folderUIDs }));
+          dispatch(refreshParents(folderUIDs));
           refreshTeamFolders();
         });
       },
@@ -361,37 +349,23 @@ export const browseDashboardsAPI = createApi({
       queryFn: async ({ folderUIDs }, api, _extraOptions, baseQuery) => {
         // Delete all the folders sequentially
         // TODO error handling here
-        let attempted = 0;
-        try {
-          for (const folderUID of folderUIDs) {
-            if (await isProvisionedFolderCheck(api.dispatch, folderUID)) {
-              continue;
-            }
+        for (const folderUID of folderUIDs) {
+          if (await isProvisionedFolderCheck(api.dispatch, folderUID)) {
+            continue;
+          }
 
-            attempted++;
-            const response = await baseQuery({
-              url: `/folders/${folderUID}`,
-              method: 'DELETE',
-              params: deleteFolderParams,
-            });
-            if (!response.error) {
-              // Only clear the nav starred entry for folders that were actually deleted
-              api.dispatch(setStarred({ id: folderUID, title: '', url: '', isStarred: false }));
-            }
-          }
-        } finally {
-          // Variables are cascade-deleted before the folder write, so any attempted DELETE
-          // can leave the Variables list stale even when the folder DELETE itself fails.
-          if (attempted > 0) {
-            invalidateVariablesAfterFolderDelete();
-          }
+          await baseQuery({
+            url: `/folders/${folderUID}`,
+            method: 'DELETE',
+            params: deleteFolderParams,
+          });
         }
 
         return { data: undefined };
       },
       onQueryStarted: ({ folderUIDs }, { queryFulfilled, dispatch }) => {
         queryFulfilled.then(() => {
-          dispatch(refreshParents({ kind: 'folder', uids: folderUIDs }));
+          dispatch(refreshParents(folderUIDs));
           refreshTeamFolders();
           // Clear the deleted dashboards cache since deleting a folder also deletes its dashboards
           deletedDashboardsCache.clear();
@@ -414,7 +388,7 @@ export const browseDashboardsAPI = createApi({
           for (const dashboardUID of dashboardUIDs) {
             // It's not possible to select a mix of provisioned and non-provisioned dashboards
             // from the UI, so this is mostly a guard in case that somehow happens
-            if (config.provisioningEnabled) {
+            if (config.featureToggles.provisioning) {
               const dto = await api.getDashboardDTO(dashboardUID);
               if (isProvisionedDashboard(dto)) {
                 appEvents.publish({
@@ -458,7 +432,8 @@ export const browseDashboardsAPI = createApi({
       },
       onQueryStarted: ({ dashboardUIDs }, { queryFulfilled, getState }) => {
         queryFulfilled.then(() => {
-          dispatch(refreshParents({ kind: 'dashboard', uids: dashboardUIDs }));
+          dispatch(refreshParents(dashboardUIDs));
+          dispatch(legacyUserAPI.util.invalidateTags(['dashboardStars']));
           invalidateQuotaUsage(dispatch);
           for (const uid of dashboardUIDs) {
             dispatch(
@@ -593,12 +568,7 @@ export const browseDashboardsAPI = createApi({
 function getDashboardFolder(dashboardUid?: string) {
   if (dashboardUid) {
     const { browseDashboards } = getState();
-    const item = findItem(
-      browseDashboards.rootItems?.items ?? [],
-      browseDashboards.childrenByParentUID,
-      'dashboard',
-      dashboardUid
-    );
+    const item = findItem(browseDashboards.rootItems?.items ?? [], browseDashboards.childrenByParentUID, dashboardUid);
     return item?.parentUID;
   }
   return undefined;

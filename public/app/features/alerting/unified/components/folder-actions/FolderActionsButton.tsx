@@ -1,21 +1,21 @@
 import { useState } from 'react';
 
-import { AppEvents } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { locationService } from '@grafana/runtime';
+import { config, locationService } from '@grafana/runtime';
 import { Dropdown, Menu } from '@grafana/ui';
-import { appEvents } from 'app/core/app_events';
 import { useDispatch } from 'app/types/store';
 
 import { alertingFolderActionsApi } from '../../api/alertingFolderActionsApi';
 import { shouldUseAlertingListViewV2, shouldUsePrometheusRulesPrimary } from '../../featureToggles';
-import { useFolderBulkActionAbility } from '../../hooks/abilities/otherAbilities';
-import { useGlobalRuleAbility } from '../../hooks/abilities/rules/ruleAbilities';
-import { FolderBulkAction, RuleAction } from '../../hooks/abilities/types';
+import {
+  AlertingAction,
+  FolderBulkAction,
+  useAlertingAbility,
+  useFolderBulkActionAbility,
+} from '../../hooks/useAbilities';
 import { useFolder } from '../../hooks/useFolder';
 import { fetchAllPromAndRulerRulesAction, fetchAllPromRulesAction, fetchRulerRulesAction } from '../../state/actions';
 import { GRAFANA_RULES_SOURCE_NAME } from '../../utils/datasource';
-import { getFolderActionResultMessage } from '../../utils/folderActionMessages';
 import { createRelativeUrl } from '../../utils/url';
 import MoreButton from '../MoreButton';
 import { GrafanaRuleFolderExporter } from '../export/GrafanaRuleFolderExporter';
@@ -32,9 +32,12 @@ export const FolderActionsButton = ({ folderUID }: Props) => {
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
   // feature toggles
+  const bulkActionsEnabled = config.featureToggles.alertingBulkActionsInUI;
   const listView2Enabled = shouldUseAlertingListViewV2();
 
-  const { granted: canExportRules } = useGlobalRuleAbility(RuleAction.ExportRules);
+  const [exportRulesSupported, exportRulesAllowed] = useAlertingAbility(AlertingAction.ExportGrafanaManagedRules);
+
+  const canExportRules = exportRulesSupported && exportRulesAllowed;
 
   const [deleteGrafanaRulesFromFolder, deleteState] =
     alertingFolderActionsApi.endpoints.deleteGrafanaRulesFromFolder.useMutation();
@@ -51,9 +54,7 @@ export const FolderActionsButton = ({ folderUID }: Props) => {
   }
 
   const onConfirmDelete = async () => {
-    const result = await deleteGrafanaRulesFromFolder({ namespace: folderUID }).unwrap();
-    const message = getFolderActionResultMessage('delete', { affected: result.deleted, skipped: result.skipped });
-    appEvents.emit(AppEvents.alertSuccess, [message]);
+    await deleteGrafanaRulesFromFolder({ namespace: folderUID }).unwrap();
     await redirectToListView();
   };
 
@@ -62,7 +63,7 @@ export const FolderActionsButton = ({ folderUID }: Props) => {
       <BulkActions folderUID={folderUID} onClickDelete={setIsDeleteModalOpen} isLoading={deleteState.isLoading} />
       {canExportRules && (
         <>
-          <Menu.Divider />
+          {bulkActionsEnabled && <Menu.Divider />}
           <ExportFolderButton onClickExport={() => setIsExporting(true)} />
         </>
       )}
@@ -130,10 +131,14 @@ function BulkActions({
 }) {
   // feature toggles
   const listView2Enabled = shouldUseAlertingListViewV2();
+  const bulkActionsEnabled = config.featureToggles.alertingBulkActionsInUI;
 
   // abilities
-  const { granted: canPause } = useFolderBulkActionAbility(FolderBulkAction.Pause);
-  const { granted: canDelete } = useFolderBulkActionAbility(FolderBulkAction.Delete);
+  const [pauseSupported, pauseAllowed] = useFolderBulkActionAbility(FolderBulkAction.Pause);
+  const [deleteSupported, deleteAllowed] = useFolderBulkActionAbility(FolderBulkAction.Delete);
+
+  const canPause = pauseSupported && pauseAllowed;
+  const canDelete = deleteSupported && deleteAllowed;
 
   // mutations
   const [pauseFolder, updateState] = alertingFolderActionsApi.endpoints.pauseFolder.useMutation();
@@ -142,6 +147,10 @@ function BulkActions({
   // URLs
   const viewComponent = listView2Enabled ? 'list' : 'grouped';
   const redirectToListView = useRedirectToListView(viewComponent);
+
+  if (!bulkActionsEnabled) {
+    return null;
+  }
 
   if (!canPause && !canDelete) {
     return null;
@@ -156,12 +165,7 @@ function BulkActions({
             folderUID={folderUID}
             action="pause"
             executeAction={async (folderUID) => {
-              const result = await pauseFolder({ namespace: folderUID }).unwrap();
-              const message = getFolderActionResultMessage('pause', {
-                affected: result.updated,
-                skipped: result.skipped,
-              });
-              appEvents.emit(AppEvents.alertSuccess, [message]);
+              await pauseFolder({ namespace: folderUID }).unwrap();
               await redirectToListView();
             }}
             isLoading={updateState.isLoading}
@@ -170,12 +174,7 @@ function BulkActions({
             folderUID={folderUID}
             action="unpause"
             executeAction={async (folderUID) => {
-              const result = await unpauseFolder({ namespace: folderUID }).unwrap();
-              const message = getFolderActionResultMessage('resume', {
-                affected: result.updated,
-                skipped: result.skipped,
-              });
-              appEvents.emit(AppEvents.alertSuccess, [message]);
+              await unpauseFolder({ namespace: folderUID }).unwrap();
               await redirectToListView();
             }}
             isLoading={unpauseState.isLoading}

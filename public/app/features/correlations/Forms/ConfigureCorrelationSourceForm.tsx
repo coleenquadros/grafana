@@ -3,9 +3,9 @@ import { Controller, useFormContext } from 'react-hook-form';
 
 import { type DataSourceInstanceSettings, type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { useDataSourceInstanceSettings } from '@grafana/runtime';
 import { Card, Field, FieldSet, Input, Stack, useStyles2 } from '@grafana/ui';
 import { DataSourcePicker } from 'app/features/datasources/components/picker/DataSourcePicker';
+import { getDatasourceSrv } from 'app/features/plugins/datasource_srv';
 
 import { getVariableUsageInfo } from '../../explore/utils/links';
 
@@ -15,13 +15,6 @@ import { type FormDTO } from './types';
 import { getInputId } from './utils';
 
 const getStyles = (theme: GrafanaTheme2) => ({
-  card: css({
-    background: theme.colors.background.secondary,
-
-    '&:hover': {
-      background: theme.colors.emphasize(theme.colors.background.secondary, 0.03),
-    },
-  }),
   label: css({
     maxWidth: theme.spacing(80),
   }),
@@ -72,9 +65,9 @@ export const ConfigureCorrelationSourceForm = () => {
   const variables = getVariableUsageInfo(currentTargetQuery, {}).variables.map(
     (variable) => variable.variableName + (variable.fieldPath ? `.${variable.fieldPath}` : '')
   );
-  const { settings: targetDataSource } = useDataSourceInstanceSettings(getValues('targetUID'));
+  const dataSourceName = getDatasourceSrv().getInstanceSettings(getValues('targetUID'))?.name;
 
-  const formText = getFormText(currentType, targetDataSource?.name);
+  const formText = getFormText(currentType, dataSourceName);
 
   function VariableList() {
     return (
@@ -155,7 +148,7 @@ export const ConfigureCorrelationSourceForm = () => {
             />
           </Field>
           {variables.length > 0 && (
-            <Card noMargin className={styles.card}>
+            <Card noMargin>
               <Card.Heading>{formText.heading}</Card.Heading>
               <Card.Description>
                 {formText.descriptionPre}

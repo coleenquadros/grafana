@@ -12,8 +12,8 @@ import { type SetFieldConfigOptionsArgs } from './PanelPlugin';
  * @param pluginName - name of the plugin that will use the registry.
  * @internal
  */
-export function createFieldConfigRegistry<TFieldConfigOptions, TContextOptions = unknown>(
-  config: SetFieldConfigOptionsArgs<TFieldConfigOptions, TContextOptions> = {},
+export function createFieldConfigRegistry<TFieldConfigOptions>(
+  config: SetFieldConfigOptionsArgs<TFieldConfigOptions> = {},
   pluginName: string
 ): FieldConfigOptionsRegistry {
   const registry = new FieldConfigOptionsRegistry();
@@ -22,7 +22,7 @@ export function createFieldConfigRegistry<TFieldConfigOptions, TContextOptions =
 
   // Add custom options
   if (config.useCustomConfig) {
-    const builder = new FieldConfigEditorBuilder<TFieldConfigOptions, TContextOptions>();
+    const builder = new FieldConfigEditorBuilder<TFieldConfigOptions>();
     config.useCustomConfig(builder);
 
     for (const customProp of builder.getRegistry().list()) {
@@ -54,14 +54,6 @@ export function createFieldConfigRegistry<TFieldConfigOptions, TContextOptions =
       const customHideFromDefaults = config.standardOptions[id]?.hideFromDefaults;
       const customDefault = config.standardOptions[id]?.defaultValue;
       const customSettings = config.standardOptions[id]?.settings;
-      const customShowIf = config.standardOptions[id]?.showIf;
-
-      if (customShowIf) {
-        fieldConfigProp = {
-          ...fieldConfigProp,
-          showIf: customShowIf,
-        };
-      }
 
       if (customHideFromDefaults !== undefined) {
         fieldConfigProp = {

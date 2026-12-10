@@ -17,7 +17,7 @@ export function getModalStyles(theme: GrafanaTheme2) {
       width: '100%',
 
       thead: {
-        color: theme.colors.accent.text,
+        color: '#538ade',
         fontSize: theme.typography.bodySmall.fontSize,
       },
 

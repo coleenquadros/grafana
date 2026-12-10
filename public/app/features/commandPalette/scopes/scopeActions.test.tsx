@@ -37,7 +37,7 @@ const mockScopeServicesState = {
   deselectScope: jest.fn(),
   apply: jest.fn(),
   searchAllNodes: jest.fn(),
-  getScopeNodes: jest.fn().mockResolvedValue([]),
+  getScopeNodes: jest.fn(),
   scopes: {},
 };
 
@@ -47,7 +47,6 @@ const rootScopeAction = {
   name: 'Scopes',
   priority: 8,
   section: 'Scopes',
-  sectionId: 'scopes',
 };
 
 const nodes: NodesMap = {
@@ -202,7 +201,6 @@ describe('useRegisterScopesActions', () => {
         perform: expect.any(Function),
         priority: 8,
         section: 'Scopes',
-        sectionId: 'scopes',
         subtitle: 'some parent',
       },
     ];
@@ -261,13 +259,12 @@ describe('useRegisterScopesActions', () => {
       expect(mockScopeServicesState.searchAllNodes).toHaveBeenCalledWith('scopes1', 10);
     });
 
-    // Checking the second call as first one registers just the global scopes action.
-    // The action registration happens after getScopeNodes resolves, so wait for it.
-    await waitFor(() => {
-      const registeredActions = (useRegisterActions as jest.Mock).mock.calls[1]?.[0];
-      expect(registeredActions).toHaveLength(2);
-      expect(registeredActions).toMatchObject([{ id: 'scopes' }, { id: 'scopes/scope1' }]);
-    });
+    // Checking the second call as first one registers just the global scopes action
+    expect((useRegisterActions as jest.Mock).mock.calls[1][0]).toHaveLength(2);
+    expect((useRegisterActions as jest.Mock).mock.calls[1][0]).toMatchObject([
+      { id: 'scopes' },
+      { id: 'scopes/scope1' },
+    ]);
   });
 
   it('should not use global scope search when searching in some deeper scope category', async () => {
@@ -387,7 +384,8 @@ describe('useRegisterScopesActions', () => {
     expect(result.current.scopesRow).toBeDefined();
   });
 
-  it('should resolve parent node titles via getScopeNodes during global search', async () => {
+  it('should handle useGlobalScopesSearch when useMultipleScopeNodesEndpoint is enabled', async () => {
+    config.featureToggles.useMultipleScopeNodesEndpoint = true;
     const mockGetScopeNodes = jest.fn().mockResolvedValue([
       {
         metadata: { name: 'parent1' },
@@ -415,26 +413,10 @@ describe('useRegisterScopesActions', () => {
     });
 
     await waitFor(() => {
-      expect(mockGetScopeNodes).toHaveBeenCalledWith(['parent1']);
+      expect(mockGetScopeNodes).toHaveBeenCalled();
     });
 
-    // The leaf node's subtitle resolves to the parent node's title (not its raw parentName).
-    const actions = [
-      rootScopeAction,
-      {
-        id: 'scopes/scope1',
-        keywords: 'Scope 1 scope1',
-        name: 'Scope 1',
-        perform: expect.any(Function),
-        priority: 8,
-        section: 'Scopes',
-        sectionId: 'scopes',
-        subtitle: 'Parent 1',
-      },
-    ];
-    await waitFor(() => {
-      expect(useRegisterActions).toHaveBeenLastCalledWith(actions, [actions]);
-    });
+    config.featureToggles.useMultipleScopeNodesEndpoint = false;
   });
 
   it('should clear actions when search query changes quickly (race condition)', async () => {

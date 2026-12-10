@@ -1,4 +1,4 @@
-import classNames from 'clsx';
+import classNames from 'classnames';
 import { PureComponent, ChangeEvent } from 'react';
 import * as React from 'react';
 

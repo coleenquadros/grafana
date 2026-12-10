@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"sync"
 	"time"
@@ -210,7 +209,10 @@ func (c *client) run() {
 	// We apply a cap of 10ms to the ticker, to avoid too frequent checks in
 	// case the BatchWait is very low.
 	minWaitCheckFrequency := 10 * time.Millisecond
-	maxWaitCheckFrequency := max(c.cfg.BatchWait/10, minWaitCheckFrequency)
+	maxWaitCheckFrequency := c.cfg.BatchWait / 10
+	if maxWaitCheckFrequency < minWaitCheckFrequency {
+		maxWaitCheckFrequency = minWaitCheckFrequency
+	}
 
 	maxWaitCheck := time.NewTicker(maxWaitCheckFrequency)
 
@@ -308,7 +310,7 @@ func (c *client) sendBatch(tenantID string, batch *batch) {
 			break
 		}
 
-		c.logger.Warn("error sending batch, will retry", "status", status, "error", sendErrorCause(err))
+		c.logger.Warn("error sending batch, will retry", "status", status, "error", err)
 		c.metrics.batchRetries.WithLabelValues(c.cfg.URL.Host).Inc()
 		backoff.Wait()
 
@@ -323,16 +325,6 @@ func (c *client) sendBatch(tenantID string, batch *batch) {
 		c.metrics.droppedBytes.WithLabelValues(c.cfg.URL.Host).Add(bufBytes)
 		c.metrics.droppedEntries.WithLabelValues(c.cfg.URL.Host).Add(float64(entriesCount))
 	}
-}
-
-// sendErrorCause unwraps *url.Error so log lines carry the failure cause
-// without repeating the full request URL; the target host is already part of
-// the logger context.
-func sendErrorCause(err error) error {
-	if urlErr, ok := errors.AsType[*url.Error](err); ok {
-		return urlErr.Err
-	}
-	return err
 }
 
 func (c *client) send(ctx context.Context, tenantID string, buf []byte) (int, error) {

@@ -176,19 +176,17 @@ export const ScaleDistributionEditor = ({
 
   return (
     <Stack direction="column" gap={2}>
-      <Stack direction="row">
-        <RadioButtonGroup
-          value={type}
-          options={DISTRIBUTION_OPTIONS}
-          onChange={(v) => {
-            onChange({
-              ...value,
-              type: v!,
-              log: v === ScaleDistribution.Linear ? undefined : log,
-            });
-          }}
-        />
-      </Stack>
+      <RadioButtonGroup
+        value={type}
+        options={DISTRIBUTION_OPTIONS}
+        onChange={(v) => {
+          onChange({
+            ...value,
+            type: v!,
+            log: v === ScaleDistribution.Linear ? undefined : log,
+          });
+        }}
+      />
       {(type === ScaleDistribution.Log || type === ScaleDistribution.Symlog) && (
         <Field label={t('grafana-ui.axis-builder.log-base', 'Log base')} noMargin>
           <Select

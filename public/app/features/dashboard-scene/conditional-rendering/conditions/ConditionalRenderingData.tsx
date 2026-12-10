@@ -1,7 +1,6 @@
 import { type ReactElement, useMemo } from 'react';
 
 import { LoadingState } from '@grafana/data';
-import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import {
   type CancelActivationHandler,
@@ -15,7 +14,7 @@ import {
 import { type ConditionalRenderingDataKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { Combobox, type ComboboxOption } from '@grafana/ui';
 
-import { edit } from '../../actions/utils/edit';
+import { dashboardEditActions } from '../../edit-pane/shared';
 import { getLowerTranslatedObjectType } from '../object';
 
 import { ConditionalRenderingConditionWrapper } from './ConditionalRenderingConditionWrapper';
@@ -193,12 +192,10 @@ function ConditionalRenderingDataRenderer({ model }: SceneComponentProps<Conditi
       ruleId="data"
     >
       <Combobox
-        data-testid={selectors.pages.Dashboard.Sidebar.conditionalRendering.data.select}
         options={enableConditionOptions}
         value={enableConditionOption}
         onChange={({ value: newValue }) => {
-          edit({
-            meta: { actionId: 'conditional-rendering.changeRule', scope: 'query-result' },
+          dashboardEditActions.edit({
             description: t('dashboard.edit-actions.edit-query-result-rule', 'Change query result rule'),
             source: model,
             perform: () => model.changeValue(Boolean(newValue)),

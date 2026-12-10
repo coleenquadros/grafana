@@ -36,7 +36,6 @@ export interface DashboardViewItem {
   kind: DashboardViewItemKind;
   uid: string;
   title: string;
-  description?: string;
   url?: string;
   tags?: string[];
 
@@ -56,8 +55,6 @@ export interface DashboardViewItem {
   sortMeta?: number | string; // value sorted by
   sortMetaName?: string; // name of the value being sorted e.g. 'Views'
   managedBy?: ManagerKind;
-  /** Identity of the managing system (`grafana.app/managerId`), e.g. the repository name. */
-  managerId?: string;
 
   ownerReference?: {
     kind: string;
@@ -76,6 +73,7 @@ export interface SearchState {
   // is "iam.grafana.app/Team/{teamUID}"
   ownerReference?: string[];
   starred: boolean;
+  explain?: boolean; // adds debug info
   datasource?: string;
   panel_type?: string;
   createdBy?: string;

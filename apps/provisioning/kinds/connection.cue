@@ -26,10 +26,6 @@ connection: {
 					// GitHub App installation ID
 					installationID: int
 				}
-				#GitHubEnterpriseOAuthConnectionConfig: {
-					// The GitHub Enterprise Server URL (e.g. `https://ghes.example.com`).
-					serverUrl: string
-				}
 				#GitHubEnterpriseConnectionConfig: {
 					// App-level information
 					// GitHub App ID
@@ -42,20 +38,12 @@ connection: {
 					// The GitHub Enterprise Server URL (e.g. `https://ghes.example.com`).
 					serverUrl: string
 				}
-				#GitOAuthConnectionConfig: {
-					// The provider's OAuth authorization endpoint (e.g. `https://gitlab.example.com/oauth/authorize`).
-					authURL: string
-					// The provider's OAuth token endpoint (e.g. `https://gitlab.example.com/oauth/token`).
-					tokenURL: string
-					// The OAuth scopes to request, granting git read and write access.
-					scopes?: [...string]
-				}
 				#BitbucketConnectionConfig: {
-					// The workspace the OAuth consumer belongs to
-					workspace: string
+					// The app clientID
+					clientID: string
 				}
-				#ConnectionOAuthConfig: {
-					// The OAuth app clientID
+				#GitlabConnectionConfig: {
+					// The app clientID
 					clientID: string
 				}
 				#ConnectionWebhookConfig: {
@@ -75,7 +63,7 @@ connection: {
 				}
 				spec: {
 					// The connection provider type
-					type: "github" | "githubEnterprise" | "githubOAuth" | "githubEnterpriseOAuth" | "bitbucketOAuth" | "gitlabOAuth" | "gitOAuth"
+					type: "github" | "githubEnterprise" | "bitbucket" | "gitlab"
 					// The connection URL.
 					url: *"" | string
 					// GitHub connection configuration.
@@ -84,17 +72,12 @@ connection: {
 					// GitHub Enterprise Server connection configuration.
 					// Only applicable when provider is "githubEnterprise".
 					githubEnterprise?: #GitHubEnterpriseConnectionConfig
-					// GitHub Enterprise Server OAuth app connection configuration.
-					// Only applicable when provider is "githubEnterpriseOAuth".
-					githubEnterpriseOAuth?: #GitHubEnterpriseOAuthConnectionConfig
 					// Bitbucket connection configuration
-					// Only applicable when provider is "bitbucketOAuth"
+					// Only applicable when provider is "bitbucket"
 					bitbucket?: #BitbucketConnectionConfig
-					// Generic git OAuth app connection configuration
-					// Only applicable when provider is "gitOAuth"
-					gitOAuth?: #GitOAuthConnectionConfig
-					// OAuth app configuration shared by all OAuth app providers
-					oauth?: #ConnectionOAuthConfig
+					// Gitlab connection configuration
+					// Only applicable when provider is "gitlab"
+					gitlab?: #GitlabConnectionConfig
 					// Webhook configuration for this connection
 					webhook?: #ConnectionWebhookConfig
 				}

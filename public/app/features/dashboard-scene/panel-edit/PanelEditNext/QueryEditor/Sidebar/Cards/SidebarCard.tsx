@@ -153,7 +153,7 @@ export const SidebarCard = ({
         <div
           aria-hidden={!multiSelectMode}
           className={cx(styles.checkboxWrapper, multiSelectMode && styles.checkboxWrapperOpen)}
-          inert={!multiSelectMode}
+          {...(!multiSelectMode && { inert: '' })}
         >
           {onToggleMultiSelect && (
             <div className={styles.checkboxClickArea} onMouseDownCapture={handleBulkCheckboxMouseDownCapture}>
@@ -499,7 +499,7 @@ function getStyles(
     }),
 
     ghostCardLabel: css({
-      ...theme.typography.body,
+      fontFamily: theme.typography.fontFamilyMonospace,
       fontStyle: 'italic',
       color: theme.colors.text.secondary,
       overflow: 'hidden',

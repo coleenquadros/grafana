@@ -9,15 +9,13 @@ import (
 
 // startCleanup starts a background goroutine that periodically runs cleanup on the store
 func (a *AppInstaller) startCleanup(parentCtx context.Context, lifecycleMgr LifecycleManager, retentionTTL time.Duration) {
-	if retentionTTL <= 0 {
-		a.logger.Info("Annotation cleanup disabled (no retention TTL configured)")
-		return
-	}
-
 	ctx, cancel := context.WithCancel(parentCtx)
 	a.cleanupCancel = cancel
 
-	a.cleanupWg.Go(func() {
+	a.cleanupWg.Add(1)
+	go func() {
+		defer a.cleanupWg.Done()
+
 		ticker := time.NewTicker(cleanupInterval)
 		defer ticker.Stop()
 
@@ -35,7 +33,7 @@ func (a *AppInstaller) startCleanup(parentCtx context.Context, lifecycleMgr Life
 				return
 			}
 		}
-	})
+	}()
 }
 
 // runCleanup executes the cleanup operation with a timeout

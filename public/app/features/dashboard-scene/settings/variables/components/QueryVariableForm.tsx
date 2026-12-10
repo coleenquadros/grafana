@@ -9,10 +9,10 @@ import {
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
-import { getDataSourceInstance, getDataSourceInstanceSettings } from '@grafana/runtime';
+import { getDataSourceSrv } from '@grafana/runtime';
 import { type QueryVariable, type VariableValueOption } from '@grafana/scenes';
 import { type DataSourceRef, type VariableRefresh, type VariableSort } from '@grafana/schema';
-import { Field, FieldSet } from '@grafana/ui';
+import { Field } from '@grafana/ui';
 import { QueryEditor } from 'app/features/dashboard-scene/settings/variables/components/QueryEditor';
 import { QueryVariableRegexForm } from 'app/features/dashboard-scene/settings/variables/components/QueryVariableRegexForm';
 import { SelectionOptionsForm } from 'app/features/dashboard-scene/settings/variables/components/SelectionOptionsForm';
@@ -90,7 +90,7 @@ export function QueryVariableEditorForm({
   options,
 }: QueryVariableEditorFormProps) {
   const { value: dsConfig } = useAsync(async () => {
-    const datasource = await getDataSourceInstance(datasourceRef ?? '');
+    const datasource = await getDataSourceSrv().get(datasourceRef ?? '');
     const VariableQueryEditor = await getVariableQueryEditor(datasource);
     const defaultQuery = datasource?.variables?.getDefaultQuery?.();
 
@@ -102,10 +102,7 @@ export function QueryVariableEditorForm({
 
     // update data source if it is not defined in variable model
     if (!datasourceRef) {
-      const instanceSettings = await getDataSourceInstanceSettings({
-        type: datasource.type,
-        uid: datasource.uid,
-      });
+      const instanceSettings = getDataSourceSrv().getInstanceSettings({ type: datasource.type, uid: datasource.uid });
       if (instanceSettings) {
         onDataSourceChange(instanceSettings, true);
       }
@@ -124,49 +121,47 @@ export function QueryVariableEditorForm({
 
   return (
     <>
-      <FieldSet>
-        <VariableLegend>
-          <Trans i18nKey="dashboard-scene.query-variable-editor-form.query-options">Query options</Trans>
-        </VariableLegend>
+      <VariableLegend>
+        <Trans i18nKey="dashboard-scene.query-variable-editor-form.query-options">Query options</Trans>
+      </VariableLegend>
 
-        {/* eslint-disable-next-line @grafana/require-no-margin */}
-        <Field
-          label={t('dashboard-scene.query-variable-editor-form.label-data-source', 'Data source')}
-          htmlFor="data-source-picker"
-        >
-          <DataSourcePicker current={datasourceRef} onChange={datasourceChangeHandler} variables={true} width={30} />
-        </Field>
+      {/* eslint-disable-next-line @grafana/require-no-margin */}
+      <Field
+        label={t('dashboard-scene.query-variable-editor-form.label-data-source', 'Data source')}
+        htmlFor="data-source-picker"
+      >
+        <DataSourcePicker current={datasourceRef} onChange={datasourceChangeHandler} variables={true} width={30} />
+      </Field>
 
-        {datasource && VariableQueryEditor && (
-          <QueryEditor
-            onQueryChange={onQueryChange}
-            onLegacyQueryChange={onLegacyQueryChange}
-            datasource={datasource}
-            query={query}
-            VariableQueryEditor={VariableQueryEditor}
-            timeRange={timeRange}
-          />
-        )}
-
-        <QueryVariableRegexForm
-          regex={regex}
-          regexApplyTo={regexApplyTo}
-          onRegExChange={onRegExChange}
-          onRegexApplyToChange={onRegexApplyToChange}
+      {datasource && VariableQueryEditor && (
+        <QueryEditor
+          onQueryChange={onQueryChange}
+          onLegacyQueryChange={onLegacyQueryChange}
+          datasource={datasource}
+          query={query}
+          VariableQueryEditor={VariableQueryEditor}
+          timeRange={timeRange}
         />
+      )}
 
-        <QueryVariableSortSelect
-          testId={selectors.pages.Dashboard.Settings.Variables.Edit.QueryVariable.queryOptionsSortSelectV2}
-          onChange={onSortChange}
-          sort={sort}
-        />
+      <QueryVariableRegexForm
+        regex={regex}
+        regexApplyTo={regexApplyTo}
+        onRegExChange={onRegExChange}
+        onRegexApplyToChange={onRegexApplyToChange}
+      />
 
-        <QueryVariableRefreshSelect
-          testId={selectors.pages.Dashboard.Settings.Variables.Edit.QueryVariable.queryOptionsRefreshSelectV2}
-          onChange={onRefreshChange}
-          refresh={refresh}
-        />
-      </FieldSet>
+      <QueryVariableSortSelect
+        testId={selectors.pages.Dashboard.Settings.Variables.Edit.QueryVariable.queryOptionsSortSelectV2}
+        onChange={onSortChange}
+        sort={sort}
+      />
+
+      <QueryVariableRefreshSelect
+        testId={selectors.pages.Dashboard.Settings.Variables.Edit.QueryVariable.queryOptionsRefreshSelectV2}
+        onChange={onRefreshChange}
+        refresh={refresh}
+      />
 
       {onStaticOptionsChange && onStaticOptionsOrderChange && (
         <QueryVariableStaticOptions
@@ -178,21 +173,19 @@ export function QueryVariableEditorForm({
         />
       )}
 
-      <FieldSet>
-        <VariableLegend>
-          <Trans i18nKey="dashboard-scene.query-variable-editor-form.selection-options">Selection options</Trans>
-        </VariableLegend>
-        <SelectionOptionsForm
-          multi={!!isMulti}
-          includeAll={!!includeAll}
-          allowCustomValue={allowCustomValue}
-          allValue={allValue}
-          onMultiChange={onMultiChange}
-          onIncludeAllChange={onIncludeAllChange}
-          onAllValueChange={onAllValueChange}
-          onAllowCustomValueChange={onAllowCustomValueChange}
-        />
-      </FieldSet>
+      <VariableLegend>
+        <Trans i18nKey="dashboard-scene.query-variable-editor-form.selection-options">Selection options</Trans>
+      </VariableLegend>
+      <SelectionOptionsForm
+        multi={!!isMulti}
+        includeAll={!!includeAll}
+        allowCustomValue={allowCustomValue}
+        allValue={allValue}
+        onMultiChange={onMultiChange}
+        onIncludeAllChange={onIncludeAllChange}
+        onAllValueChange={onAllValueChange}
+        onAllowCustomValueChange={onAllowCustomValueChange}
+      />
     </>
   );
 }

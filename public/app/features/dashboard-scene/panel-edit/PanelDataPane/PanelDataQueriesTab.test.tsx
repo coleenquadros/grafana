@@ -22,7 +22,6 @@ import { selectors } from '@grafana/e2e-selectors';
 import { config } from '@grafana/runtime';
 import { contextSrv } from 'app/core/services/context_srv';
 import { PANEL_EDIT_LAST_USED_DATASOURCE } from 'app/features/dashboard/utils/dashboard';
-import { ExpressionQueryType } from 'app/features/expressions/types';
 import { SHARED_DASHBOARD_QUERY, DASHBOARD_DATASOURCE_PLUGIN_ID } from 'app/plugins/datasource/dashboard/constants';
 import { type DashboardDataDTO } from 'app/types/dashboard';
 
@@ -31,8 +30,7 @@ import { PanelTimeRange, type PanelTimeRangeState } from '../../scene/panel-time
 import { type DashboardLayoutManager } from '../../scene/types/DashboardLayoutManager';
 import { transformSaveModelSchemaV2ToScene } from '../../serialization/transformSaveModelSchemaV2ToScene';
 import { transformSaveModelToScene } from '../../serialization/transformSaveModelToScene';
-import { findVizPanelByKey } from '../../utils/findVizPanel';
-import { activateSceneObjectAndParentTree } from '../../utils/utils';
+import { activateSceneObjectAndParentTree, findVizPanelByKey } from '../../utils/utils';
 import { buildPanelEditScene } from '../PanelEditor';
 import {
   testDashboard,
@@ -205,10 +203,6 @@ const MixedDsSettingsMock = {
 
 const panelPlugin = getPanelPlugin({ id: 'timeseries', skipDataQuery: false });
 
-function resolveMockUid(ref?: DataSourceRef | string | null) {
-  return typeof ref === 'string' ? ref : ref?.uid;
-}
-
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   getRunRequest: () => (ds: DataSourceApi, request: DataQueryRequest) => {
@@ -266,38 +260,6 @@ jest.mock('@grafana/runtime', () => ({
     ...jest.requireActual('@grafana/runtime').config,
     defaultDatasource: 'gdev-testdata',
     expressionsEnabled: true,
-  },
-  getDataSourceInstance: async (ref?: DataSourceRef | string | null) => {
-    const uid = resolveMockUid(ref);
-    if (uid === '-- Grafana --') {
-      return grafanaDs;
-    }
-    if (uid === 'gdev-testdata') {
-      return ds1Mock;
-    }
-    if (uid === 'gdev-prometheus') {
-      return ds2Mock;
-    }
-    if (uid === '-- Mixed --') {
-      return MixedDs;
-    }
-    if (uid === SHARED_DASHBOARD_QUERY) {
-      return ds3Mock;
-    }
-    return defaultDsMock;
-  },
-  getDataSourceInstanceSettings: async (ref?: DataSourceRef | string | null) => {
-    const uid = resolveMockUid(ref);
-    if (uid === 'gdev-testdata') {
-      return instance1SettingsMock;
-    }
-    if (uid === 'gdev-prometheus') {
-      return instance2SettingsMock;
-    }
-    if (uid === '-- Mixed --') {
-      return MixedDsSettingsMock;
-    }
-    return instance1SettingsMock;
   },
 }));
 
@@ -358,28 +320,39 @@ describe('PanelDataQueriesTab', () => {
       // Test: Button hidden when both flags are false
       mockQueryLibraryEnabled.mockReturnValue(false);
       mockContextSrv.hasPermission.mockReturnValue(false);
+      mockContextSrv.user.isSignedIn = true;
       const { rerender } = render(<PanelDataQueriesTabRendered model={modelMock} />);
       expect(screen.queryByTestId(selectors.components.QueryTab.addQueryFromLibrary)).not.toBeInTheDocument();
 
       // Test: Button hidden when only queryLibraryEnabled is true
       mockQueryLibraryEnabled.mockReturnValue(true);
       mockContextSrv.hasPermission.mockReturnValue(false);
+      mockContextSrv.isSignedIn = false;
       rerender(<PanelDataQueriesTabRendered model={modelMock} />);
       expect(screen.queryByTestId(selectors.components.QueryTab.addQueryFromLibrary)).not.toBeInTheDocument();
 
-      // Test: Button hidden when only canReadQueries is true
+      // Test: Button hidden when only canReadQueries is true (non-RBAC mode)
       mockQueryLibraryEnabled.mockReturnValue(false);
-      mockContextSrv.hasPermission.mockReturnValue(true);
+      mockContextSrv.isSignedIn = true;
       rerender(<PanelDataQueriesTabRendered model={modelMock} />);
       expect(screen.queryByTestId(selectors.components.QueryTab.addQueryFromLibrary)).not.toBeInTheDocument();
 
-      // Test: Button visible when both are true
+      // Test: Button visible when both are true (non-RBAC mode - isSignedIn)
       mockQueryLibraryEnabled.mockReturnValue(true);
-      mockContextSrv.hasPermission.mockReturnValue(true);
+      mockContextSrv.isSignedIn = true;
+      config.featureToggles.savedQueriesRBAC = false;
       rerender(<PanelDataQueriesTabRendered model={modelMock} />);
-      const button = await screen.findByTestId(selectors.components.QueryTab.addQueryFromLibrary);
+      let button = await screen.findByTestId(selectors.components.QueryTab.addQueryFromLibrary);
       expect(button).toBeInTheDocument();
       expect(screen.getByText('Add from saved queries')).toBeInTheDocument();
+
+      // Test: Button visible when both are true (RBAC mode - hasPermission)
+      config.featureToggles.savedQueriesRBAC = true;
+      mockContextSrv.isSignedIn = true;
+      mockContextSrv.hasPermission.mockReturnValue(true);
+      rerender(<PanelDataQueriesTabRendered model={modelMock} />);
+      button = await screen.findByTestId(selectors.components.QueryTab.addQueryFromLibrary);
+      expect(button).toBeInTheDocument();
 
       // Test: Button click calls openDrawer with correct params
       await userEvent.click(button);
@@ -396,7 +369,7 @@ describe('PanelDataQueriesTab', () => {
     it('can add a new query', async () => {
       const { queriesTab } = await setupScene('panel-1');
 
-      await queriesTab.addQueryClick();
+      queriesTab.addQueryClick();
 
       expect(queriesTab.queryRunner.state.queries).toHaveLength(2);
       expect(queriesTab.queryRunner.state.queries[1].refId).toBe('B');
@@ -413,22 +386,12 @@ describe('PanelDataQueriesTab', () => {
       expect(queriesTab.state.datasource?.uid).toBe('-- Mixed --');
       expect(queriesTab.queryRunner.state.datasource?.uid).toBe('-- Mixed --');
 
-      await queriesTab.addQueryClick();
+      queriesTab.addQueryClick();
 
       expect(queriesTab.queryRunner.state.queries).toHaveLength(2);
       expect(queriesTab.queryRunner.state.queries[1].refId).toBe('B');
       expect(queriesTab.queryRunner.state.queries[1].hide).toBe(false);
       expect(queriesTab.queryRunner.state.queries[1].datasource?.uid).toBe('gdev-testdata');
-    });
-
-    it('returns the refId of a newly added expression, so callers can scroll to it', async () => {
-      const { queriesTab } = await setupScene('panel-1');
-
-      const refId = queriesTab.onAddExpressionOfType(ExpressionQueryType.sql);
-
-      const queries = queriesTab.queryRunner.state.queries;
-      expect(refId).toBe('B');
-      expect(queries[queries.length - 1].refId).toBe('B');
     });
   });
 
@@ -658,22 +621,6 @@ describe('PanelDataQueriesTab', () => {
           });
 
           expect(panel.state.$timeRange).toBeUndefined();
-        });
-
-        it('should preserve compareWith when updating other query options', async () => {
-          const { queriesTab, panel } = await setupScene('panel-1');
-
-          panel.setState({ $timeRange: new PanelTimeRange({ compareWith: '1d' }) });
-
-          queriesTab.onQueryOptionsChange({
-            dataSource: { name: 'grafana-testdata', type: 'grafana-testdata-datasource', default: true },
-            queries: [],
-            maxDataPoints: 100,
-            timeRange: { from: undefined, shift: undefined },
-          });
-
-          expect(panel.state.$timeRange).toBeInstanceOf(PanelTimeRange);
-          expect((panel.state.$timeRange?.state as PanelTimeRangeState).compareWith).toBe('1d');
         });
       });
 

@@ -21,10 +21,8 @@ import { withAppEvents, withSerializedError } from '../utils/redux';
 import { getAlertInfo } from '../utils/rules';
 import { safeParsePrometheusDuration } from '../utils/time';
 
-import { alertingActionTypePrefix } from './actionTypes';
-
 export const fetchPromRulesAction = createAsyncThunk(
-  alertingActionTypePrefix.fetchPromRules,
+  'unifiedalerting/fetchPromRules',
   async (
     {
       rulesSourceName,
@@ -55,7 +53,7 @@ export const fetchPromRulesAction = createAsyncThunk(
 );
 
 export const fetchRulerRulesAction = createAsyncThunk(
-  alertingActionTypePrefix.fetchRulerRules,
+  'unifiedalerting/fetchRulerRules',
   async (
     {
       rulesSourceName,
@@ -171,11 +169,8 @@ export function fetchAllPromRulesAction(
 }
 
 export const fetchGrafanaAnnotationsAction = createAsyncThunk(
-  alertingActionTypePrefix.fetchGrafanaAnnotations,
-  async (ruleUID: string): Promise<{ ruleUID: string; history: StateHistoryItem[] }> => ({
-    ruleUID,
-    history: await withSerializedError(fetchAnnotations(ruleUID)),
-  })
+  'unifiedalerting/fetchGrafanaAnnotations',
+  (ruleUID: string): Promise<StateHistoryItem[]> => withSerializedError(fetchAnnotations(ruleUID))
 );
 
 interface UpdateAlertManagerConfigActionOptions {
@@ -188,7 +183,7 @@ interface UpdateAlertManagerConfigActionOptions {
 }
 
 export const updateAlertManagerConfigAction = createAsyncThunk<void, UpdateAlertManagerConfigActionOptions, {}>(
-  alertingActionTypePrefix.updateAlertManagerConfig,
+  'unifiedalerting/updateAMConfig',
   (
     { alertManagerSourceName, oldConfig, newConfig, successMessage, redirectPath, redirectSearch },
     thunkAPI
@@ -234,7 +229,7 @@ export const updateAlertManagerConfigAction = createAsyncThunk<void, UpdateAlert
 );
 
 export const deleteAlertManagerConfigAction = createAsyncThunk(
-  alertingActionTypePrefix.deleteAlertManagerConfig,
+  'unifiedalerting/deleteAlertManagerConfig',
   async (alertManagerSourceName: string, thunkAPI): Promise<void> => {
     return withAppEvents(
       withSerializedError(

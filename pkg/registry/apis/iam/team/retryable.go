@@ -34,17 +34,20 @@ func isRetryableTxnError(err error) bool {
 	if sqlite.IsBusyOrLocked(err) {
 		return true
 	}
-	if mysqlErr, ok := errors.AsType[*mysql.MySQLError](err); ok {
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) {
 		switch mysqlErr.Number {
 		case mysqlErrLockDeadlock, mysqlErrLockWaitTimeout:
 			return true
 		}
 	}
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
 		return pgErr.Code == postgresErrDeadlockDetected ||
 			pgErr.Code == postgresErrSerializationFailure
 	}
-	if pqErr, ok := errors.AsType[*pq.Error](err); ok {
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) {
 		return string(pqErr.Code) == postgresErrDeadlockDetected ||
 			string(pqErr.Code) == postgresErrSerializationFailure
 	}

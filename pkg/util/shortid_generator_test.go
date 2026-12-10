@@ -18,7 +18,7 @@ func TestAllowedCharMatchesUidPattern(t *testing.T) {
 }
 
 func TestRandomUIDs(t *testing.T) {
-	for range 100 {
+	for i := 0; i < 100; i++ {
 		v := GenerateShortUID()
 		if !IsValidShortUID(v) {
 			t.Fatalf("charset for creating new shortids contains chars not present in uid pattern")

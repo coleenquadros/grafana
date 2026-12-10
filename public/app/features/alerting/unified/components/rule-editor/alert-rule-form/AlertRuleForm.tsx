@@ -3,8 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FormProvider, type SubmitErrorHandler, type UseFormWatch, useForm } from 'react-hook-form';
 import { useParams } from 'react-router-dom-v5-compat';
 
-import { type GrafanaTheme2, store } from '@grafana/data';
-import { selectors } from '@grafana/e2e-selectors';
+import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { config, locationService } from '@grafana/runtime';
 import { Alert, Button, Stack, useStyles2 } from '@grafana/ui';
@@ -31,6 +30,7 @@ import {
   LogMessages,
   logInfo,
   logWarning,
+  trackAlertRuleFormCancelled,
   trackAlertRuleFormError,
   trackAlertRuleFormSaved,
   trackNewGrafanaAlertRuleFormCancelled,
@@ -292,6 +292,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
 
   const cancelRuleCreation = () => {
     logInfo(LogMessages.cancelSavingAlertRule);
+    trackAlertRuleFormCancelled({ formAction: existing ? 'update' : 'create' });
     if (!existing && grafanaTypeRule) {
       // new Grafana-managed rule
       trackNewGrafanaAlertRuleFormCancelled();
@@ -351,7 +352,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
             {/* actions */}
             <Stack direction="row" alignItems="center">
               <Button
-                data-testid={selectors.components.AlertRules.saveRuleButton}
+                data-testid="save-rule"
                 variant="primary"
                 type="button"
                 onClick={handleSubmit((values) => submit(values), onInvalid)}
@@ -463,16 +464,16 @@ function storeInLocalStorageValues(values: RuleFormValues) {
   const { manualRouting, editorSettings } = values;
 
   if (manualRouting) {
-    store.set(MANUAL_ROUTING_KEY, 'true');
+    localStorage.setItem(MANUAL_ROUTING_KEY, 'true');
   } else {
-    store.set(MANUAL_ROUTING_KEY, 'false');
+    localStorage.setItem(MANUAL_ROUTING_KEY, 'false');
   }
 
   if (editorSettings) {
     if (editorSettings.simplifiedQueryEditor) {
-      store.set(SIMPLIFIED_QUERY_EDITOR_KEY, 'true');
+      localStorage.setItem(SIMPLIFIED_QUERY_EDITOR_KEY, 'true');
     } else {
-      store.set(SIMPLIFIED_QUERY_EDITOR_KEY, 'false');
+      localStorage.setItem(SIMPLIFIED_QUERY_EDITOR_KEY, 'false');
     }
   }
 }
@@ -485,6 +486,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     flexDirection: 'column',
   }),
   contentOuter: css({
+    background: theme.colors.background.primary,
     overflow: 'hidden',
     maxWidth: theme.breakpoints.values.xl,
     flex: 1,

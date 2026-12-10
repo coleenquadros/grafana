@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/user"
@@ -66,13 +65,12 @@ func TestFolderConversions(t *testing.T) {
 
 	fs := ProvideUnifiedStore(nil, fake, tracer, setting.NewCfg())
 
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{OrgID: 1})
-	converted, err := fs.UnstructuredToLegacyFolder(ctx, input)
+	converted, err := fs.UnstructuredToLegacyFolder(context.Background(), input)
 	require.NoError(t, err)
 	require.Equal(t, 1, len(fake.ListUsersByIdOrUidCalls)) // only one call to the user service
 	require.Equal(t, usertest.ListUsersByIdOrUidCall{Uids: []string{"useruid"}, Ids: []int64{2}}, fake.ListUsersByIdOrUidCalls[0])
 	require.Equal(t, folder.Folder{
-		ID:           234, //nolint:staticcheck // Exercise legacy field compatibility.
+		ID:           234,
 		OrgID:        1,
 		Version:      4,
 		UID:          "be79sztagf20wd",
@@ -273,8 +271,7 @@ func TestFolderListConversions(t *testing.T) {
 
 	fs := ProvideUnifiedStore(nil, fake, tracer, setting.NewCfg())
 
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{OrgID: 1})
-	converted, err := fs.UnstructuredToLegacyFolderList(ctx, input)
+	converted, err := fs.UnstructuredToLegacyFolderList(context.Background(), input)
 	require.NoError(t, err)
 	require.Equal(t, 1, len(fake.ListUsersByIdOrUidCalls)) // only one call to the user service
 	require.ElementsMatch(t, []string{"uuuuuuuuuuuuuu", "iiiiiiiiiiiiii", "jjjjjjjjjjjjjj"}, fake.ListUsersByIdOrUidCalls[0].Uids)

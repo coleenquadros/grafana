@@ -3,10 +3,9 @@ import { useEffect } from 'react';
 import { Provider } from 'react-redux';
 
 import { MockBackendSrv } from '@grafana/api-clients';
+import { generatedAPI as notificationsAPIv0alpha1 } from '@grafana/api-clients/rtkq/notifications.alerting/v0alpha1';
 import { generatedAPI as rulesAPIv0alpha1 } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { setBackendSrv } from '@grafana/runtime';
-
-import { notificationsAPI } from '../src/grafana/api/notifications';
 
 // Initialize BackendSrv for tests - this allows RTKQ to make HTTP requests
 // The actual HTTP requests will be intercepted by MSW (setupMockServer)
@@ -23,10 +22,10 @@ export const store: ReturnType<typeof configureStore> = configureStore({
       serializableCheck: false,
       immutableCheck: false,
     })
-      .concat(notificationsAPI.middleware)
+      .concat(notificationsAPIv0alpha1.middleware)
       .concat(rulesAPIv0alpha1.middleware),
   reducer: {
-    [notificationsAPI.reducerPath]: notificationsAPI.reducer,
+    [notificationsAPIv0alpha1.reducerPath]: notificationsAPIv0alpha1.reducer,
     [rulesAPIv0alpha1.reducerPath]: rulesAPIv0alpha1.reducer,
   },
 });
@@ -54,7 +53,7 @@ export const getDefaultWrapper = () => {
 function useResetQueryCacheAfterUnmount() {
   useEffect(() => {
     return () => {
-      store.dispatch(notificationsAPI.util.resetApiState());
+      store.dispatch(notificationsAPIv0alpha1.util.resetApiState());
     };
   }, []);
 }

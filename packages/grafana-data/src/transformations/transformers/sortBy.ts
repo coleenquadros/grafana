@@ -1,6 +1,6 @@
 import { map } from 'rxjs/operators';
 
-import { sortDataFrameByFields } from '../../dataframe/processDataFrame';
+import { sortDataFrame } from '../../dataframe/processDataFrame';
 import { getFieldDisplayName } from '../../field/fieldState';
 import { type DataFrame } from '../../types/dataFrame';
 import { type DataTransformContext, type DataTransformerInfo } from '../../types/transformations';
@@ -14,7 +14,8 @@ export interface SortByField {
 }
 
 export interface SortByTransformerOptions {
-  // Earlier entries take priority; later ones only break ties.
+  // NOTE: this structure supports an array, however only the first entry is used
+  // future versions may support multi-sort options
   sort: SortByField[];
 }
 
@@ -43,8 +44,11 @@ export const sortByTransformer: DataTransformerInfo<SortByTransformerOptions> = 
 
 function sortDataFrames(data: DataFrame[], sort: SortByField[], ctx: DataTransformContext): DataFrame[] {
   return data.map((frame) => {
-    const sorts = attachFieldIndex(frame, sort, ctx).map(({ index = -1, desc }) => ({ index, desc }));
-    return sortDataFrameByFields(frame, sorts);
+    const s = attachFieldIndex(frame, sort, ctx);
+    if (s.length && s[0].index != null) {
+      return sortDataFrame(frame, s[0].index, s[0].desc);
+    }
+    return frame;
   });
 }
 

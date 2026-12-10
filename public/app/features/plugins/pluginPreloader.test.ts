@@ -10,14 +10,14 @@ import {
   AppPlugin,
   OrgRole,
 } from '@grafana/data';
-import { getPluginSettings } from '@grafana/runtime';
+import { getPluginSettings } from '@grafana/runtime/unstable';
 import { ContextSrv, setContextSrv } from 'app/core/services/context_srv';
 
 import { pluginImporter } from './importer/pluginImporter';
 import { clearPreloadedPluginsCache, preloadPlugins } from './pluginPreloader';
 
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
+jest.mock('@grafana/runtime/unstable', () => ({
+  ...jest.requireActual('@grafana/runtime/unstable'),
   getPluginSettings: jest.fn(),
 }));
 

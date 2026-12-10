@@ -1083,8 +1083,8 @@ func (rs *Rows) ScanStructByIndex(dest ...interface{}) error {
 
 	var i = 0
 	for _, vvv := range vvvs {
-		for _, field := range vvv.Fields() {
-			newDest[i] = field.Addr().Interface()
+		for j := 0; j < vvv.NumField(); j++ {
+			newDest[i] = vvv.Field(j).Addr().Interface()
 			i = i + 1
 		}
 	}
@@ -1160,7 +1160,7 @@ func (rs *Rows) ScanSlice(dest interface{}) error {
 
 	newDest := make([]interface{}, len(cols))
 
-	for j := range cols {
+	for j := 0; j < len(cols); j++ {
 		if j >= vvv.Len() {
 			newDest[j] = reflect.New(vvv.Type().Elem()).Interface()
 		} else {
@@ -2153,24 +2153,24 @@ func SQLType2Type(st SQLType) reflect.Type {
 	name := strings.ToUpper(st.Name)
 	switch name {
 	case Bit, TinyInt, SmallInt, MediumInt, Int, Integer, Serial:
-		return reflect.TypeFor[int]()
+		return reflect.TypeOf(1)
 	case BigInt, BigSerial:
-		return reflect.TypeFor[int64]()
+		return reflect.TypeOf(int64(1))
 	case Float, Real:
-		return reflect.TypeFor[float32]()
+		return reflect.TypeOf(float32(1))
 	case Double:
-		return reflect.TypeFor[float64]()
+		return reflect.TypeOf(float64(1))
 	case Char, NChar, Varchar, NVarchar, TinyText, Text, NText, MediumText, LongText, Enum, Set, Uuid, Clob, SysName:
-		return reflect.TypeFor[string]()
+		return reflect.TypeOf("")
 	case TinyBlob, Blob, LongBlob, Bytea, Binary, MediumBlob, VarBinary, UniqueIdentifier:
-		return reflect.TypeFor[[]byte]()
+		return reflect.TypeOf([]byte{})
 	case Bool:
 		return reflect.TypeOf(true)
 	case DateTime, Date, Time, TimeStamp, TimeStampz, SmallDateTime, Year:
 		return reflect.TypeOf(c_TIME_DEFAULT)
 	case Decimal, Numeric, Money, SmallMoney:
-		return reflect.TypeFor[string]()
+		return reflect.TypeOf("")
 	default:
-		return reflect.TypeFor[string]()
+		return reflect.TypeOf("")
 	}
 }

@@ -3,7 +3,8 @@ import { t } from '@grafana/i18n';
 import { DataLinksInlineEditor, Input, RadioButtonGroup, Select, Switch, TextArea } from '@grafana/ui';
 import { getPanelLinksVariableSuggestions } from 'app/features/panel/panellinks/link_srv';
 
-import { LazyGenAIPanelDescriptionButton, LazyGenAIPanelTitleButton } from '../GenAI/LazyGenAIButtons';
+import { GenAIPanelDescriptionButton } from '../GenAI/GenAIPanelDescriptionButton';
+import { GenAIPanelTitleButton } from '../GenAI/GenAIPanelTitleButton';
 import { RepeatRowSelect } from '../RepeatRowSelect/RepeatRowSelect';
 
 import { OptionsPaneCategoryDescriptor } from './OptionsPaneCategoryDescriptor';
@@ -55,7 +56,7 @@ export function getPanelFrameCategory(props: OptionPaneRenderProps): OptionsPane
           );
         },
         addon: (
-          <LazyGenAIPanelTitleButton
+          <GenAIPanelTitleButton
             onGenerate={setPanelTitle}
             panel={panel.getSaveModel()}
             dashboard={dashboard.getSaveModelClone()}
@@ -79,7 +80,7 @@ export function getPanelFrameCategory(props: OptionPaneRenderProps): OptionsPane
             />
           );
         },
-        addon: <LazyGenAIPanelDescriptionButton onGenerate={setPanelDescription} panel={panel.getSaveModel()} />,
+        addon: <GenAIPanelDescriptionButton onGenerate={setPanelDescription} panel={panel.getSaveModel()} />,
       })
     )
     .addItem(

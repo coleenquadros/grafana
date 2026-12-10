@@ -1,7 +1,7 @@
 import { type DataFrame } from '@grafana/data';
 import { MenuItem, MenuGroup, ContextMenu, type IconName } from '@grafana/ui';
 
-import { type ClickedItemData, type PaneView, type ViewMode } from '../types';
+import { type ClickedItemData, type PaneView, type SelectedView, type ViewMode } from '../types';
 
 import { type CollapseConfig, type FlameGraphDataContainer } from './dataTransform';
 
@@ -9,8 +9,9 @@ export type GetExtraContextMenuButtonsFunction = (
   clickedItemData: ClickedItemData,
   data: DataFrame,
   state: {
-    viewMode: ViewMode;
-    paneView: PaneView;
+    selectedView?: SelectedView;
+    viewMode?: ViewMode;
+    paneView?: PaneView;
     isDiff: boolean;
     search: string;
     collapseConfig?: CollapseConfig;
@@ -38,8 +39,9 @@ type Props = {
   collapsing?: boolean;
   allGroupsCollapsed?: boolean;
   allGroupsExpanded?: boolean;
-  viewMode: ViewMode;
-  paneView: PaneView;
+  selectedView?: SelectedView;
+  viewMode?: ViewMode;
+  paneView?: PaneView;
   search: string;
 };
 
@@ -58,6 +60,7 @@ const FlameGraphContextMenu = ({
   collapsing,
   allGroupsExpanded,
   allGroupsCollapsed,
+  selectedView,
   viewMode,
   paneView,
   search,
@@ -65,6 +68,7 @@ const FlameGraphContextMenu = ({
   function renderItems() {
     const extraButtons =
       getExtraContextMenuButtons?.(itemData, data.data, {
+        selectedView,
         viewMode,
         paneView,
         isDiff: data.isDiffFlamegraph(),

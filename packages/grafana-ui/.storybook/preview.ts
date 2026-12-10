@@ -1,4 +1,4 @@
-import { Preview } from '@storybook/react';
+import { Preview } from '@storybook/react-webpack5';
 import { initialize, mswLoader } from 'msw-storybook-addon';
 
 import 'jquery';
@@ -19,9 +19,9 @@ import { withTimeZone } from '../src/utils/storybook/withTimeZone';
 import { ThemedDocsContainer } from '../src/utils/storybook/ThemedDocsContainer';
 
 // @ts-ignore
-import lightTheme from '../../../public/sass/grafana.light.css';
+import lightTheme from '../../../public/sass/grafana.light.scss';
 // @ts-ignore
-import darkTheme from '../../../public/sass/grafana.dark.css';
+import darkTheme from '../../../public/sass/grafana.dark.scss';
 
 const handleThemeChange = (theme: GrafanaTheme2) => {
   if (theme.colors.mode !== 'light') {
@@ -43,7 +43,6 @@ if (process.env.NODE_ENV === 'development') {
   allowedExtraThemes.push('sapphiredusk');
   allowedExtraThemes.push('tron');
   allowedExtraThemes.push('visual_refresh_dark');
-  allowedExtraThemes.push('visual_refresh_light');
 }
 
 /*

@@ -15,13 +15,11 @@ export function RepositoryTokenInput() {
     register,
     control,
     setValue,
-    watch,
     formState: { errors },
     getValues,
   } = useFormContext<WizardFormData>();
 
   const type = getValues('repository.type');
-  const url = watch('repository.url');
   const isGitBased = isGitProvider(type);
   const gitFields = isGitBased ? getGitProviderFields(type) : null;
   const hasTokenInstructions = getHasTokenInstructions(type);
@@ -32,7 +30,7 @@ export function RepositoryTokenInput() {
 
   return (
     <>
-      {hasTokenInstructions && <TokenPermissionsInfo type={type} url={url} />}
+      {hasTokenInstructions && <TokenPermissionsInfo type={type} />}
       <Field
         noMargin
         label={gitFields.tokenConfig.label}
@@ -51,7 +49,6 @@ export function RepositoryTokenInput() {
               id="token"
               placeholder={gitFields.tokenConfig.placeholder}
               isConfigured={tokenConfigured}
-              revealable
               invalid={!!errors?.repository?.token?.message}
               onReset={() => {
                 setValue('repository.token', '');
@@ -62,56 +59,22 @@ export function RepositoryTokenInput() {
         />
       </Field>
 
-      <RepositoryTokenUserInput />
-      {gitFields.emailConfig && (
+      {gitFields.tokenUserConfig && (
         <Field
           noMargin
-          label={gitFields.emailConfig.label}
-          required={gitFields.emailConfig.required}
-          description={gitFields.emailConfig.description}
-          error={errors?.repository?.email?.message}
-          invalid={!!errors?.repository?.email?.message}
+          label={gitFields.tokenUserConfig.label}
+          required={gitFields.tokenUserConfig.required}
+          description={gitFields.tokenUserConfig.description}
+          error={errors?.repository?.tokenUser?.message}
+          invalid={!!errors?.repository?.tokenUser?.message}
         >
           <Input
-            {...register('repository.email', gitFields.emailConfig.validation)}
-            id="email"
-            type="email"
-            placeholder={gitFields.emailConfig.placeholder}
+            {...register('repository.tokenUser', gitFields.tokenUserConfig.validation)}
+            id="tokenUser"
+            placeholder={gitFields.tokenUserConfig.placeholder}
           />
         </Field>
       )}
     </>
-  );
-}
-
-export function RepositoryTokenUserInput() {
-  const {
-    register,
-    formState: { errors },
-    getValues,
-  } = useFormContext<WizardFormData>();
-
-  const type = getValues('repository.type');
-  const tokenUserConfig = isGitProvider(type) ? getGitProviderFields(type)?.tokenUserConfig : undefined;
-
-  if (!tokenUserConfig) {
-    return null;
-  }
-
-  return (
-    <Field
-      noMargin
-      label={tokenUserConfig.label}
-      required={tokenUserConfig.required}
-      description={tokenUserConfig.description}
-      error={errors?.repository?.tokenUser?.message}
-      invalid={!!errors?.repository?.tokenUser?.message}
-    >
-      <Input
-        {...register('repository.tokenUser', tokenUserConfig.validation)}
-        id="tokenUser"
-        placeholder={tokenUserConfig.placeholder}
-      />
-    </Field>
   );
 }

@@ -1,6 +1,7 @@
-import { config, DataSourceWithBackend, featureEnabled, getDataSourceInstance } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { type TypedVariableModel } from '@grafana/data';
+import { config, DataSourceWithBackend, featureEnabled } from '@grafana/runtime';
 import { getConfig } from 'app/core/config';
+import { getDatasourceSrv } from 'app/features/plugins/datasource_srv';
 
 import { type PanelModel } from '../../../state/PanelModel';
 import { shareDashboardType } from '../utils';
@@ -41,6 +42,15 @@ export interface SessionUser {
   totalDashboards: number;
 }
 
+// Instance methods
+export const dashboardHasTemplateVariables = (variables: TypedVariableModel[]): boolean => {
+  return variables.length > 0;
+};
+
+export const publicDashboardPersisted = (publicDashboard?: PublicDashboard): boolean => {
+  return publicDashboard?.uid !== '' && publicDashboard?.uid !== undefined;
+};
+
 /**
  * Get unique datasource names from all panels that are not currently supported by public dashboards.
  */
@@ -54,7 +64,7 @@ export const getUnsupportedDashboardDatasources = async (panels: PanelModel[]): 
         if (!supportedDatasources.has(dsType)) {
           unsupportedDS.add(dsType);
         } else {
-          const ds = await getDataSourceInstance(target.datasource);
+          const ds = await getDatasourceSrv().get(target.datasource);
           if (!(ds instanceof DataSourceWithBackend)) {
             unsupportedDS.add(dsType);
           }
@@ -90,5 +100,5 @@ export const isPublicDashboardsEnabled = () => {
 
 export const isEmailSharingEnabled = () =>
   isPublicDashboardsEnabled() &&
-  getFeatureFlagClient().getBooleanValue(FlagKeys.PublicDashboardsEmailSharing, false) &&
+  !!config.featureToggles.publicDashboardsEmailSharing &&
   featureEnabled('publicDashboardsEmailSharing');

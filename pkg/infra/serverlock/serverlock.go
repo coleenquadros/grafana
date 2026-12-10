@@ -7,7 +7,7 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/grafana/dskit/backoff"
+	"github.com/go-sql-driver/mysql"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 
@@ -15,15 +15,14 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
-	"github.com/grafana/grafana/pkg/storage/legacysql"
-	"github.com/grafana/grafana/pkg/storage/unified/sql/sqltemplate"
+	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
 )
 
-func ProvideService(sql legacysql.LegacyDatabaseProvider, tracer tracing.Tracer) *ServerLockService {
+func ProvideService(sqlStore db.DB, tracer tracing.Tracer) *ServerLockService {
 	return &ServerLockService{
-		sql:    sql,
-		tracer: tracer,
-		log:    log.New("infra.lockservice"),
+		SQLStore: sqlStore,
+		tracer:   tracer,
+		log:      log.New("infra.lockservice"),
 	}
 }
 
@@ -31,9 +30,9 @@ func ProvideService(sql legacysql.LegacyDatabaseProvider, tracer tracing.Tracer)
 // It exposes 2 services LockAndExecute and LockExecuteAndRelease, which are intended to be used independently, don't mix
 // them up (ie, use the same actionName for both of them).
 type ServerLockService struct {
-	sql    legacysql.LegacyDatabaseProvider
-	tracer tracing.Tracer
-	log    log.Logger
+	SQLStore db.DB
+	tracer   tracing.Tracer
+	log      log.Logger
 }
 
 // LockAndExecute try to create a lock for this server and only executes the
@@ -78,43 +77,21 @@ func (sl *ServerLockService) LockAndExecute(ctx context.Context, actionName stri
 	return nil
 }
 
-type updateVersionQuery struct {
-	sqltemplate.SQLTemplate
-	ServerLockTable string
-	Version         int64
-	LastExecution   int64
-	OperationUID    string
-	PreviousVersion int64
-}
-
-func (updateVersionQuery) Validate() error {
-	return nil
-}
-
 func (sl *ServerLockService) acquireLock(ctx context.Context, serverLock *serverLock) (bool, error) {
 	ctx, span := sl.tracer.Start(ctx, "ServerLockService.acquireLock")
 	defer span.End()
 	var result bool
 
-	dbHelper, err := sl.sql(ctx)
-	if err != nil {
-		return false, fmt.Errorf("get legacy DB: %w", err)
-	}
+	err := sl.SQLStore.WithDbSession(ctx, func(dbSession *db.Session) error {
+		newVersion := serverLock.Version + 1
+		sql := `UPDATE server_lock SET
+			version = ?,
+			last_execution = ?
+		WHERE
+			operation_uid = ? AND version = ?`
 
-	err = dbHelper.DB.WithDbSession(ctx, func(dbSession *db.Session) error {
-		query := updateVersionQuery{
-			SQLTemplate:     sqltemplate.New(dbHelper.DialectForDriver()),
-			ServerLockTable: dbHelper.Table("server_lock"),
-			Version:         serverLock.Version + 1,
-			LastExecution:   time.Now().Unix(),
-			OperationUID:    serverLock.OperationUID,
-			PreviousVersion: serverLock.Version,
-		}
-		rawSQL, err := sqltemplate.Execute(updateVersionTemplate, query)
-		if err != nil {
-			return err
-		}
-		res, err := dbSession.Exec(append([]any{rawSQL}, query.GetArgs()...)...)
+		res, err := dbSession.Exec(sql, newVersion, time.Now().Unix(),
+			serverLock.OperationUID, serverLock.Version)
 		if err != nil {
 			return err
 		}
@@ -128,70 +105,21 @@ func (sl *ServerLockService) acquireLock(ctx context.Context, serverLock *server
 	return result, err
 }
 
-type getLockQuery struct {
-	sqltemplate.SQLTemplate
-	ServerLockTable string
-	OperationUID    string
-}
-
-func (getLockQuery) Validate() error {
-	return nil
-}
-
-// getLock returns nil when no lock row exists for actionName.
-func (sl *ServerLockService) getLock(actionName string, dbHelper *legacysql.LegacyDatabaseHelper,
-	dbSession *db.Session,
-) (*serverLock, error) {
-	query := getLockQuery{
-		SQLTemplate:     sqltemplate.New(dbHelper.DialectForDriver()),
-		ServerLockTable: dbHelper.Table("server_lock"),
-		OperationUID:    actionName,
-	}
-	rawSQL, err := sqltemplate.Execute(getLockTemplate, query)
-	if err != nil {
-		return nil, err
-	}
-	lock := &serverLock{}
-	has, err := dbSession.SQL(rawSQL, query.GetArgs()...).Get(lock)
-	if err != nil || !has {
-		return nil, err
-	}
-	return lock, nil
-}
-
 func (sl *ServerLockService) getOrCreate(ctx context.Context, actionName string) (*serverLock, error) {
 	ctx, span := sl.tracer.Start(ctx, "ServerLockService.getOrCreate")
 	defer span.End()
 
-	dbHelper, err := sl.sql(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("get legacy DB: %w", err)
-	}
-
-	result, err := sl.getOrCreateOnce(ctx, dbHelper, actionName)
-	if _, lostRace := errors.AsType[*ServerLockExistsError](err); !lostRace {
-		return result, err
-	}
-
-	// Another server created the row between our select and our insert. A second transaction is needed
-	// rather than another select, because under REPEATABLE READ this snapshot predates their commit and
-	// will never see the row. One is enough: the conflict is only reported once the winner has committed,
-	// and LockAndExecute never deletes the row it creates.
-	sl.log.FromContext(ctx).Debug("Another server created the lock first, re-reading", "actionName", actionName)
-	return sl.getOrCreateOnce(ctx, dbHelper, actionName)
-}
-
-func (sl *ServerLockService) getOrCreateOnce(ctx context.Context, dbHelper *legacysql.LegacyDatabaseHelper,
-	actionName string,
-) (*serverLock, error) {
 	var result *serverLock
-	err := dbHelper.DB.WithTransactionalDbSession(ctx, func(dbSession *db.Session) error {
-		lock, err := sl.getLock(actionName, dbHelper, dbSession)
+	err := sl.SQLStore.WithTransactionalDbSession(ctx, func(dbSession *db.Session) error {
+		sqlRes := &serverLock{}
+		has, err := dbSession.SQL("SELECT * FROM server_lock WHERE operation_uid = ?",
+			actionName).Get(sqlRes)
 		if err != nil {
 			return err
 		}
-		if lock != nil {
-			result = lock
+
+		if has {
+			result = sqlRes
 			return nil
 		}
 
@@ -199,7 +127,7 @@ func (sl *ServerLockService) getOrCreateOnce(ctx context.Context, dbHelper *lega
 			OperationUID:  actionName,
 			LastExecution: 0,
 		}
-		result, err = sl.createLock(ctx, lockRow, dbHelper, dbSession)
+		result, err = sl.createLock(ctx, lockRow, dbSession)
 		return err
 	})
 
@@ -269,7 +197,9 @@ func (sl *ServerLockService) LockExecuteAndReleaseWithRetries(ctx context.Contex
 		err := sl.acquireForRelease(ctx, actionName, timeConfig.MaxInterval)
 		// could not get the lock
 		if err != nil {
-			if _, locked := errors.AsType[*ServerLockExistsError](err); locked || sl.isDeadlock(ctx, err) {
+			var lockedErr *ServerLockExistsError
+			var deadlockErr *mysql.MySQLError
+			if errors.As(err, &lockedErr) || (errors.As(err, &deadlockErr) && deadlockErr.Number == 1213) {
 				// if the lock is already taken, wait and try again
 				if lockChecks == 1 { // only warn on first lock check
 					ctxLogger.Warn("another instance has the lock, waiting for it to be released", "actionName", actionName)
@@ -311,96 +241,24 @@ func lockWait(minWait time.Duration, maxWait time.Duration) time.Duration {
 	return time.Duration(rand.Int63n(int64(maxWait-minWait)) + int64(minWait))
 }
 
-type getLockForUpdateQuery struct {
-	sqltemplate.SQLTemplate
-	ServerLockTable string
-	OperationUID    string
-}
-
-func (getLockForUpdateQuery) Validate() error {
-	return nil
-}
-
-type updateLastExecutionQuery struct {
-	sqltemplate.SQLTemplate
-	ServerLockTable string
-	LastExecution   int64
-	OperationUID    string
-}
-
-func (updateLastExecutionQuery) Validate() error {
-	return nil
-}
-
-// on a lock miss the SELECT ... FOR UPDATE takes a gap lock, so servers inserting different action names
-// into the same index gap deadlock. The loser is rolled back whole, so retrying is safe. The waits are
-// kept far below the ~1s callers already sleep between their own attempts, since those run under request
-// deadlines as short as 15s and compounding the two would turn a deadlock into a timeout.
-var acquireDeadlockBackoff = backoff.Config{
-	MinBackoff: 2 * time.Millisecond,
-	MaxBackoff: 32 * time.Millisecond,
-	MaxRetries: 5,
-}
-
-func (sl *ServerLockService) isDeadlock(ctx context.Context, err error) bool {
-	if err == nil {
-		return false
-	}
-	dbHelper, dbErr := sl.sql(ctx)
-	if dbErr != nil {
-		return false
-	}
-	return dbHelper.DB.GetDialect().IsDeadlock(err)
-}
-
 // acquireForRelease will check if the lock is already on the database, if it is, will check with maxInterval if it is
 // timeouted. Returns nil error if the lock was acquired correctly
 func (sl *ServerLockService) acquireForRelease(ctx context.Context, actionName string, maxInterval time.Duration) error {
 	ctx, span := sl.tracer.Start(ctx, "ServerLockService.acquireForRelease")
 	defer span.End()
 
-	dbHelper, err := sl.sql(ctx)
-	if err != nil {
-		return fmt.Errorf("get legacy DB: %w", err)
-	}
-
-	boff := backoff.New(ctx, acquireDeadlockBackoff)
-	for {
-		err = sl.acquireForReleaseOnce(ctx, dbHelper, actionName, maxInterval)
-		if !sl.isDeadlock(ctx, err) || !boff.Ongoing() {
-			break
-		}
-
-		sl.log.FromContext(ctx).Debug("Retrying lock acquisition after deadlock",
-			"actionName", actionName, "attempt", boff.NumRetries()+1)
-		boff.Wait()
-	}
-
-	// preferring the context error over the deadlock keeps errors.Is checks on context.Canceled working,
-	// and stops callers retrying a request that is already gone
-	if ctxErr := ctx.Err(); ctxErr != nil && sl.isDeadlock(ctx, err) {
-		return fmt.Errorf("context done while retrying deadlocked lock acquisition: %w", ctxErr)
-	}
-	return err
-}
-
-func (sl *ServerLockService) acquireForReleaseOnce(ctx context.Context, dbHelper *legacysql.LegacyDatabaseHelper,
-	actionName string, maxInterval time.Duration,
-) error {
 	// getting the lock - as the action name has a Unique constraint, this will fail if the lock is already on the database
-	return dbHelper.DB.WithTransactionalDbSession(ctx, func(dbSession *db.Session) error {
-		query := getLockForUpdateQuery{
-			SQLTemplate:     sqltemplate.New(dbHelper.DialectForDriver()),
-			ServerLockTable: dbHelper.Table("server_lock"),
-			OperationUID:    actionName,
-		}
-		rawSQL, err := sqltemplate.Execute(getLockForUpdateTemplate, query)
-		if err != nil {
-			return err
-		}
+	err := sl.SQLStore.WithTransactionalDbSession(ctx, func(dbSession *db.Session) error {
 		// we need to find if the lock is in the database
 		result := &serverLock{}
-		has, err := dbSession.SQL(rawSQL, query.GetArgs()...).Get(result)
+		sqlRaw := `SELECT * FROM server_lock WHERE operation_uid = ?`
+		if sl.SQLStore.GetDBType() == migrator.MySQL || sl.SQLStore.GetDBType() == migrator.Postgres {
+			sqlRaw += ` FOR UPDATE`
+		}
+
+		has, err := dbSession.SQL(
+			sqlRaw,
+			actionName).Get(result)
 		if err != nil {
 			return err
 		}
@@ -413,17 +271,8 @@ func (sl *ServerLockService) acquireForReleaseOnce(ctx context.Context, dbHelper
 			}
 			// lock has timed out, so we update the timestamp
 			result.LastExecution = time.Now().Unix()
-			updateQuery := updateLastExecutionQuery{
-				SQLTemplate:     sqltemplate.New(dbHelper.DialectForDriver()),
-				ServerLockTable: dbHelper.Table("server_lock"),
-				LastExecution:   result.LastExecution,
-				OperationUID:    actionName,
-			}
-			updateSQL, err := sqltemplate.Execute(updateLastExecutionTemplate, updateQuery)
-			if err != nil {
-				return err
-			}
-			res, err := dbSession.Exec(append([]any{updateSQL}, updateQuery.GetArgs()...)...)
+			res, err := dbSession.Exec("UPDATE server_lock SET last_execution = ? WHERE operation_uid = ?",
+				result.LastExecution, actionName)
 			if err != nil {
 				return err
 			}
@@ -445,19 +294,11 @@ func (sl *ServerLockService) acquireForReleaseOnce(ctx context.Context, dbHelper
 			OperationUID:  actionName,
 			LastExecution: time.Now().Unix(),
 		}
-		_, err = sl.createLock(ctx, lock, dbHelper, dbSession)
+		_, err = sl.createLock(ctx, lock, dbSession)
 		return err
 	})
-}
 
-type releaseLockQuery struct {
-	sqltemplate.SQLTemplate
-	ServerLockTable string
-	OperationUID    string
-}
-
-func (releaseLockQuery) Validate() error {
-	return nil
+	return err
 }
 
 // releaseLock will delete the row at the database. This is only intended to be used within the scope of LockExecuteAndRelease
@@ -469,22 +310,10 @@ func (sl *ServerLockService) releaseLock(ctx context.Context, actionName string)
 	// ensure clean up happens even if the context is cancelled
 	dbCtx := context.WithoutCancel(ctx)
 
-	dbHelper, err := sl.sql(dbCtx)
-	if err != nil {
-		return fmt.Errorf("get legacy DB: %w", err)
-	}
+	err := sl.SQLStore.WithDbSession(dbCtx, func(dbSession *db.Session) error {
+		sql := `DELETE FROM server_lock WHERE operation_uid=? `
 
-	err = dbHelper.DB.WithDbSession(dbCtx, func(dbSession *db.Session) error {
-		query := releaseLockQuery{
-			SQLTemplate:     sqltemplate.New(dbHelper.DialectForDriver()),
-			ServerLockTable: dbHelper.Table("server_lock"),
-			OperationUID:    actionName,
-		}
-		rawSQL, err := sqltemplate.Execute(releaseLockTemplate, query)
-		if err != nil {
-			return err
-		}
-		res, err := dbSession.Exec(append([]any{rawSQL}, query.GetArgs()...)...)
+		res, err := dbSession.Exec(sql, actionName)
 		if err != nil {
 			return err
 		}
@@ -525,36 +354,15 @@ func (sl *ServerLockService) executeFunc(ctx context.Context, actionName string,
 	ctxLogger.Debug("Execution finished", "actionName", actionName, "duration", time.Since(start))
 }
 
-type createLockQuery struct {
-	sqltemplate.SQLTemplate
-	ServerLockTable string
-	OperationUID    string
-	LastExecution   int64
-	Version         int64
-}
-
-func (createLockQuery) Validate() error {
-	return nil
-}
-
 func (sl *ServerLockService) createLock(ctx context.Context,
-	lockRow *serverLock, dbHelper *legacysql.LegacyDatabaseHelper, dbSession *sqlstore.DBSession,
+	lockRow *serverLock, dbSession *sqlstore.DBSession,
 ) (*serverLock, error) {
 	affected := int64(1)
-	query := createLockQuery{
-		SQLTemplate:     sqltemplate.New(dbHelper.DialectForDriver()),
-		ServerLockTable: dbHelper.Table("server_lock"),
-		OperationUID:    lockRow.OperationUID,
-		LastExecution:   lockRow.LastExecution,
-		Version:         0,
-	}
-	rawSQL, err := sqltemplate.Execute(createLockTemplate, query)
-	if err != nil {
-		return nil, err
-	}
-	if query.DialectName() == "postgres" {
+	rawSQL := `INSERT INTO server_lock (operation_uid, last_execution, version) VALUES (?, ?, ?)`
+	if sl.SQLStore.GetDBType() == migrator.Postgres {
+		rawSQL += ` ON CONFLICT DO NOTHING RETURNING id`
 		var id int64
-		_, err := dbSession.SQL(rawSQL, query.GetArgs()...).Get(&id)
+		_, err := dbSession.SQL(rawSQL, lockRow.OperationUID, lockRow.LastExecution, 0).Get(&id)
 		if err != nil {
 			return nil, err
 		}
@@ -569,13 +377,10 @@ func (sl *ServerLockService) createLock(ctx context.Context,
 		}
 		lockRow.Id = id
 	} else {
-		res, err := dbSession.Exec(append([]any{rawSQL}, query.GetArgs()...)...)
+		res, err := dbSession.Exec(
+			rawSQL,
+			lockRow.OperationUID, lockRow.LastExecution, 0)
 		if err != nil {
-			// same race the postgres branch above handles with ON CONFLICT DO NOTHING, except MySQL and
-			// SQLite surface it as a unique constraint violation instead of an empty result
-			if dbHelper.DB.GetDialect().IsUniqueConstraintViolation(err) {
-				return nil, &ServerLockExistsError{actionName: lockRow.OperationUID}
-			}
 			return nil, err
 		}
 		lastID, err := res.LastInsertId()

@@ -1,12 +1,11 @@
-import { type Page } from '@playwright/test';
+import { test, expect } from '@grafana/plugin-e2e';
 
-import { expect, test } from './fixtures';
-import { flows } from './helpers';
-import { type Canvas, type Sidebar, type Tabs } from './page-objects';
+import { groupIntoTab, saveDashboard } from './utils';
 
 test.use({
   featureToggles: {
     dashboardNewLayouts: true,
+    dashboardUnifiedDrilldownControls: false,
   },
   // Narrow viewport guarantees the tabs overflow horizontally so the scroll
   // buttons and auto-scroll behaviour are actually exercised.
@@ -16,29 +15,63 @@ test.use({
 // 11 tabs comfortably overflow at 1280px while keeping setup quick.
 const EXTRA_TABS_TO_APPEND = 10;
 
-async function buildOverflowTabs(sidebar: Sidebar, canvas: Canvas, tabs: Tabs) {
-  await sidebar.addOptions.addTab();
+async function buildOverflowTabs(
+  page: Parameters<Parameters<typeof test>[1]>[0]['page'],
+  dashboardPage: Parameters<Parameters<typeof test>[1]>[0]['dashboardPage'],
+  selectors: Parameters<Parameters<typeof test>[1]>[0]['selectors']
+) {
+  const editButton = dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.editButton);
+  if (await editButton.isVisible()) {
+    await editButton.click();
+  }
 
+  await dashboardPage.getByGrafanaSelector(selectors.components.Sidebar.newPanelButton).click();
+  await groupIntoTab(page, dashboardPage, selectors);
+
+  const addTabButton = dashboardPage.getByGrafanaSelector(selectors.components.CanvasGridAddActions.addTab);
   for (let i = 0; i < EXTRA_TABS_TO_APPEND; i++) {
-    await canvas.addTab();
+    await addTabButton.click();
   }
 
   const lastTabTitle = `New tab ${EXTRA_TABS_TO_APPEND}`;
-  const lastTab = tabs.getTitle(lastTabTitle);
-  await expect(lastTab).toBeVisible();
+  await expect(dashboardPage.getByGrafanaSelector(selectors.components.Tab.title(lastTabTitle))).toBeVisible();
 
   return {
-    firstTab: tabs.getTitle('New tab'),
+    addTabButton,
+    firstTab: dashboardPage.getByGrafanaSelector(selectors.components.Tab.title('New tab')),
     lastTabTitle,
-    lastTab,
+    lastTab: dashboardPage.getByGrafanaSelector(selectors.components.Tab.title(lastTabTitle)),
   };
 }
 
-async function openContentOutline(page: Page, sidebar: Sidebar) {
-  await test.step('Open content outline', async () => {
-    await sidebar.toolbar.clickButton('Outline');
-    await page.keyboard.press('Escape'); // dismiss the "Content ooutline" tooltip so it does not block outline node clicks
-  });
+async function openOutline(
+  page: Parameters<Parameters<typeof test>[1]>[0]['page'],
+  dashboardPage: Parameters<Parameters<typeof test>[1]>[0]['dashboardPage'],
+  selectors: Parameters<Parameters<typeof test>[1]>[0]['selectors']
+) {
+  const outlineButton = dashboardPage.getByGrafanaSelector(selectors.pages.Dashboard.Sidebar.outlineButton);
+  if (!(await outlineButton.isVisible())) {
+    const sidebarToggle = page.getByTestId(selectors.components.Sidebar.showHideToggle);
+    if (await sidebarToggle.isVisible()) {
+      await sidebarToggle.click();
+    }
+  }
+
+  await expect(outlineButton).toBeVisible();
+  await expect(async () => {
+    const expanded = await outlineButton.getAttribute('aria-expanded');
+    if (expanded !== 'true') {
+      await outlineButton.click();
+    }
+    await expect(outlineButton).toHaveAttribute('aria-expanded', 'true');
+  }).toPass();
+
+  // Clicking the toggle leaves the pointer parked on it, so its "Content
+  // outline" tooltip stays open and overlaps the top of the outline pane,
+  // intercepting clicks on outline items. Move the pointer away and wait for
+  // the tooltip to leave the document before callers interact with the pane.
+  await page.mouse.move(0, 0);
+  await expect(page.getByTestId(selectors.components.Tooltip.container)).not.toBeAttached();
 }
 
 test.describe(
@@ -47,15 +80,9 @@ test.describe(
     tag: ['@dashboards'],
   },
   () => {
-    test('shows scroll buttons and supports paged scrolling', async ({
-      gotoDashboardPage,
-      page,
-      sidebar,
-      tabs,
-      canvas,
-    }) => {
-      await gotoDashboardPage({});
-      const { firstTab, lastTab } = await buildOverflowTabs(sidebar, canvas, tabs);
+    test('shows scroll buttons and supports paged scrolling', async ({ gotoDashboardPage, selectors, page }) => {
+      const dashboardPage = await gotoDashboardPage({});
+      const { firstTab, lastTab } = await buildOverflowTabs(page, dashboardPage, selectors);
 
       const scrollLeftButton = page.getByRole('button', { name: 'Scroll tabs left' });
       const scrollRightButton = page.getByRole('button', { name: 'Scroll tabs right' });
@@ -87,52 +114,43 @@ test.describe(
       await expect(firstTab).not.toBeInViewport();
     });
 
-    test('auto-scrolls selected tabs into view from outline', async ({
-      gotoDashboardPage,
-      page,
-      sidebar,
-      tabs,
-      canvas,
-    }) => {
-      await gotoDashboardPage({});
-      const { firstTab, lastTab, lastTabTitle } = await buildOverflowTabs(sidebar, canvas, tabs);
+    test('auto-scrolls selected tabs into view from outline', async ({ gotoDashboardPage, selectors, page }) => {
+      const dashboardPage = await gotoDashboardPage({});
+      const { firstTab, lastTab, lastTabTitle } = await buildOverflowTabs(page, dashboardPage, selectors);
 
-      await openContentOutline(page, sidebar);
-      await sidebar.contentOutline.clickItem('New tab');
+      await openOutline(page, dashboardPage, selectors);
+      await dashboardPage.getByGrafanaSelector(selectors.components.PanelEditor.Outline.item('New tab')).click();
       await expect(firstTab).toBeInViewport();
 
-      await openContentOutline(page, sidebar);
-      await sidebar.contentOutline.clickItem(lastTabTitle);
+      // Selecting an outline item can move focus to another edit pane; reopen
+      // outline defensively before selecting the second tab.
+      await openOutline(page, dashboardPage, selectors);
+      await dashboardPage.getByGrafanaSelector(selectors.components.PanelEditor.Outline.item(lastTabTitle)).click();
       await expect(lastTab).toBeInViewport();
     });
 
-    test('auto-scrolls newly appended tab into view', async ({ gotoDashboardPage, page, sidebar, tabs, canvas }) => {
-      await gotoDashboardPage({});
-      const { firstTab } = await buildOverflowTabs(sidebar, canvas, tabs);
+    test('auto-scrolls newly appended tab into view', async ({ gotoDashboardPage, selectors, page }) => {
+      const dashboardPage = await gotoDashboardPage({});
+      const { addTabButton, firstTab } = await buildOverflowTabs(page, dashboardPage, selectors);
 
-      await openContentOutline(page, sidebar);
-      await sidebar.contentOutline.clickItem('New tab');
+      await openOutline(page, dashboardPage, selectors);
+      await dashboardPage.getByGrafanaSelector(selectors.components.PanelEditor.Outline.item('New tab')).click();
       await expect(firstTab).toBeInViewport();
 
-      await canvas.addTab();
-      const newestTab = tabs.getTitle(`New tab ${EXTRA_TABS_TO_APPEND + 1}`);
+      await addTabButton.click();
+      const newestTab = dashboardPage.getByGrafanaSelector(
+        selectors.components.Tab.title(`New tab ${EXTRA_TABS_TO_APPEND + 1}`)
+      );
       await expect(newestTab).toBeInViewport();
       await expect(firstTab).not.toBeInViewport();
     });
 
-    test.skip('keeps overflow controls after save and reload', async ({
-      gotoDashboardPage,
-      page,
-      controls,
-      sidebar,
-      tabs,
-      canvas,
-    }) => {
-      await gotoDashboardPage({});
-      await buildOverflowTabs(sidebar, canvas, tabs);
+    test('keeps overflow controls after save and reload', async ({ gotoDashboardPage, selectors, page }) => {
+      const dashboardPage = await gotoDashboardPage({});
+      await buildOverflowTabs(page, dashboardPage, selectors);
 
-      await flows.dashboards.saveDashboard(page, controls, { title: test.info().title });
-
+      await saveDashboard(dashboardPage, page, selectors, 'test dashboard scroll');
+      await page.reload();
       await expect(page.getByRole('button', { name: 'Scroll tabs left' })).toBeVisible();
     });
   }

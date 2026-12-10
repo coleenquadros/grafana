@@ -1,16 +1,13 @@
 import { render as rtlRender, screen } from '@testing-library/react';
 import { TestProvider } from 'test/helpers/TestProvider';
 
-import { setBackendSrv } from '@grafana/runtime';
-import { setDataSourceInstanceSettings, setDatasourcePluginMetas } from '@grafana/runtime/internal';
+import { setBackendSrv, config } from '@grafana/runtime';
 import { backendSrv } from 'app/core/services/backend_srv';
-import { getLocalPluginMock } from 'app/features/plugins/admin/mocks/mockHelpers';
 
 import {
   wellFormedDashboardMigrationItem,
   wellFormedDatasourceMigrationItem,
   wellFormedLibraryElementMigrationItem,
-  wellFormedPluginMigrationItem,
 } from '../fixtures/migrationItems';
 import { registerMockAPI } from '../fixtures/mswAPI';
 import { wellFormedDatasource } from '../fixtures/others';
@@ -20,7 +17,7 @@ import { ResourcesTable, type ResourcesTableProps } from './ResourcesTable';
 setBackendSrv(backendSrv);
 
 function render(props: Partial<ResourcesTableProps>) {
-  return rtlRender(
+  rtlRender(
     <TestProvider>
       <ResourcesTable
         onChangeSort={() => {}}
@@ -28,7 +25,7 @@ function render(props: Partial<ResourcesTableProps>) {
         numberOfPages={10}
         page={0}
         resources={props.resources || []}
-        localPlugins={props.localPlugins || []}
+        localPlugins={[]}
       />
     </TestProvider>
   );
@@ -37,14 +34,24 @@ function render(props: Partial<ResourcesTableProps>) {
 describe('ResourcesTable', () => {
   registerMockAPI();
 
+  let originalDatasources: (typeof config)['datasources'];
+
   const datasourceA = wellFormedDatasource(1, {
     uid: 'datasource-a-uid',
     name: 'Datasource A',
   });
 
-  beforeEach(() => {
-    setDataSourceInstanceSettings({ [datasourceA.name]: datasourceA });
-    setDatasourcePluginMetas({ [datasourceA.type]: datasourceA.meta });
+  beforeAll(() => {
+    originalDatasources = config.datasources;
+
+    config.datasources = {
+      ...config.datasources,
+      [datasourceA.name]: datasourceA,
+    };
+  });
+
+  afterAll(() => {
+    config.datasources = originalDatasources;
   });
 
   it('renders data sources', async () => {
@@ -56,44 +63,17 @@ describe('ResourcesTable', () => {
 
     render({ resources });
 
-    expect(await screen.findByText('Datasource A')).toBeInTheDocument();
+    expect(screen.getByText('Datasource A')).toBeInTheDocument();
   });
 
-  it('renders data sources when their data is missing', async () => {
+  it('renders data sources when their data is missing', () => {
     const item = wellFormedDatasourceMigrationItem(2);
     const resources = [item];
 
     render({ resources });
 
-    expect(await screen.findByText(`Data source ${item.refId}`)).toBeInTheDocument();
+    expect(screen.getByText(`Data source ${item.refId}`)).toBeInTheDocument();
     expect(screen.getByText(`Unknown data source`)).toBeInTheDocument();
-  });
-
-  it('renders the data source logo', async () => {
-    const resources = [wellFormedDatasourceMigrationItem(1, { refId: datasourceA.uid })];
-
-    const { container } = render({ resources });
-    await screen.findByText('Datasource A');
-
-    // The logo is decorative (alt=""), so it has no accessible name to query by.
-    expect(container.querySelector('img')).toHaveAttribute('src', datasourceA.meta.info.logos.small);
-  });
-
-  it('renders plugins with their logo', async () => {
-    const plugin = getLocalPluginMock();
-    const resources = [
-      wellFormedPluginMigrationItem(1, {
-        refId: plugin.id,
-        name: plugin.name,
-        parentName: 'Plugins',
-      }),
-    ];
-
-    const { container } = render({ resources, localPlugins: [plugin] });
-
-    expect(await screen.findByText(plugin.name)).toBeInTheDocument();
-    expect(screen.getByText('Plugins')).toBeInTheDocument();
-    expect(container.querySelector('img')).toHaveAttribute('src', plugin.info.logos.small);
   });
 
   it('renders dashboards', async () => {
@@ -139,7 +119,7 @@ describe('ResourcesTable', () => {
     expect(await screen.findByText('Library Element library-element-404')).toBeInTheDocument();
   });
 
-  it('renders the success status correctly', async () => {
+  it('renders the success status correctly', () => {
     const resources = [
       wellFormedDatasourceMigrationItem(1, {
         refId: datasourceA.uid,
@@ -148,12 +128,11 @@ describe('ResourcesTable', () => {
     ];
 
     render({ resources });
-    await screen.findByText('Datasource A');
 
     expect(screen.getByText('Uploaded to cloud')).toBeInTheDocument();
   });
 
-  it('renders the error status correctly', async () => {
+  it('renders the error status correctly', () => {
     const resources = [
       wellFormedDatasourceMigrationItem(1, {
         refId: datasourceA.uid,
@@ -162,12 +141,11 @@ describe('ResourcesTable', () => {
     ];
 
     render({ resources });
-    await screen.findByText('Datasource A');
 
     expect(screen.getByText('Error')).toBeInTheDocument();
   });
 
-  it("shows a details button when there's an error message", async () => {
+  it("shows a details button when there's an error message", () => {
     const resources = [
       wellFormedDatasourceMigrationItem(1, {
         refId: datasourceA.uid,
@@ -177,7 +155,6 @@ describe('ResourcesTable', () => {
     ];
 
     render({ resources });
-    await screen.findByText('Datasource A');
 
     expect(
       screen.getByRole('button', {
@@ -186,7 +163,7 @@ describe('ResourcesTable', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders the warning status correctly', async () => {
+  it('renders the warning status correctly', () => {
     const resources = [
       wellFormedDatasourceMigrationItem(1, {
         refId: datasourceA.uid,
@@ -195,12 +172,11 @@ describe('ResourcesTable', () => {
     ];
 
     render({ resources });
-    await screen.findByText('Datasource A');
 
     expect(screen.getByText('Uploaded with warning')).toBeInTheDocument();
   });
 
-  it("shows a details button when there's a warning message", async () => {
+  it("shows a details button when there's a warning message", () => {
     const resources = [
       wellFormedDatasourceMigrationItem(1, {
         refId: datasourceA.uid,
@@ -210,7 +186,6 @@ describe('ResourcesTable', () => {
     ];
 
     render({ resources });
-    await screen.findByText('Datasource A');
 
     expect(
       screen.getByRole('button', {

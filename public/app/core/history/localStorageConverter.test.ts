@@ -1,18 +1,24 @@
+import { DatasourceSrv } from 'app/features/plugins/datasource_srv';
 import { type RichHistoryQuery } from 'app/types/explore';
+
+import { backendSrv } from '../services/backend_srv';
 
 import { type RichHistoryLocalStorageDTO } from './RichHistoryLocalStorage';
 import { fromDTO, toDTO } from './localStorageConverter';
 
-const devTest = { uid: 'dev-test', name: 'name-of-dev-test' };
+const dsMock = new DatasourceSrv();
+dsMock.init(
+  {
+    // @ts-ignore
+    'name-of-dev-test': { uid: 'dev-test', name: 'name-of-dev-test' },
+  },
+  ''
+);
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
-  getDataSourceInstanceSettings: (nameOrUid: string | { uid: string }) => {
-    if (typeof nameOrUid === 'string') {
-      return Promise.resolve(nameOrUid === devTest.name ? devTest : undefined);
-    }
-    return Promise.resolve(nameOrUid.uid === devTest.uid ? devTest : undefined);
-  },
+  getBackendSrv: () => backendSrv,
+  getDataSourceSrv: () => dsMock,
 }));
 
 const validRichHistory: RichHistoryQuery = {
@@ -34,22 +40,24 @@ const validDTO: RichHistoryLocalStorageDTO = {
 };
 
 describe('LocalStorage converted', () => {
-  it('converts RichHistoryQuery to local storage DTO', async () => {
-    expect(await toDTO(validRichHistory)).toMatchObject(validDTO);
+  it('converts RichHistoryQuery to local storage DTO', () => {
+    expect(toDTO(validRichHistory)).toMatchObject(validDTO);
   });
 
-  it('throws an error when data source for RichHistory does not exist to avoid saving invalid items', async () => {
+  it('throws an error when data source for RichHistory does not exist to avoid saving invalid items', () => {
     const invalidRichHistory = { ...validRichHistory, datasourceUid: 'invalid' };
-    await expect(toDTO(invalidRichHistory)).rejects.toThrow();
+    expect(() => {
+      toDTO(invalidRichHistory);
+    }).toThrow();
   });
 
-  it('converts DTO to RichHistoryQuery', async () => {
-    expect(await fromDTO(validDTO)).toMatchObject(validRichHistory);
+  it('converts DTO to RichHistoryQuery', () => {
+    expect(fromDTO(validDTO)).toMatchObject(validRichHistory);
   });
 
-  it('uses empty uid when datasource does not exist for a DTO to fail gracefully for queries from removed datasources', async () => {
+  it('uses empty uid when datasource does not exist for a DTO to fail gracefully for queries from removed datasources', () => {
     const invalidDto = { ...validDTO, datasourceName: 'removed' };
-    expect(await fromDTO(invalidDto)).toMatchObject({
+    expect(fromDTO(invalidDto)).toMatchObject({
       ...validRichHistory,
       datasourceName: 'removed',
       datasourceUid: '',

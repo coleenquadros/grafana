@@ -32,7 +32,6 @@ var (
 	sqlSecureValueCreate                  = mustTemplate("secure_value_create.sql")
 	sqlSecureValueUpdateExternalId        = mustTemplate("secure_value_updateExternalId.sql")
 	sqlSecureValueDelete                  = mustTemplate("secure_value_delete.sql")
-	sqlSecureValueLeaseInactiveCandidates = mustTemplate("secure_value_lease_inactive_candidates.sql")
 	sqlSecureValueLeaseInactive           = mustTemplate("secure_value_lease_inactive.sql")
 	sqlSecureValueListByLeaseToken        = mustTemplate("secure_value_list_by_lease_token.sql")
 	sqlSecureValueAddGCRetryCount         = mustTemplate("secure_value_add_gc_retry_count.sql")
@@ -266,24 +265,13 @@ func (r setInactiveAllFromGroupSecureValue) Validate() error {
 	return nil // TODO
 }
 
-type listLeaseInactiveCandidates struct {
-	sqltemplate.SQLTemplate
-	MaxBatchSize uint16
-	MinAge       int64
-	Now          int64
-}
-
-// Validate is only used if we use `dbutil` from `unifiedstorage`
-func (r listLeaseInactiveCandidates) Validate() error {
-	return nil // TODO
-}
-
 type leaseInactiveSecureValues struct {
 	sqltemplate.SQLTemplate
-	SecureValueIDs []string
-	LeaseToken     string
-	LeaseTTL       int64
-	Now            int64
+	LeaseToken   string
+	MaxBatchSize uint16
+	MinAge       int64
+	LeaseTTL     int64
+	Now          int64
 }
 
 // Validate is only used if we use `dbutil` from `unifiedstorage`

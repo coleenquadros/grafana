@@ -1,5 +1,4 @@
-import { setupMockUserPreferences } from './preferences';
-import { setupMockStarredDashboards, setupMockStarredFolders } from './starred';
+import { setupMockStarredDashboards } from './starred';
 import { setupMockTeams } from './teams';
 
 /**
@@ -7,7 +6,5 @@ import { setupMockTeams } from './teams';
  */
 export const resetFixtures = () => {
   setupMockStarredDashboards();
-  setupMockStarredFolders();
   setupMockTeams();
-  setupMockUserPreferences();
 };

@@ -1,14 +1,13 @@
-import { useEffect } from 'react';
 import { Controller, useFormContext } from 'react-hook-form';
 
-import { useDataSourcesWithValidRecordingTargetByUid } from '@grafana/alerting/internal';
+import { type DataSourceInstanceSettings } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
 import { Field, Input, Stack, Text } from '@grafana/ui';
 import { DataSourcePicker } from 'app/features/datasources/components/picker/DataSourcePicker';
 
 import { RuleFormType, type RuleFormValues } from '../../types/rule-form';
+import { isValidRecordingRulesTarget } from '../../utils/datasource';
 import { isCloudRecordingRuleByType, isGrafanaRecordingRuleByType, isRecordingRuleByType } from '../../utils/rules';
 
 import { RuleEditorSection } from './RuleEditorSection';
@@ -29,31 +28,16 @@ export const AlertRuleNameAndMetric = () => {
     control,
     register,
     watch,
-    getValues,
-    resetField,
     formState: { errors },
     setValue,
   } = useFormContext<RuleFormValues>();
 
   const ruleFormType = watch('type');
-  const isGrafanaRecordingRule = ruleFormType ? isGrafanaRecordingRuleByType(ruleFormType) : false;
-
-  const recordingTargets = useDataSourcesWithValidRecordingTargetByUid();
-
-  const defaultTargetUid = config.unifiedAlerting?.defaultRecordingRulesTargetDatasourceUID;
-  useEffect(() => {
-    if (!isGrafanaRecordingRule || !defaultTargetUid || getValues('targetDatasourceUid')) {
-      return;
-    }
-    if (recordingTargets.byUid.has(defaultTargetUid)) {
-      resetField('targetDatasourceUid', { defaultValue: defaultTargetUid });
-    }
-  }, [isGrafanaRecordingRule, defaultTargetUid, recordingTargets.byUid, getValues, resetField]);
-
   if (!ruleFormType) {
     return null;
   }
   const isRecording = isRecordingRuleByType(ruleFormType);
+  const isGrafanaRecordingRule = isGrafanaRecordingRuleByType(ruleFormType);
   const isCloudRecordingRule = isCloudRecordingRuleByType(ruleFormType);
   const recordingLabel = isGrafanaRecordingRule ? 'recording rule and metric' : 'recording rule';
   const namePlaceholder = isRecording ? 'recording rule' : 'alert rule';
@@ -70,12 +54,11 @@ export const AlertRuleNameAndMetric = () => {
         </Text>
       }
     >
-      <Stack direction="column" gap={2}>
+      <Stack direction="column">
         <Field
           label={t('alerting.alert-rule-name-and-metric.label-name', 'Name')}
           error={errors?.name?.message}
           invalid={!!errors.name?.message}
-          noMargin
         >
           <Input
             data-testid={selectors.components.AlertRules.ruleNameField}
@@ -103,7 +86,6 @@ export const AlertRuleNameAndMetric = () => {
             label={t('alerting.alert-rule-name-and-metric.label-metric', 'Metric')}
             error={errors?.metric?.message}
             invalid={!!errors.metric?.message}
-            noMargin
           >
             <Input
               id="metric"
@@ -136,16 +118,8 @@ export const AlertRuleNameAndMetric = () => {
               'alerting.recording-rules.description-target-data-source',
               'The Prometheus data source to store recording rules in'
             )}
-            error={
-              errors.targetDatasourceUid?.message ??
-              (recordingTargets.error &&
-                t(
-                  'alerting.recording-rules.target-data-sources-error',
-                  'Failed to load the list of data sources that can store recording rules'
-                ))
-            }
-            invalid={Boolean(errors.targetDatasourceUid?.message || recordingTargets.error)}
-            noMargin
+            error={errors.targetDatasourceUid?.message}
+            invalid={!!errors.targetDatasourceUid?.message}
           >
             <Controller
               render={({ field: { onChange, ref, ...field } }) => (
@@ -153,10 +127,9 @@ export const AlertRuleNameAndMetric = () => {
                   {...field}
                   current={field.value}
                   noDefault
-                  disabled={recordingTargets.isLoading}
-                  isLoading={recordingTargets.isLoading}
-                  filter={(ds) => recordingTargets.byUid.has(ds.uid)}
-                  onChange={(ds) => {
+                  // Filter with `filter` prop instead of `type` prop to avoid showing the `-- Grafana --` data source
+                  filter={isValidRecordingRulesTarget}
+                  onChange={(ds: DataSourceInstanceSettings) => {
                     setValue('targetDatasourceUid', ds.uid);
                   }}
                 />

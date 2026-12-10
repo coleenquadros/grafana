@@ -56,7 +56,7 @@ export interface ControlsOptions {
    */
   mouseWheelZoom?: boolean;
   /**
-   * Show attribution of layer sources that do not require it (lower right)
+   * Lower right
    */
   showAttribution?: boolean;
   /**

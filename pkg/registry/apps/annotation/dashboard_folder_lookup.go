@@ -4,12 +4,8 @@ import (
 	"context"
 	"fmt"
 	"sync"
-	"time"
 
 	authlib "github.com/grafana/authlib/types"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/trace"
-	"golang.org/x/sync/singleflight"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -20,21 +16,13 @@ import (
 	dashboardv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/infra/localcache"
 )
-
-const defaultFolderFetchTimeout = 10 * time.Second
 
 // NewDashboardFolderResolver returns a DashboardFolderResolver that fetches the dashboard's
 // parent folder via dashboard.grafana.app. restConfig is called once (lazily on first request)
 // to build the underlying client: loopback in ST, remote URL with token exchange in MT.
-func NewDashboardFolderResolver(restConfig func(context.Context) (*rest.Config, error), tracer trace.Tracer, metrics *Metrics, cacheEnabled bool, cacheTTL time.Duration) DashboardFolderResolver {
-	r := &dashboardFolderResolver{client: newDashboardClient(restConfig), tracer: tracer, metrics: metrics, fetchTimeout: defaultFolderFetchTimeout}
-	if cacheEnabled {
-		r.cache = localcache.New(cacheTTL, 5*time.Minute)
-		r.cacheTTL = cacheTTL
-	}
-	return r
+func NewDashboardFolderResolver(restConfig func(context.Context) (*rest.Config, error)) DashboardFolderResolver {
+	return &dashboardFolderResolver{client: newDashboardClient(restConfig)}
 }
 
 // NoopDashboardFolderResolver returns an empty folder for every dashboard. Use when authz is
@@ -45,77 +33,34 @@ func (NoopDashboardFolderResolver) ResolveFolder(_ context.Context, _, _ string)
 	return "", nil
 }
 
-// dashboardGetter fetches a single dashboard. Implemented by *dashboardClient; a seam for tests.
-type dashboardGetter interface {
-	Get(ctx context.Context, namespace, name string) (*unstructured.Unstructured, error)
-}
-
 type dashboardFolderResolver struct {
-	client       dashboardGetter
-	tracer       trace.Tracer
-	metrics      *Metrics
-	cache        *localcache.CacheService
-	cacheTTL     time.Duration
-	fetchTimeout time.Duration
-	sf           singleflight.Group
+	client *dashboardClient
 }
 
 func (r *dashboardFolderResolver) ResolveFolder(ctx context.Context, namespace, dashboardUID string) (string, error) {
-	ctx, span := r.tracer.Start(ctx, "annotation.authz.dashboardFolderResolver.ResolveFolder", trace.WithAttributes(
-		attribute.String("dashboard_uid", dashboardUID),
-	))
-	defer span.End()
-
-	key := namespace + "/" + dashboardUID
-	if r.cache != nil {
-		if v, ok := r.cache.Get(key); ok {
-			span.SetAttributes(attribute.Bool("cache_hit", true))
-			if r.metrics != nil {
-				r.metrics.FolderCacheHits.Inc()
-			}
-			return v.(string), nil
-		}
-		if r.metrics != nil {
-			r.metrics.FolderCacheMisses.Inc()
-		}
+	nsInfo, err := authlib.ParseNamespace(namespace)
+	if err != nil {
+		return "", fmt.Errorf("parse namespace %q: %w", namespace, err)
 	}
 
-	// Group concurrent cache misses for the same dashboard into a single fetch
-	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), r.fetchTimeout)
-	defer cancel()
-	v, err, _ := r.sf.Do(key, func() (any, error) {
-		nsInfo, err := authlib.ParseNamespace(namespace)
-		if err != nil {
-			return "", fmt.Errorf("parse namespace %q: %w", namespace, err)
-		}
+	// The downstream apiserver authorizes the fetch against the service identity, not the caller's -
+	// so a viewer without dashboards:read can still resolve the folder for annotation inheritance checks.
+	svcCtx := identity.WithServiceIdentityContext(ctx, nsInfo.OrgID)
 
-		// The downstream apiserver authorizes the fetch against the service identity, not the caller's -
-		// so a viewer without dashboards:read can still resolve the folder for annotation inheritance checks.
-		svcCtx := identity.WithServiceIdentityContext(fetchCtx, nsInfo.OrgID)
-
-		dash, err := r.client.Get(svcCtx, namespace, dashboardUID)
-		if err != nil {
-			if apierrors.IsNotFound(err) {
-				return "", nil
-			}
-			return "", err
-		}
-
-		// GetFolder reads metadata.annotations["grafana.app/folder"].
-		meta, err := utils.MetaAccessor(dash)
-		if err != nil {
-			return "", fmt.Errorf("meta accessor for dashboard %q: %w", dashboardUID, err)
-		}
-		folder := meta.GetFolder()
-		if r.cache != nil {
-			r.cache.Set(key, folder, r.cacheTTL)
-		}
-		return folder, nil
-	})
+	dash, err := r.client.Get(svcCtx, namespace, dashboardUID)
 	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return "", nil
+		}
 		return "", err
 	}
-	return v.(string), nil
+
+	// GetFolder reads metadata.annotations["grafana.app/folder"].
+	meta, err := utils.MetaAccessor(dash)
+	if err != nil {
+		return "", fmt.Errorf("meta accessor for dashboard %q: %w", dashboardUID, err)
+	}
+	return meta.GetFolder(), nil
 }
 
 type dashboardClient struct {

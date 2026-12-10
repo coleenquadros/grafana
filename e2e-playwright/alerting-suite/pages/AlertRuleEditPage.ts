@@ -1,7 +1,5 @@
 import { type Locator, type Page, expect } from '@playwright/test';
 
-import { selectors } from '@grafana/e2e-selectors';
-
 export class AlertRuleEditPage {
   constructor(private readonly page: Page) {}
 
@@ -69,7 +67,7 @@ export class AlertRuleEditPage {
     // whose accessible name combines the DS name with badges/tags
     // (e.g. "gdev-testdata Tags TestData") — match by prefix.
     await this.page
-      .getByRole('option', { name: new RegExp(`^${dataSourceName}\\b`, 'i') })
+      .getByRole('button', { name: new RegExp(`^${dataSourceName}\\b`, 'i') })
       .first()
       .click();
   }
@@ -92,7 +90,7 @@ export class AlertRuleEditPage {
   }
 
   async addLabel(key: string, value: string): Promise<void> {
-    await this.page.getByTestId(selectors.components.AlertRules.addLabelsButton).click();
+    await this.page.getByTestId('add-labels-button').click();
 
     const dialog = this.page.getByRole('dialog');
     // The dialog opens with a pre-existing empty row. "Add more" appends a new row at the end;
@@ -132,13 +130,6 @@ export class AlertRuleEditPage {
     await this.saveButton.click();
   }
 
-  async saveAndWaitForSuccess(outcome: 'created' | 'updated'): Promise<void> {
-    await this.save();
-
-    const message = outcome === 'created' ? 'Rule added successfully' : 'Rule updated successfully';
-    await expect(this.page.getByRole('status', { name: message })).toBeVisible();
-  }
-
   protected get nameInput(): Locator {
     return this.page.getByRole('textbox', { name: 'name', exact: true });
   }
@@ -168,11 +159,11 @@ export class AlertRuleEditPage {
   }
 
   selectedGroupText(name: string): Locator {
-    return this.page.getByTestId(selectors.components.AlertRules.groupPicker).getByText(name, { exact: true });
+    return this.page.getByTestId('group-picker').getByText(name, { exact: true });
   }
 
   protected get saveButton(): Locator {
-    return this.page.getByTestId(selectors.components.AlertRules.saveRuleButton);
+    return this.page.getByTestId('save-rule');
   }
 
   evaluationModeRadio(mode: 'rule-based' | 'group-based'): Locator {

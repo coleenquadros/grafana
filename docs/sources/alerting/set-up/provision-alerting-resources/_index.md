@@ -14,6 +14,33 @@ labels:
     - oss
 title: Provision Alerting resources
 weight: 300
+refs:
+  alerting_export_http:
+    - pattern: /docs/grafana/
+      destination: /docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/export-alerting-resources/#export-api-endpoints
+    - pattern: /docs/grafana-cloud/
+      destination: /docs/grafana-cloud/alerting-and-irm/alerting/set-up/provision-alerting-resources/export-alerting-resources/#export-api-endpoints
+  alerting_file_provisioning:
+    - pattern: /docs/
+      destination: /docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/file-provisioning/
+  alerting_http_provisioning:
+    - pattern: /docs/grafana/
+      destination: /docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/http-api-provisioning/
+    - pattern: /docs/grafana-cloud/
+      destination: /docs/grafana-cloud/alerting-and-irm/alerting/set-up/provision-alerting-resources/http-api-provisioning/
+  alerting_export:
+    - pattern: /docs/grafana/
+      destination: /docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/export-alerting-resources/
+    - pattern: /docs/grafana-cloud/
+      destination: /docs/grafana-cloud/alerting-and-irm/alerting/set-up/provision-alerting-resources/export-alerting-resources/
+  alerting_tf_provisioning:
+    - pattern: /docs/grafana/
+      destination: /docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/terraform-provisioning/
+    - pattern: /docs/grafana-cloud/
+      destination: /docs/grafana-cloud/alerting-and-irm/alerting/set-up/provision-alerting-resources/terraform-provisioning/
+  provisioning:
+    - pattern: /docs/
+      destination: /docs/grafana/<GRAFANA_VERSION>/administration/provisioning/
 ---
 
 # Provision Alerting resources
@@ -28,16 +55,16 @@ You cannot edit imported alerting resources in the Grafana UI in the same way as
 
 Choose from the options below to import (or provision) your Grafana Alerting resources.
 
-1. [Use configuration files to provision your alerting resources](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/file-provisioning/), such as alert rules and contact points, through files on disk.
+1. [Use configuration files to provision your alerting resources](ref:alerting_file_provisioning), such as alert rules and contact points, through files on disk.
 
    {{< admonition type="note" >}}
    - You cannot edit provisioned resources from files in the Grafana UI.
    - Provisioning with configuration files is not available in Grafana Cloud.
      {{< /admonition >}}
 
-1. Use [Terraform to provision alerting resources](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/terraform-provisioning/).
+1. Use [Terraform to provision alerting resources](ref:alerting_tf_provisioning).
 
-1. Use the [Alerting provisioning HTTP API](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/http-api-provisioning/) to manage alerting resources.
+1. Use the [Alerting provisioning HTTP API](ref:alerting_http_provisioning) to manage alerting resources.
 
    {{< admonition type="note" >}}
 
@@ -54,7 +81,7 @@ Choose from the options below to import (or provision) your Grafana Alerting res
 
 You can export both manually created and provisioned alerting resources. You can also edit and export an alert rule without applying the changes.
 
-For detailed instructions on the various export options, refer to [Export alerting resources](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/export-alerting-resources/).
+For detailed instructions on the various export options, refer to [Export alerting resources](ref:alerting_export).
 
 ## View provisioned alerting resources
 

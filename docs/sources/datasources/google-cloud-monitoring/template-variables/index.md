@@ -18,8 +18,7 @@ labels:
     - oss
 menuTitle: Template variables
 title: Google Cloud Monitoring template variables
-weight: 350
-review_date: 2026-08-11
+weight: 300
 ---
 
 # Google Cloud Monitoring template variables

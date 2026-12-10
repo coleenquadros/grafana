@@ -44,6 +44,5 @@ export function prepSeries(frames: DataFrame[], xField?: string): { warning?: st
     }
   }
 
-  const { frames: graphableFrames, warn } = prepareGraphableFields(frames, config.theme2, undefined, xFieldIdx);
-  return { frames: graphableFrames, warning: warn };
+  return { frames: prepareGraphableFields(frames, config.theme2, undefined, xFieldIdx) };
 }

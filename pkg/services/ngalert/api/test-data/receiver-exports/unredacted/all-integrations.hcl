@@ -284,22 +284,17 @@ resource "grafana_contact_point" "contact_point_2b661702215368fe" {
         }
       }
     }
-
-    payload {
-      template = ""
-    }
   }
 
   wecom {
-    endpoint_url = "http://localhost/test-endpointUrl"
-    url          = "test-url"
-    secret       = "test-secret"
-    agent_id     = "test-agent_id"
-    corp_id      = "test-corp_id"
-    message      = "test-message"
-    title        = "test-title"
-    msg_type     = "markdown"
-    to_user      = "test-touser"
+    url      = "test-url"
+    secret   = "test-secret"
+    agent_id = "test-agent_id"
+    corp_id  = "test-corp_id"
+    message  = "test-message"
+    title    = "test-title"
+    msg_type = "markdown"
+    to_user  = "test-touser"
   }
 
   webex {

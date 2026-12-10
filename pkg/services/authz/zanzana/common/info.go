@@ -9,9 +9,7 @@ import (
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	iamv0alpha1 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/registry/apis/iam/datasourcek8s"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
-	foldermodel "github.com/grafana/grafana/pkg/services/folder"
 )
 
 type typeInfo struct {
@@ -24,22 +22,22 @@ var typedResources = map[string]typeInfo{
 		folders.FolderResourceInfo.GroupResource().Group,
 		folders.FolderResourceInfo.GroupResource().Resource,
 		"",
-	): {Type: "folder", Relations: RelationsFolder},
+	): {Type: "folder", Relations: RelationsTyped},
 	FormatGroupResource(
 		iamv0alpha1.TeamResourceInfo.GroupResource().Group,
 		iamv0alpha1.TeamResourceInfo.GroupResource().Resource,
 		"",
-	): {Type: "team", Relations: RelationsTeam},
+	): {Type: "team", Relations: RelationsTyped},
 	FormatGroupResource(
 		iamv0alpha1.UserResourceInfo.GroupResource().Group,
 		iamv0alpha1.UserResourceInfo.GroupResource().Resource,
 		"",
-	): {Type: "user", Relations: RelationsUser},
+	): {Type: "user", Relations: RelationsTyped},
 	FormatGroupResource(
 		iamv0alpha1.ServiceAccountResourceInfo.GroupResource().Group,
 		iamv0alpha1.ServiceAccountResourceInfo.GroupResource().Resource,
 		"",
-	): {Type: "service-account", Relations: RelationsServiceAccount},
+	): {Type: "service-account", Relations: RelationsTyped},
 }
 
 func getTypeInfo(group, resource string) (typeInfo, bool) {
@@ -60,15 +58,11 @@ func NewResourceInfoFromCheck(r *authzv1.CheckRequest) ResourceInfo {
 		relations,
 	)
 
-	if resource.UsesRootFolderPermissions() && resource.folder == "" {
-		resource.folder = accesscontrol.GeneralFolderUID
-	}
-
 	// Special case for creating folders and resources in the root folder
 	if r.GetVerb() == utils.VerbCreate {
 		if resource.IsFolderResource() && resource.name == "" {
 			// Create checks use an empty Name. For a subfolder, Folder is the parent;
-			// permission must be evaluated on the parent folder, not on "general".
+			// permission must be evaluated on the parent folder (can_create), not on "general".
 			if resource.folder != "" {
 				resource.name = resource.folder
 				resource.folder = ""
@@ -111,10 +105,6 @@ func NewResourceInfoFromBatchCheckItem(item *authzv1.BatchCheckItem) ResourceInf
 		relations,
 	)
 
-	if resource.UsesRootFolderPermissions() && resource.folder == "" {
-		resource.folder = accesscontrol.GeneralFolderUID
-	}
-
 	// Special case for creating folders and resources in the root folder
 	if item.GetVerb() == utils.VerbCreate {
 		if resource.IsFolderResource() && resource.name == "" {
@@ -144,11 +134,6 @@ func getTypeAndRelations(group, resource string) (string, []string) {
 func newResource(
 	typ, group, resource, name, folder, subresource string, relations []string,
 ) ResourceInfo {
-	group, resource, subresource = datasourcek8s.AuthorizationResource(group, resource, subresource)
-	// Global variables and library panels intentionally use root-folder permissions.
-	if group != "dashboard.grafana.app" || (resource != "variables" && resource != "librarypanels") {
-		folder = foldermodel.ToLegacyFolderUID(folder)
-	}
 	return ResourceInfo{
 		typ:         typ,
 		group:       group,
@@ -170,11 +155,6 @@ type ResourceInfo struct {
 	relations   []string
 }
 
-// UsesRootFolderPermissions identifies resources whose root objects use General-folder grants.
-func (r ResourceInfo) UsesRootFolderPermissions() bool {
-	return r.group == "dashboard.grafana.app" && (r.resource == "variables" || r.resource == "librarypanels")
-}
-
 func (r ResourceInfo) GroupResource() string {
 	return FormatGroupResource(r.group, r.resource, r.subresource)
 }
@@ -184,14 +164,6 @@ func (r ResourceInfo) GroupResourceIdent() string {
 }
 
 func (r ResourceInfo) ResourceIdent() string {
-	// When resource is a folder, use ResourceInfo.folder instead of empty name.
-	// This correctly handles folder-scoped folder permissions, like {folders:read, folders:uid:f1},
-	// translated to {Resource: folders, Name: "", Folder: "f1"} check. Otherwise, empty folder name
-	// leads to group/resource check only and rejection if user granted folder access.
-	if r.Type() == TypeFolder && r.name == "" && r.folder != "" && r.folder != "*" {
-		return NewTypedIdent(r.typ, r.folder)
-	}
-
 	// Treat "*" the same as "". Wildcard access ("can access all resources of this type")
 	// is handled at the group-resource level.
 	if r.name == "" || r.name == "*" {
@@ -206,8 +178,7 @@ func (r ResourceInfo) ResourceIdent() string {
 }
 
 func (r ResourceInfo) FolderIdent() string {
-	// Wildcard access is checked at the group-resource level; OpenFGA rejects folder:*.
-	if r.folder == "" || r.folder == "*" {
+	if r.folder == "" {
 		return ""
 	}
 
@@ -232,13 +203,6 @@ func (r ResourceInfo) Context() *structpb.Struct {
 }
 
 func (r ResourceInfo) IsValidRelation(relation string) bool {
-	// Generic subresources are represented as resource objects whose identity includes
-	// the subresource path. They use the schema's plain `create` relation rather than
-	// the `resource_create` relation used by typed resources.
-	if r.IsGeneric() && r.HasSubresource() && relation == RelationCreate {
-		return true
-	}
-
 	return isValidRelation(relation, r.relations)
 }
 

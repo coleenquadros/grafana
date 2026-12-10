@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 
 func TestIntegrationProvisioning_MoveJobAuthorization(t *testing.T) {
 	helper := sharedHelper(t)
+	ctx := context.Background()
 
 	const repo = "move-auth-test"
 	testRepo := common.TestRepo{
@@ -22,11 +24,10 @@ func TestIntegrationProvisioning_MoveJobAuthorization(t *testing.T) {
 		Copies: map[string]string{
 			"../testdata/all-panels.json": "dashboard.json",
 		},
+		ExpectedDashboards: 1,
+		ExpectedFolders:    0,
 	}
 	helper.CreateLocalRepo(t, testRepo)
-
-	helper.RequireRepoDashboardCount(t, repo, 1)
-	helper.RequireRepoFolderCount(t, repo, 0)
 
 	// Grant the editor user dashboard permissions (the default editor role
 	// does not include dashboards:write/dashboards:create which are required
@@ -57,7 +58,7 @@ func TestIntegrationProvisioning_MoveJobAuthorization(t *testing.T) {
 			SubResource("jobs").
 			Body(body).
 			SetHeader("Content-Type", "application/json").
-			Do(t.Context()).StatusCode(&statusCode)
+			Do(ctx).StatusCode(&statusCode)
 
 		require.NoError(t, result.Error(), "admin should be able to create move job")
 		require.Equal(t, http.StatusAccepted, statusCode, "should return 202 Accepted")
@@ -82,7 +83,7 @@ func TestIntegrationProvisioning_MoveJobAuthorization(t *testing.T) {
 			SubResource("jobs").
 			Body(body).
 			SetHeader("Content-Type", "application/json").
-			Do(t.Context()).StatusCode(&statusCode)
+			Do(ctx).StatusCode(&statusCode)
 
 		require.NoError(t, result.Error(), "editor should be able to create move job")
 		require.Equal(t, http.StatusAccepted, statusCode, "should return 202 Accepted")
@@ -107,7 +108,7 @@ func TestIntegrationProvisioning_MoveJobAuthorization(t *testing.T) {
 			SubResource("jobs").
 			Body(body).
 			SetHeader("Content-Type", "application/json").
-			Do(t.Context()).StatusCode(&statusCode)
+			Do(ctx).StatusCode(&statusCode)
 
 		require.Error(t, result.Error(), "viewer should not be able to create move job")
 		require.Equal(t, http.StatusForbidden, statusCode, "should return 403 Forbidden")
@@ -134,7 +135,7 @@ func TestIntegrationProvisioning_MoveJobAuthorization(t *testing.T) {
 			SubResource("jobs").
 			Body(body).
 			SetHeader("Content-Type", "application/json").
-			Do(t.Context()).StatusCode(&statusCode)
+			Do(ctx).StatusCode(&statusCode)
 
 		require.Error(t, result.Error(), "move job should be blocked for folder resource in a file")
 		require.NotEqual(t, http.StatusAccepted, statusCode, "should not return 202 Accepted")
@@ -160,7 +161,7 @@ func TestIntegrationProvisioning_MoveJobAuthorization(t *testing.T) {
 			SubResource("jobs").
 			Body(body).
 			SetHeader("Content-Type", "application/json").
-			Do(t.Context()).StatusCode(&statusCode)
+			Do(ctx).StatusCode(&statusCode)
 
 		require.Error(t, result.Error(), "move job should be blocked for unsupported resource type")
 		require.NotEqual(t, http.StatusAccepted, statusCode, "should not return 202 Accepted")

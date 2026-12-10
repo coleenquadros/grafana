@@ -7,6 +7,7 @@ import { DashboardScene } from '../../scene/DashboardScene';
 import { DefaultGridLayoutManager } from '../../scene/layout-default/DefaultGridLayoutManager';
 import { activateFullSceneTree } from '../../utils/test-utils';
 
+import { LinkEdit } from './LinkAddEditableElement';
 import {
   LinkBooleanSwitch,
   LinkIconSelect,
@@ -15,7 +16,6 @@ import {
   LinkTextInput,
   LinkTypeSelect,
 } from './LinkBasicOptions';
-import { LinkEdit } from './LinkEdit';
 
 const LINK_TYPE_LINK: DashboardLink = {
   title: 'Test Link',
@@ -90,7 +90,7 @@ describe('LinkBasicOptions', () => {
       it('supports undo/redo for title changes', async () => {
         const dashboard = buildDashboard([LINK_TYPE_LINK]);
         const linkEdit = createLinkEdit(dashboard);
-        const sidebar = dashboard.state.sidebar;
+        const editPane = dashboard.state.editPane;
 
         render(<LinkTextInput linkEdit={linkEdit} prop="title" />);
 
@@ -102,15 +102,15 @@ describe('LinkBasicOptions', () => {
         fireEvent.blur(input);
 
         expect(input).toHaveValue('Changed');
-        expect(sidebar.state.undoStack).toHaveLength(1);
+        expect(editPane.state.undoStack).toHaveLength(1);
 
-        act(() => sidebar.undoAction());
+        act(() => editPane.undoAction());
 
         expect(input).toHaveValue('Test Link');
-        expect(sidebar.state.undoStack).toHaveLength(0);
-        expect(sidebar.state.redoStack).toHaveLength(1);
+        expect(editPane.state.undoStack).toHaveLength(0);
+        expect(editPane.state.redoStack).toHaveLength(1);
 
-        act(() => sidebar.redoAction());
+        act(() => editPane.redoAction());
 
         expect(input).toHaveValue('Changed');
       });
@@ -157,7 +157,7 @@ describe('LinkBasicOptions', () => {
         fireEvent.blur(input);
 
         expect(dashboard.state.links[0].url).toBe('https://new-url.com');
-        expect(dashboard.state.sidebar.state.undoStack).toHaveLength(1);
+        expect(dashboard.state.editPane.state.undoStack).toHaveLength(1);
       });
     });
 

@@ -12,9 +12,9 @@ func setupTestEnv(resourceCount, permissionPerResource int) (map[string][]string
 	res := map[string][]string{}
 	ids := make(map[string]bool, resourceCount)
 
-	for p := range permissionPerResource {
+	for p := 0; p < permissionPerResource; p++ {
 		action := fmt.Sprintf("resources:action%v", p)
-		for r := range resourceCount {
+		for r := 0; r < resourceCount; r++ {
 			scope := fmt.Sprintf("resources:id:%v", r)
 			res[action] = append(res[action], scope)
 			ids[fmt.Sprintf("%d", r)] = true

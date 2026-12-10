@@ -10,7 +10,11 @@ import { clockPanelMetaOnPrem, myOrgTestAppMeta, v0alpha1Response } from '../plu
 
 import { getPluginSettings } from './getPluginSettings';
 import { legacyMyOrgTestAppSettings } from './test-fixtures/legacy.settings';
-import { clockPanelOnPremPluginMeta, myOrgTestAppSettings, testdataPluginMeta } from './test-fixtures/v0alpha1Response';
+import {
+  clockPanelOnPremPluginMeta,
+  cloudwatchPluginMeta,
+  myOrgTestAppSettings,
+} from './test-fixtures/v0alpha1Response';
 
 jest.mock('../pluginMeta/plugins', () => ({
   ...jest.requireActual('../pluginMeta/plugins'),
@@ -20,7 +24,7 @@ jest.mock('../pluginMeta/plugins', () => ({
 
 const getPluginMetaFromCacheMock = jest.mocked(getPluginMetaFromCache);
 const refetchPluginMetaMock = jest.mocked(refetchPluginMeta);
-const testdata = v0alpha1Response.items.find((i) => i.spec.pluginJson.id === 'grafana-testdata-datasource')!;
+const cloudwatch = v0alpha1Response.items.find((i) => i.spec.pluginJson.id === 'cloudwatch')!;
 
 describe('settings', () => {
   let backendSrv: BackendSrv;
@@ -115,11 +119,11 @@ describe('settings', () => {
       });
 
       it('should just map data source plugins', async () => {
-        getPluginMetaFromCacheMock.mockResolvedValue(testdata);
+        getPluginMetaFromCacheMock.mockResolvedValue(cloudwatch);
 
-        const result = await getPluginSettings(testdata.spec.pluginJson.id);
+        const result = await getPluginSettings(cloudwatch.spec.pluginJson.id);
 
-        expect(result).toEqual(testdataPluginMeta);
+        expect(result).toEqual(cloudwatchPluginMeta);
         expect(backendSrv.get).not.toHaveBeenCalled();
       });
 

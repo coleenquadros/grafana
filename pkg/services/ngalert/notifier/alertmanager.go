@@ -18,7 +18,6 @@ import (
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	"github.com/grafana/grafana/pkg/services/ngalert/store"
-	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/notifications"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -37,16 +36,7 @@ const (
 type AlertingStore interface {
 	store.AlertingStore
 	store.ImageStore
-	rulestore.ContactPointRoutingReader
-}
-
-// CompositeAlertingStore satisfies AlertingStore, which spans two stores: the Alertmanager
-// configuration and images come from *store.DBstore, while ListContactPointRoutings comes from the
-// rule store.
-type CompositeAlertingStore struct {
-	store.AlertingStore
-	store.ImageStore
-	rulestore.ContactPointRoutingReader
+	autogenRuleStore
 }
 
 type stateStore interface {
@@ -178,6 +168,8 @@ func NewAlertmanager(ctx context.Context, orgID int64, cfg *setting.Cfg, store A
 		Logger:                l,
 		Metrics:               alertingNotify.NewGrafanaAlertmanagerMetrics(m.Registerer, l),
 		NotificationHistorian: notificationHistorian,
+
+		BuildWithManifestBuilder: true,
 	}
 
 	gam, err := alertingNotify.NewGrafanaAlertmanager(opts)

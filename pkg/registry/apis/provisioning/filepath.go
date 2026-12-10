@@ -7,10 +7,10 @@ import (
 )
 
 func pathAfterPrefix(urlPath, prefix string) (string, error) {
-	_, after, ok := strings.Cut(urlPath, prefix)
-	if !ok {
+	idx := strings.Index(urlPath, prefix)
+	if idx == -1 {
 		return "", apierrors.NewBadRequest("invalid request path")
 	}
 
-	return strings.TrimPrefix(after, "/"), nil
+	return strings.TrimPrefix(urlPath[idx+len(prefix):], "/"), nil
 }

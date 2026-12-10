@@ -13,7 +13,7 @@ import (
 
 const rootStorageTypeSQL = "sql"
 
-var _ storageRuntime = (*rootStorageSQL)(nil)
+var _ storageRuntime = &rootStorageSQL{}
 
 type rootStorageSQL struct {
 	settings *StorageSQLConfig

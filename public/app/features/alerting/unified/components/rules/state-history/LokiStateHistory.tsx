@@ -12,7 +12,6 @@ import { Alert, Button, Field, Icon, Input, Label, Select, Stack, Text, Tooltip,
 import { stateHistoryApi } from '../../../api/stateHistoryApi';
 import { useSlowQuery } from '../../../hooks/useSlowQuery';
 import { combineMatcherStrings } from '../../../utils/alertmanager';
-import { STATE_HISTORY_POLL_INTERVAL_MS } from '../../../utils/constants';
 import { PopupCard } from '../../HoverCard';
 import { StateFilterValues } from '../central-state-history/constants';
 
@@ -22,8 +21,9 @@ import { useRuleHistoryRecords } from './useRuleHistoryRecords';
 
 interface Props {
   ruleUID: string;
-  pollingInterval?: number;
 }
+
+const STATE_HISTORY_POLLING_INTERVAL = 10 * 1000; // 10 seconds
 
 const STATE_FILTER_OPTIONS: Array<SelectableValue<string>> = [
   { label: 'All', value: StateFilterValues.all },
@@ -36,7 +36,7 @@ const STATE_FILTER_OPTIONS: Array<SelectableValue<string>> = [
 ];
 const MAX_TIMELINE_SERIES = 12;
 
-const LokiStateHistory = ({ ruleUID, pollingInterval = STATE_HISTORY_POLL_INTERVAL_MS }: Props) => {
+const LokiStateHistory = ({ ruleUID }: Props) => {
   const styles = useStyles2(getStyles);
   const [instancesFilter, setInstancesFilter] = useState('');
   const [stateFrom, setStateFrom] = useState<string>(StateFilterValues.all);
@@ -47,6 +47,9 @@ const LokiStateHistory = ({ ruleUID, pollingInterval = STATE_HISTORY_POLL_INTERV
 
   const { useGetRuleHistoryQuery } = stateHistoryApi;
 
+  // We prefer log count-based limit rather than time-based, but the API doesn't support it yet
+  const queryTimeRange = useMemo(() => getDefaultTimeRange(), []);
+
   const {
     currentData: stateHistory,
     isLoading,
@@ -55,7 +58,8 @@ const LokiStateHistory = ({ ruleUID, pollingInterval = STATE_HISTORY_POLL_INTERV
   } = useGetRuleHistoryQuery(
     {
       ruleUid: ruleUID,
-      timeRange: { from: 'now-30d', to: 'now' },
+      from: queryTimeRange.from.unix(),
+      to: queryTimeRange.to.unix(),
       limit: 250,
       previous: stateFrom !== StateFilterValues.all ? stateFrom : undefined,
       current: stateTo !== StateFilterValues.all ? stateTo : undefined,
@@ -63,8 +67,7 @@ const LokiStateHistory = ({ ruleUID, pollingInterval = STATE_HISTORY_POLL_INTERV
     {
       refetchOnFocus: true,
       refetchOnReconnect: true,
-      pollingInterval,
-      skipPollingIfUnfocused: true,
+      pollingInterval: STATE_HISTORY_POLLING_INTERVAL,
     }
   );
 
@@ -318,6 +321,16 @@ const SearchFieldInput = React.forwardRef<HTMLInputElement, SearchFieldInputProp
   }
 );
 SearchFieldInput.displayName = 'SearchFieldInput';
+
+function getDefaultTimeRange(): TimeRange {
+  const fromDateTime = dateTime().subtract(30, 'days');
+  const toDateTime = dateTime();
+  return {
+    from: fromDateTime,
+    to: toDateTime,
+    raw: { from: fromDateTime, to: toDateTime },
+  };
+}
 
 export const getStyles = (theme: GrafanaTheme2) => ({
   fullSize: css({

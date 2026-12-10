@@ -58,8 +58,8 @@ export const PermissionListItem = ({ item, permissionLevels, canSet, onRemove, o
         {item.isManaged ? (
           <Button
             size="sm"
-            icon="trash-alt"
-            variant="secondary"
+            icon="times"
+            variant="destructive"
             disabled={!canSet}
             onClick={() => onRemove(item)}
             aria-label={t(
@@ -78,7 +78,11 @@ export const PermissionListItem = ({ item, permissionLevels, canSet, onRemove, o
                 : t('access-control.permission-list-item.tooltip-provisioned-permission', 'Provisioned permission')
             }
           >
-            <Icon name="lock" />
+            <Button
+              size="sm"
+              icon="lock"
+              aria-label={t('access-control.permission-list-item.locked-aria-label', 'Locked permission indicator')}
+            />
           </Tooltip>
         )}
       </td>

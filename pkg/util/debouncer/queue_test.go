@@ -6,7 +6,6 @@ import (
 	"math/rand/v2"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -21,42 +20,40 @@ func TestMain(m *testing.M) {
 }
 
 func TestQueueBasic(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		q := NewQueue(func(a, b int) (c int, ok bool) {
-			return a + b, true
-		})
-
-		ctx, cancel := context.WithTimeout(t.Context(), 1*time.Millisecond)
-		defer cancel()
-		// Empty queue will time out.
-		require.Equal(t, context.DeadlineExceeded, nextErr(t, q, ctx))
-
-		q.Add(10)
-		require.Equal(t, 10, next(t, q))
-		require.Equal(t, 0, q.Len())
-
-		q.Add(20)
-		require.Equal(t, 20, next(t, q))
-		require.Equal(t, 0, q.Len())
-
-		q.Add(10)
-		require.Equal(t, 1, q.Len())
-		q.Add(20)
-		require.Equal(t, 1, q.Len())
-		require.Equal(t, 30, next(t, q))
-		require.Equal(t, 0, q.Len())
-
-		q.Add(100)
-		require.Equal(t, 1, q.Len())
-		q.Close()
-		require.Equal(t, 1, q.Len())
-		require.Equal(t, 100, next(t, q))
-		require.Equal(t, ErrClosed, nextErr(t, q, t.Context()))
-		require.Equal(t, 0, q.Len())
-
-		// We can call Next repeatedly, but will always get error.
-		require.Equal(t, ErrClosed, nextErr(t, q, t.Context()))
+	q := NewQueue(func(a, b int) (c int, ok bool) {
+		return a + b, true
 	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Millisecond)
+	defer cancel()
+	// Empty queue will time out.
+	require.Equal(t, context.DeadlineExceeded, nextErr(t, q, ctx))
+
+	q.Add(10)
+	require.Equal(t, 10, next(t, q))
+	require.Equal(t, 0, q.Len())
+
+	q.Add(20)
+	require.Equal(t, 20, next(t, q))
+	require.Equal(t, 0, q.Len())
+
+	q.Add(10)
+	require.Equal(t, 1, q.Len())
+	q.Add(20)
+	require.Equal(t, 1, q.Len())
+	require.Equal(t, 30, next(t, q))
+	require.Equal(t, 0, q.Len())
+
+	q.Add(100)
+	require.Equal(t, 1, q.Len())
+	q.Close()
+	require.Equal(t, 1, q.Len())
+	require.Equal(t, 100, next(t, q))
+	require.Equal(t, ErrClosed, nextErr(t, q, context.Background()))
+	require.Equal(t, 0, q.Len())
+
+	// We can call Next repeatedly, but will always get error.
+	require.Equal(t, ErrClosed, nextErr(t, q, context.Background()))
 }
 
 func TestQueueConcurrency(t *testing.T) {
@@ -79,20 +76,25 @@ func TestQueueConcurrency(t *testing.T) {
 
 	// We will add some numbers to the queue.
 	writesWG := sync.WaitGroup{}
-	for range writeConcurrency {
-		writesWG.Go(func() {
-			for range numbers {
+	for i := 0; i < writeConcurrency; i++ {
+		writesWG.Add(1)
+		go func() {
+			defer writesWG.Done()
+			for j := 0; j < numbers; j++ {
 				v := rand.Int64N(100) // Generate small number, so that we have a chance for combining some numbers.
 				q.Add(v)
 				addCalls.Inc()
 				totalWrittenSum.Add(v)
 			}
-		})
+		}()
 	}
 
 	readsWG := sync.WaitGroup{}
-	for range readConcurrency {
-		readsWG.Go(func() {
+	for i := 0; i < readConcurrency; i++ {
+		readsWG.Add(1)
+		go func() {
+			defer readsWG.Done()
+
 			for {
 				v, err := q.Next(context.Background())
 				if errors.Is(err, ErrClosed) {
@@ -103,7 +105,7 @@ func TestQueueConcurrency(t *testing.T) {
 				nextCalls.Inc()
 				totalReadSum.Add(v)
 			}
-		})
+		}()
 	}
 
 	writesWG.Wait()
@@ -121,22 +123,22 @@ func TestQueueConcurrency(t *testing.T) {
 }
 
 func TestQueueCloseUnblocksReaders(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		q := NewQueue(func(a, b int) (c int, ok bool) {
-			return a + b, true
-		})
-
-		wg := sync.WaitGroup{}
-		wg.Go(func() {
-			time.Sleep(50 * time.Millisecond)
-			q.Close()
-		})
-
-		_, err := q.Next(t.Context())
-		require.ErrorIs(t, err, ErrClosed)
-
-		wg.Wait()
+	q := NewQueue(func(a, b int) (c int, ok bool) {
+		return a + b, true
 	})
+
+	wg := sync.WaitGroup{}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		time.Sleep(50 * time.Millisecond)
+		q.Close()
+	}()
+
+	_, err := q.Next(context.Background())
+	require.ErrorIs(t, err, ErrClosed)
+
+	wg.Wait()
 }
 
 func next[T any](t *testing.T, q *Queue[T]) T {

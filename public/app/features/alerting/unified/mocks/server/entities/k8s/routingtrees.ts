@@ -5,7 +5,7 @@ import {
   type RoutingTreeMatcher,
   type RoutingTreeRoute,
   type RoutingTreeSpec,
-} from '@grafana/api-clients/rtkq/notifications.alerting/v1beta1';
+} from '@grafana/api-clients/rtkq/notifications.alerting/v0alpha1';
 import grafanaAlertmanagerConfig from 'app/features/alerting/unified/mocks/server/entities/alertmanager-config/grafana-alertmanager-config';
 import { KnownProvenance } from 'app/features/alerting/unified/types/knownProvenance';
 import { K8sAnnotations, ROOT_ROUTE_NAME } from 'app/features/alerting/unified/utils/k8s/constants';
@@ -51,15 +51,7 @@ const mapRoute = (route: Route): RoutingTreeRoute => {
   };
 };
 
-/**
- * Builds the default (root) routing tree from the alertmanager config. `emittedName` sets the tree's
- * metadata.name — i.e. the name the mock reports back in responses — so tests can present the same default
- * tree under either the current emitted name (`user-defined`) or the future canonical name (`default`).
- */
-export const getUserDefinedRoutingTree: (config: AlertManagerCortexConfig, emittedName?: string) => RoutingTree = (
-  config,
-  emittedName = ROOT_ROUTE_NAME
-) => {
+export const getUserDefinedRoutingTree: (config: AlertManagerCortexConfig) => RoutingTree = (config) => {
   const route = config.alertmanager_config?.route || {};
 
   const { routes, ...defaults } = route;
@@ -72,7 +64,7 @@ export const getUserDefinedRoutingTree: (config: AlertManagerCortexConfig, emitt
       }) || [],
   };
 
-  return routingTreeFromSpec(emittedName, spec);
+  return routingTreeFromSpec(ROOT_ROUTE_NAME, spec);
 };
 
 const routingTreeFromSpec: (routeName: string, spec: RoutingTreeSpec, provenance?: string) => RoutingTree = (
@@ -230,15 +222,6 @@ export const deleteRoutingTree = (treeName: string) => {
 
 export const resetDefaultRoutingTree = () => {
   ROUTING_TREE_MAP.set(ROOT_ROUTE_NAME, getUserDefinedRoutingTree(grafanaAlertmanagerConfig));
-};
-
-/**
- * Presents the default (root) routing tree in LIST responses under a chosen name, so tests can exercise
- * the frontend against both the current emitted name (`user-defined`) and the future canonical name (`default`).
- * The map key stays ROOT_ROUTE_NAME so GET/DELETE-by-name (send side, always `user-defined`) still resolve.
- */
-export const presentDefaultRoutingTreeAs = (name: string) => {
-  ROUTING_TREE_MAP.set(ROOT_ROUTE_NAME, getUserDefinedRoutingTree(grafanaAlertmanagerConfig, name));
 };
 
 export const resetRoutingTreeMap = () => {

@@ -1,4 +1,6 @@
-import { test, expect } from './fixtures';
+import { test, expect } from '@grafana/plugin-e2e';
+
+import { Sidebar } from './page-objects';
 
 test.use({
   featureToggles: {
@@ -10,8 +12,14 @@ test.use({
 const PAGE_UNDER_TEST = 'kVi2Gex7z/test-variable-output';
 
 test.describe('Mobile sidebar', { tag: ['@dashboards'] }, () => {
-  test('can show and hide the sidebar on-demand (hidden by default)', async ({ gotoDashboardPage, sidebar }) => {
-    await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
+  test('can show and hide the sidebar on-demand (hidden by default)', async ({
+    gotoDashboardPage,
+    selectors,
+    page,
+  }) => {
+    const dashboardPage = await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
+    const sidebar = new Sidebar(page, dashboardPage, selectors);
+
     await expect(sidebar.getContainer()).not.toBeVisible();
     await expect(sidebar.toolbar.getVisibilityToggle()).toBeVisible();
 

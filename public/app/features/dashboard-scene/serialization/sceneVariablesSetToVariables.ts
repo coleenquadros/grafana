@@ -31,7 +31,7 @@ import {
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { getDefaultDatasource } from 'app/features/dashboard/api/ResponseTransformers';
 
-import { getIntervalsQueryFromNewIntervalModel } from '../utils/getIntervalsQueryFromNewIntervalModel';
+import { getIntervalsQueryFromNewIntervalModel } from '../utils/utils';
 
 import { type DSReferencesMapping } from './DashboardSceneSerializer';
 import { getDataSourceForQuery } from './layoutSerializers/utils';
@@ -58,9 +58,7 @@ import {
 export function sceneVariablesSetToVariables(
   set: SceneVariables,
   keepQueryOptions?: boolean,
-  excludedVariable?: SceneObject,
-  /** Include variables with `origin` (e.g. predefined global/folder). Default excludes them for persistence. */
-  includeRuntimeVariables?: boolean
+  excludedVariable?: SceneObject
 ) {
   const variables: VariableModel[] = [];
 
@@ -68,9 +66,9 @@ export function sceneVariablesSetToVariables(
     if (excludedVariable !== undefined && variable === excludedVariable) {
       continue;
     }
-    // Skipping default / predefined variables unless the caller wants runtime listing
+    // Skipping default variables
     // (Default variables don't get persisted to the JSON schema.)
-    if (!includeRuntimeVariables && variable.state.origin !== undefined) {
+    if (variable.state.origin !== undefined) {
       continue;
     }
 
@@ -253,7 +251,9 @@ export function sceneVariablesSetToVariables(
         ],
         defaultKeys: variable.state.defaultKeys,
         ...(variable.state.allowCustomValue !== undefined && { allowCustomValue: variable.state.allowCustomValue }),
-        enableGroupBy: variable.state.enableGroupBy ?? false,
+        enableGroupBy: config.featureToggles.dashboardUnifiedDrilldownControls
+          ? (variable.state.enableGroupBy ?? false)
+          : false,
       };
       variables.push(adhocVariable);
     } else if (sceneUtils.isSwitchVariable(variable)) {
@@ -274,11 +274,10 @@ export function sceneVariablesSetToVariables(
           },
         ],
       });
-    } else if (variable.state.type === 'system' || variable.state.type === 'snapshot') {
-      // Not persisted. Snapshot variables are read-only frozen values; the scene graph
-      // interpolates them directly, so there is nothing to serialize here.
+    } else if (variable.state.type === 'system') {
+      // Not persisted
     } else {
-      throw new Error('Unsupported variable type: ' + variable.state.type);
+      throw new Error('Unsupported variable type');
     }
   }
 
@@ -601,7 +600,9 @@ export function sceneVariablesSetToSchemaV2Variables(
           ],
           defaultKeys: variable.state.defaultKeys || [],
           allowCustomValue: variable.state.allowCustomValue ?? true,
-          enableGroupBy: variable.state.enableGroupBy ?? false,
+          enableGroupBy: config.featureToggles.dashboardUnifiedDrilldownControls
+            ? (variable.state.enableGroupBy ?? false)
+            : false,
         },
       };
       variables.push(adhocVariable);
@@ -618,9 +619,8 @@ export function sceneVariablesSetToSchemaV2Variables(
         },
       };
       variables.push(switchVariable);
-    } else if (variable.state.type === 'system' || variable.state.type === 'snapshot') {
-      // Not persisted. Snapshot variables are read-only frozen values; the scene graph
-      // interpolates them directly, so there is nothing to serialize here.
+    } else if (variable.state.type === 'system') {
+      // Do nothing
     } else {
       throw new Error('Unsupported variable type: ' + variable.state.type);
     }

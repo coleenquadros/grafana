@@ -4,9 +4,11 @@ import {
   useListPreferencesQuery,
   useUpdatePreferencesMutation,
   type PreferencesSpec,
-} from '@grafana/api-clients/rtkq/preferences/v1';
+} from '@grafana/api-clients/rtkq/preferences/v1alpha1';
 
-export const useSharedPreferences = (preferencesName: string) => {
+import { type Props } from './utils';
+
+export const useSharedPreferences = (preferencesName: Props['resourceUri']) => {
   const { data, isLoading, isError } = useListPreferencesQuery({ fieldSelector: `metadata.name=${preferencesName}` });
   const [updatePreferences, { data: updateData, isLoading: isUpdating, isError: isUpdateError }] =
     useUpdatePreferencesMutation();

@@ -14,24 +14,8 @@ import (
 
 const basicRolePermBatchSize = 500
 
-// RoleStore implements accesscontrol.RoleStore. Every table name goes through
-// table, so callers can run the queries against a schema other than the
-// connection's default.
-type RoleStore struct {
-	sql   db.DB
-	table func(name string) string
-}
-
-func NewRoleStore(sql db.DB, table func(name string) string) *RoleStore {
-	return &RoleStore{sql: sql, table: table}
-}
-
-func (s *RoleStore) quotedTable(name string) string {
-	return s.sql.Quote(s.table(name))
-}
-
 // LoadRoles returns all fixed and plugin roles (global org) with permissions, indexed by role name.
-func (s *RoleStore) LoadRoles(ctx context.Context) (map[string]*accesscontrol.RoleDTO, error) {
+func (s *AccessControlStore) LoadRoles(ctx context.Context) (map[string]*accesscontrol.RoleDTO, error) {
 	out := map[string]*accesscontrol.RoleDTO{}
 
 	err := s.sql.WithDbSession(ctx, func(sess *db.Session) error {
@@ -50,7 +34,7 @@ func (s *RoleStore) LoadRoles(ctx context.Context) (map[string]*accesscontrol.Ro
 		}
 
 		roles := []roleRow{}
-		if err := sess.Table(s.table("role")).
+		if err := sess.Table("role").
 			Where("org_id = ?", accesscontrol.GlobalOrgID).
 			Where("(name LIKE ? OR name LIKE ?)", accesscontrol.FixedRolePrefix+"%", accesscontrol.PluginRolePrefix+"%").
 			Find(&roles); err != nil {
@@ -88,7 +72,7 @@ func (s *RoleStore) LoadRoles(ctx context.Context) (map[string]*accesscontrol.Ro
 			Scope  string `xorm:"scope"`
 		}
 		perms := []permRow{}
-		if err := sess.Table(s.table("permission")).In("role_id", roleIDs...).Find(&perms); err != nil {
+		if err := sess.Table("permission").In("role_id", roleIDs...).Find(&perms); err != nil {
 			return err
 		}
 
@@ -110,13 +94,13 @@ func (s *RoleStore) LoadRoles(ctx context.Context) (map[string]*accesscontrol.Ro
 	return out, err
 }
 
-func (s *RoleStore) SetRole(ctx context.Context, existingRole *accesscontrol.RoleDTO, wantedRole accesscontrol.RoleDTO) error {
+func (s *AccessControlStore) SetRole(ctx context.Context, existingRole *accesscontrol.RoleDTO, wantedRole accesscontrol.RoleDTO) error {
 	if existingRole == nil {
 		return nil
 	}
 
 	return s.sql.WithDbSession(ctx, func(sess *db.Session) error {
-		_, err := sess.Table(s.table("role")).
+		_, err := sess.Table("role").
 			Where("id = ? AND org_id = ?", existingRole.ID, accesscontrol.GlobalOrgID).
 			Update(map[string]any{
 				"display_name": wantedRole.DisplayName,
@@ -130,7 +114,7 @@ func (s *RoleStore) SetRole(ctx context.Context, existingRole *accesscontrol.Rol
 	})
 }
 
-func (s *RoleStore) SetPermissions(ctx context.Context, existingRole *accesscontrol.RoleDTO, wantedRole accesscontrol.RoleDTO) error {
+func (s *AccessControlStore) SetPermissions(ctx context.Context, existingRole *accesscontrol.RoleDTO, wantedRole accesscontrol.RoleDTO) error {
 	if existingRole == nil {
 		return nil
 	}
@@ -177,13 +161,13 @@ func (s *RoleStore) SetPermissions(ctx context.Context, existingRole *accesscont
 
 	return s.sql.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
 		if len(toRemove) > 0 {
-			if err := deleteRolePermissionTuples(sess, s.sql.GetDBType(), s.quotedTable("permission"), existingRole.ID, toRemove); err != nil {
+			if err := DeleteRolePermissionTuples(sess, s.sql.GetDBType(), existingRole.ID, toRemove); err != nil {
 				return err
 			}
 		}
 
 		if len(toAdd) > 0 {
-			_, err := sess.Table(s.table("permission")).InsertMulti(toAdd)
+			_, err := sess.InsertMulti(toAdd)
 			return err
 		}
 
@@ -191,7 +175,7 @@ func (s *RoleStore) SetPermissions(ctx context.Context, existingRole *accesscont
 	})
 }
 
-func (s *RoleStore) CreateRole(ctx context.Context, role accesscontrol.RoleDTO) error {
+func (s *AccessControlStore) CreateRole(ctx context.Context, role accesscontrol.RoleDTO) error {
 	now := time.Now()
 	uid := role.UID
 	if uid == "" && (strings.HasPrefix(role.Name, accesscontrol.FixedRolePrefix) || strings.HasPrefix(role.Name, accesscontrol.PluginRolePrefix)) {
@@ -211,7 +195,7 @@ func (s *RoleStore) CreateRole(ctx context.Context, role accesscontrol.RoleDTO) 
 	}
 
 	return s.sql.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
-		if _, err := sess.Table(s.table("role")).Insert(&r); err != nil {
+		if _, err := sess.Insert(&r); err != nil {
 			return err
 		}
 
@@ -242,12 +226,12 @@ func (s *RoleStore) CreateRole(ctx context.Context, role accesscontrol.RoleDTO) 
 			perm.Kind, perm.Attribute, perm.Identifier = accesscontrol.SplitScope(perm.Scope)
 			perms = append(perms, perm)
 		}
-		_, err := sess.Table(s.table("permission")).InsertMulti(perms)
+		_, err := sess.InsertMulti(perms)
 		return err
 	})
 }
 
-func (s *RoleStore) DeleteRoles(ctx context.Context, roleUIDs []string) error {
+func (s *AccessControlStore) DeleteRoles(ctx context.Context, roleUIDs []string) error {
 	if len(roleUIDs) == 0 {
 		return nil
 	}
@@ -263,7 +247,7 @@ func (s *RoleStore) DeleteRoles(ctx context.Context, roleUIDs []string) error {
 			UID string `xorm:"uid"`
 		}
 		rows := []row{}
-		if err := sess.Table(s.table("role")).
+		if err := sess.Table("role").
 			Where("org_id = ?", accesscontrol.GlobalOrgID).
 			In("uid", uids...).
 			Find(&rows); err != nil {
@@ -280,31 +264,31 @@ func (s *RoleStore) DeleteRoles(ctx context.Context, roleUIDs []string) error {
 
 		// Remove permissions and assignments first to avoid FK issues (if enabled).
 		{
-			args := append([]any{"DELETE FROM " + s.quotedTable("permission") + " WHERE role_id IN (?" + strings.Repeat(",?", len(roleIDs)-1) + ")"}, roleIDs...)
+			args := append([]any{"DELETE FROM permission WHERE role_id IN (?" + strings.Repeat(",?", len(roleIDs)-1) + ")"}, roleIDs...)
 			if _, err := sess.Exec(args...); err != nil {
 				return err
 			}
 		}
 		{
-			args := append([]any{"DELETE FROM " + s.quotedTable("user_role") + " WHERE role_id IN (?" + strings.Repeat(",?", len(roleIDs)-1) + ")"}, roleIDs...)
+			args := append([]any{"DELETE FROM user_role WHERE role_id IN (?" + strings.Repeat(",?", len(roleIDs)-1) + ")"}, roleIDs...)
 			if _, err := sess.Exec(args...); err != nil {
 				return err
 			}
 		}
 		{
-			args := append([]any{"DELETE FROM " + s.quotedTable("team_role") + " WHERE role_id IN (?" + strings.Repeat(",?", len(roleIDs)-1) + ")"}, roleIDs...)
+			args := append([]any{"DELETE FROM team_role WHERE role_id IN (?" + strings.Repeat(",?", len(roleIDs)-1) + ")"}, roleIDs...)
 			if _, err := sess.Exec(args...); err != nil {
 				return err
 			}
 		}
 		{
-			args := append([]any{"DELETE FROM " + s.quotedTable("builtin_role") + " WHERE role_id IN (?" + strings.Repeat(",?", len(roleIDs)-1) + ")"}, roleIDs...)
+			args := append([]any{"DELETE FROM builtin_role WHERE role_id IN (?" + strings.Repeat(",?", len(roleIDs)-1) + ")"}, roleIDs...)
 			if _, err := sess.Exec(args...); err != nil {
 				return err
 			}
 		}
 
-		args := append([]any{"DELETE FROM " + s.quotedTable("role") + " WHERE org_id = ? AND uid IN (?" + strings.Repeat(",?", len(uids)-1) + ")", accesscontrol.GlobalOrgID}, uids...)
+		args := append([]any{"DELETE FROM role WHERE org_id = ? AND uid IN (?" + strings.Repeat(",?", len(uids)-1) + ")", accesscontrol.GlobalOrgID}, uids...)
 		_, err := sess.Exec(args...)
 		return err
 	})
@@ -440,10 +424,6 @@ func EnsureBasicRolesExist(sess *db.Session, defs map[string]*accesscontrol.Role
 // It uses a row-constructor IN clause where supported (MySQL, Postgres, SQLite) and falls back
 // to a WHERE ... OR ... form for MSSQL.
 func DeleteRolePermissionTuples(sess *db.Session, dbType core.DbType, roleID int64, perms []accesscontrol.SeedPermission) error {
-	return deleteRolePermissionTuples(sess, dbType, "permission", roleID, perms)
-}
-
-func deleteRolePermissionTuples(sess *db.Session, dbType core.DbType, permissionTable string, roleID int64, perms []accesscontrol.SeedPermission) error {
 	if len(perms) == 0 {
 		return nil
 	}
@@ -459,7 +439,7 @@ func deleteRolePermissionTuples(sess *db.Session, dbType core.DbType, permission
 		}
 		_, err := sess.Exec(
 			append([]any{
-				"DELETE FROM " + permissionTable + " WHERE role_id = ? AND (" + strings.Join(where, " OR ") + ")",
+				"DELETE FROM permission WHERE role_id = ? AND (" + strings.Join(where, " OR ") + ")",
 			}, args...)...,
 		)
 		return err
@@ -470,7 +450,7 @@ func deleteRolePermissionTuples(sess *db.Session, dbType core.DbType, permission
 	for _, p := range perms {
 		args = append(args, p.Action, p.Scope)
 	}
-	sql := "DELETE FROM " + permissionTable + " WHERE role_id = ? AND (action, scope) IN (" +
+	sql := "DELETE FROM permission WHERE role_id = ? AND (action, scope) IN (" +
 		strings.Repeat("(?, ?),", len(perms)-1) + "(?, ?))"
 	_, err := sess.Exec(append([]any{sql}, args...)...)
 	return err
@@ -590,7 +570,10 @@ func (b *ossBasicRoleSeedBackend) Apply(_ context.Context, added, removed []acce
 
 func batch(count, size int, eachFn func(start, end int) error) error {
 	for i := 0; i < count; {
-		end := min(i+size, count)
+		end := i + size
+		if end > count {
+			end = count
+		}
 		if err := eachFn(i, end); err != nil {
 			return err
 		}

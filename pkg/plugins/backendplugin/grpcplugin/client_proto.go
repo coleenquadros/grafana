@@ -15,7 +15,6 @@ import (
 
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
-	"github.com/grafana/grafana/pkg/plugins/backendplugin/responsesize"
 	"github.com/grafana/grafana/pkg/plugins/log"
 )
 
@@ -53,10 +52,17 @@ type ProtoClientOpts struct {
 	ExecutablePath  string
 	ExecutableArgs  []string
 	Env             []string
+	ContainerMode   ContainerModeOpts
 	RunnerFunc      func(l hclog.Logger, cmd *exec.Cmd, tmpDir string) (runner.Runner, error)
 	SkipHostEnvVars bool
 	Logger          log.Logger
 	Tracer          trace.Tracer
+}
+
+type ContainerModeOpts struct {
+	Enabled bool
+	Image   string
+	Tag     string
 }
 
 func NewProtoClient(opts ProtoClientOpts) (ProtoClient, error) {
@@ -67,8 +73,13 @@ func NewProtoClient(opts ProtoClientOpts) (ProtoClient, error) {
 			executablePath:   opts.ExecutablePath,
 			executableArgs:   opts.ExecutableArgs,
 			versionedPlugins: pluginSet,
-			runnerFunc:       opts.RunnerFunc,
-			skipHostEnvVars:  opts.SkipHostEnvVars,
+			containerMode: containerModeOpts{
+				enabled: opts.ContainerMode.Enabled,
+				image:   opts.ContainerMode.Image,
+				tag:     opts.ContainerMode.Tag,
+			},
+			runnerFunc:      opts.RunnerFunc,
+			skipHostEnvVars: opts.SkipHostEnvVars,
 		},
 		opts.Logger,
 		opts.Tracer,
@@ -113,11 +124,7 @@ func (r *protoClient) QueryData(ctx context.Context, in *pluginv2.QueryDataReque
 	if !exists {
 		return nil, errClientNotAvailable
 	}
-	resp, err := c.DataClient.QueryData(ctx, in, opts...)
-	if err == nil {
-		responsesize.FromContext(ctx).AddQueryDataResponse(resp)
-	}
-	return resp, err
+	return c.DataClient.QueryData(ctx, in, opts...)
 }
 
 func (r *protoClient) QueryChunkedData(ctx context.Context, in *pluginv2.QueryChunkedDataRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[pluginv2.QueryChunkedDataResponse], error) {

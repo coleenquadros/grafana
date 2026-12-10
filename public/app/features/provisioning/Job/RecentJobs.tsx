@@ -1,24 +1,15 @@
 import { useMemo, useRef } from 'react';
 
 import { intervalToAbbreviatedDurationString, type TraceKeyValuePair } from '@grafana/data';
-import { selectors } from '@grafana/e2e-selectors';
 import { t, Trans } from '@grafana/i18n';
 import { Badge, Box, Card, InteractiveTable, Spinner, Stack, Text } from '@grafana/ui';
 import { getErrorMessage } from 'app/api/clients/provisioning/utils/httpUtils';
 import { type Job, type Repository } from 'app/api/clients/provisioning/v0alpha1';
 import KeyValuesTable from 'app/features/explore/TraceView/components/TraceTimelineViewer/SpanDetail/KeyValuesTable';
 
-import {
-  AnnoKeyProvisioningAuthor,
-  AnnoKeyProvisioningAuthorEmail,
-  AnnoKeyProvisioningAuthorId,
-  AnnoKeyProvisioningAuthorOrigin,
-} from '../../apiserver/types';
 import { ProvisioningAlert } from '../Shared/ProvisioningAlert';
-import { type RepoType } from '../Wizard/types';
 import { useRepositoryAllJobs } from '../hooks/useRepositoryAllJobs';
 import { getStatusColor } from '../utils/repositoryStatus';
-import { getRepositoryTypeConfig } from '../utils/repositoryTypes';
 import { formatTimestamp } from '../utils/time';
 
 import { JobAlerts } from './JobAlerts';
@@ -72,25 +63,6 @@ const getJobColumns = () => [
     cell: ({ row: { original: job } }: JobCell) => job.spec?.action,
   },
   {
-    id: 'author',
-    header: t('provisioning.recent-jobs.column-author', 'Author'),
-    cell: ({ row: { original: job } }: JobCell) => {
-      const annotations = job.metadata?.annotations;
-      return annotations?.[AnnoKeyProvisioningAuthor] || annotations?.[AnnoKeyProvisioningAuthorEmail];
-    },
-  },
-  {
-    id: 'origin',
-    header: t('provisioning.recent-jobs.column-origin', 'Origin'),
-    cell: ({ row: { original: job } }: JobCell) => {
-      const origin = job.metadata?.annotations?.[AnnoKeyProvisioningAuthorOrigin];
-      if (!origin) {
-        return t('provisioning.recent-jobs.origin-unknown', 'Unknown');
-      }
-      return originLabel(origin);
-    },
-  },
-  {
     id: 'started',
     header: t('provisioning.recent-jobs.column-started', 'Started'),
     cell: ({ row: { original: job } }: JobCell) => formatTimestamp(job.status?.started),
@@ -134,18 +106,6 @@ function ExpandedRow({ row }: ExpandedRowProps) {
       pull: spec.pull,
       push: spec.push,
     };
-    const annotations = row.metadata?.annotations;
-    for (const [key, anno] of [
-      ['author', AnnoKeyProvisioningAuthor],
-      ['authorEmail', AnnoKeyProvisioningAuthorEmail],
-      ['authorId', AnnoKeyProvisioningAuthorId],
-      ['authorOrigin', AnnoKeyProvisioningAuthorOrigin],
-    ]) {
-      const value = annotations?.[anno];
-      if (value) {
-        v.push({ key, value });
-      }
-    }
     const def = actionOptions[action];
     if (!def) {
       return v;
@@ -154,7 +114,7 @@ function ExpandedRow({ row }: ExpandedRowProps) {
       v.push({ key, value });
     }
     return v;
-  }, [row.spec, row.metadata?.annotations]);
+  }, [row.spec]);
 
   if (!hasSummary && !hasErrors && !hasWarnings && !hasSpec) {
     return null;
@@ -183,13 +143,6 @@ function ExpandedRow({ row }: ExpandedRowProps) {
       </Stack>
     </Box>
   );
-}
-
-const REPO_TYPES: RepoType[] = ['local', 'git', 'github', 'githubEnterprise', 'gitlab', 'bitbucket'];
-
-function originLabel(origin: string): string {
-  const repoType = REPO_TYPES.find((type) => type === origin);
-  return (repoType ? getRepositoryTypeConfig(repoType)?.label : undefined) ?? origin;
 }
 
 function EmptyState() {
@@ -262,7 +215,7 @@ export function RecentJobs({ repo }: Props) {
   };
 
   return (
-    <Card noMargin data-testid={selectors.pages.Provisioning.RepositoryOverview.jobsCard}>
+    <Card noMargin>
       <Card.Heading>
         <Trans i18nKey="provisioning.recent-jobs.jobs">Jobs</Trans>
       </Card.Heading>

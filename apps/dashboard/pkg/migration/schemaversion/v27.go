@@ -108,10 +108,11 @@ func removeRepeatedPanels(panels []interface{}) []interface{} {
 			continue
 		}
 
-		// Skip panels with repeatPanelId or repeatByRow. Match the frontend's
-		// truthy check: a falsy-but-present value (e.g. repeatByRow:false,
-		// repeatPanelId:0) must NOT drop the panel.
-		if IsTruthy(p["repeatPanelId"]) || IsTruthy(p["repeatByRow"]) {
+		// Skip panels with repeatPanelId or repeatByRow
+		if _, hasRepeatPanelId := p["repeatPanelId"]; hasRepeatPanelId {
+			continue
+		}
+		if _, hasRepeatByRow := p["repeatByRow"]; hasRepeatByRow {
 			continue
 		}
 
@@ -121,7 +122,7 @@ func removeRepeatedPanels(panels []interface{}) []interface{} {
 				filteredNestedPanels := []interface{}{}
 				for _, nestedPanel := range nestedPanels {
 					if np, ok := nestedPanel.(map[string]interface{}); ok {
-						if !IsTruthy(np["repeatPanelId"]) {
+						if _, hasRepeatPanelId := np["repeatPanelId"]; !hasRepeatPanelId {
 							filteredNestedPanels = append(filteredNestedPanels, nestedPanel)
 						}
 					}

@@ -14,7 +14,7 @@ type TSTypesJenny struct {
 	ApplyFuncs []ApplyFunc
 }
 
-var _ codejen.OneToOne[SchemaForGen] = (*TSTypesJenny)(nil)
+var _ codejen.OneToOne[SchemaForGen] = &TSTypesJenny{}
 
 func (j TSTypesJenny) JennyName() string {
 	return "TSTypesJenny"

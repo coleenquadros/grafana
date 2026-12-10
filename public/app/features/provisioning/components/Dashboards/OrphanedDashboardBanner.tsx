@@ -1,16 +1,9 @@
-import { lazy, Suspense } from 'react';
-
 import { config } from '@grafana/runtime';
 import { ManagerKind } from 'app/features/apiserver/types';
 import { type DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
 
 import { RepoViewStatus, useGetResourceRepositoryView } from '../../hooks/useGetResourceRepositoryView';
-
-const OrphanedResourceBanner = lazy(() =>
-  import(/* webpackChunkName: "orphaned-resource-banner" */ '../Shared/OrphanedResourceBanner').then((m) => ({
-    default: m.OrphanedResourceBanner,
-  }))
-);
+import { OrphanedResourceBanner } from '../Shared/OrphanedResourceBanner';
 
 interface Props {
   dashboard: DashboardScene;
@@ -25,7 +18,7 @@ export function OrphanedDashboardBanner({ dashboard }: Props) {
   const kind = dashboard.getManagerKind();
   const name = dashboard.getManagerIdentity();
 
-  const shouldSkip = !config.provisioningEnabled || kind !== ManagerKind.Repo || !name;
+  const shouldSkip = !config.featureToggles.provisioning || kind !== ManagerKind.Repo || !name;
 
   const { status } = useGetResourceRepositoryView({
     name: shouldSkip ? undefined : name,
@@ -36,9 +29,5 @@ export function OrphanedDashboardBanner({ dashboard }: Props) {
     return null;
   }
 
-  return (
-    <Suspense fallback={null}>
-      <OrphanedResourceBanner repositoryName={name!} />
-    </Suspense>
-  );
+  return <OrphanedResourceBanner repositoryName={name!} />;
 }

@@ -133,7 +133,8 @@ function StateVisualization({ ruleUID, timeRange, labels }: StateVisualizationPr
   } = useGetRuleHistoryQuery(
     {
       ruleUid: ruleUID,
-      timeRange: { from: timeRange.from, to: timeRange.to },
+      from: timeRange.from.unix(),
+      to: timeRange.to.unix(),
       limit: LIMIT_EVENTS,
     },
     {

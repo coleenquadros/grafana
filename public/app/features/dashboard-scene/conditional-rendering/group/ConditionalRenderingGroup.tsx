@@ -12,8 +12,7 @@ import {
 import { type ConditionalRenderingGroupKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { Stack } from '@grafana/ui';
 
-import { edit } from '../../actions/utils/edit';
-import { ConditionalRenderingChangedEvent } from '../../sidebar/events';
+import { ConditionalRenderingChangedEvent, dashboardEditActions } from '../../edit-pane/shared';
 import { getUserDefinedVariables, useUserDefinedVariables } from '../../utils/variables';
 import { ConditionalRenderingData } from '../conditions/ConditionalRenderingData';
 import { ConditionalRenderingTimeRangeSize } from '../conditions/ConditionalRenderingTimeRangeSize';
@@ -218,8 +217,7 @@ function ConditionalRenderingGroupRenderer({ model }: SceneComponentProps<Condit
         objectType={objectType}
         value={visibility}
         onChange={(value) => {
-          edit({
-            meta: { actionId: 'conditional-rendering.changeVisibility' },
+          dashboardEditActions.edit({
             description: t('dashboard.conditional-rendering.conditions.group.visibility.label', '{{type}} visibility', {
               type: getTranslatedObjectType(objectType),
             }),
@@ -233,8 +231,7 @@ function ConditionalRenderingGroupRenderer({ model }: SceneComponentProps<Condit
         <ConditionalRenderingGroupCondition
           value={condition}
           onChange={(value) => {
-            edit({
-              meta: { actionId: 'conditional-rendering.changeMatch' },
+            dashboardEditActions.edit({
               description: t('dashboard.conditional-rendering.conditions.group.condition.label', 'Match rules'),
               source: model,
               perform: () => model.changeCondition(value),
@@ -250,8 +247,7 @@ function ConditionalRenderingGroupRenderer({ model }: SceneComponentProps<Condit
         onAdd={({ value, label }) => {
           const condition = model.createCondition(value!);
 
-          edit({
-            meta: { actionId: 'conditional-rendering.addRule' },
+          dashboardEditActions.edit({
             description: t('dashboard.edit-actions.add-conditional-rule', 'Add {{ruleDescription}} rule', {
               ruleDescription: lowerCase(label),
             }),

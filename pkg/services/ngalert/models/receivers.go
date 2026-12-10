@@ -425,7 +425,14 @@ func ValidateIntegration(ctx context.Context, integration models.IntegrationConf
 	if integration.Settings == nil {
 		return fmt.Errorf("settings should not be empty")
 	}
-	return alertingNotify.ValidateIntegrationConfig(ctx, &integration, alertingNotify.DecodeSecretsFromBase64, decryptFunc)
+
+	_, err := alertingNotify.BuildReceiverConfiguration(ctx, models.ReceiverConfig{
+		Integrations: []*models.IntegrationConfig{&integration},
+	}, alertingNotify.DecodeSecretsFromBase64, decryptFunc)
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
 type EncryptFn = func(string) (string, error)

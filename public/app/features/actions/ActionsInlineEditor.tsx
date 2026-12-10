@@ -1,11 +1,7 @@
-import { lazy, Suspense } from 'react';
-
 import { type Action, defaultActionConfig, type VariableSuggestion } from '@grafana/data';
-import { DataLinksInlineEditorBase, type DataLinksInlineEditorBaseProps, Spinner } from '@grafana/ui';
+import { DataLinksInlineEditorBase, type DataLinksInlineEditorBaseProps } from '@grafana/ui';
 
-const ActionEditorModalContent = lazy(() =>
-  import('./ActionEditorModalContent').then((module) => ({ default: module.ActionEditorModalContent }))
-);
+import { ActionEditorModalContent } from './ActionEditorModalContent';
 
 type DataLinksInlineEditorProps = Omit<DataLinksInlineEditorBaseProps<Action>, 'children' | 'type' | 'items'> & {
   actions: Action[];
@@ -21,17 +17,15 @@ export const ActionsInlineEditor = ({
 }: DataLinksInlineEditorProps) => (
   <DataLinksInlineEditorBase<Action> type="action" items={actions} data-testid="actions-inline" {...rest}>
     {(item, index, onSave, onCancel) => (
-      <Suspense fallback={<Spinner />}>
-        <ActionEditorModalContent
-          index={index}
-          action={item ?? defaultActionConfig}
-          data={rest.data}
-          onSave={onSave}
-          onCancel={onCancel}
-          getSuggestions={getSuggestions}
-          showOneClick={showOneClick}
-        />
-      </Suspense>
+      <ActionEditorModalContent
+        index={index}
+        action={item ?? defaultActionConfig}
+        data={rest.data}
+        onSave={onSave}
+        onCancel={onCancel}
+        getSuggestions={getSuggestions}
+        showOneClick={showOneClick}
+      />
     )}
   </DataLinksInlineEditorBase>
 );

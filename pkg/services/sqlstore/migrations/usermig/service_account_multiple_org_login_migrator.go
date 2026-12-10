@@ -18,7 +18,7 @@ func AddServiceAccountsAllowSameLoginCrossOrgs(mg *migrator.Migrator) {
 	mg.AddMigration(AllowSameLoginCrossOrgs, &ServiceAccountsSameLoginCrossOrgs{})
 }
 
-var _ migrator.CodeMigration = (*ServiceAccountsSameLoginCrossOrgs)(nil)
+var _ migrator.CodeMigration = new(ServiceAccountsSameLoginCrossOrgs)
 
 type ServiceAccountsSameLoginCrossOrgs struct {
 	sess    *xorm.Session

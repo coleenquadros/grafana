@@ -1,6 +1,14 @@
 import { render, screen } from '@testing-library/react';
 
-import { createDataFrame, createTheme, DataFrameType, FieldType, getDisplayProcessor } from '@grafana/data';
+import {
+  createDataFrame,
+  createTheme,
+  DataFrameType,
+  FieldType,
+  getDefaultTimeRange,
+  getDisplayProcessor,
+  LoadingState,
+} from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { HeatmapCellLayout, TooltipDisplayMode } from '@grafana/schema';
 
@@ -170,6 +178,8 @@ describe('HeatmapTooltip', () => {
     seriesIdx: 1,
     dataRef: { current: createMinimalHeatmapData() },
     isPinned: false,
+    dismiss: jest.fn(),
+    panelData: { state: LoadingState.Done, series: [], timeRange: getDefaultTimeRange() },
     replaceVariables: (v: string) => v,
   };
 
@@ -362,6 +372,15 @@ describe('HeatmapTooltip', () => {
 
       const canvas = document.querySelector('canvas');
       expect(canvas).not.toBeInTheDocument();
+    });
+  });
+
+  describe('showColorScale', () => {
+    it('renders ColorScale when showColorScale is true', () => {
+      render(<HeatmapTooltip {...defaultProps} showColorScale={true} />);
+
+      expect(screen.getByTestId(selectors.components.Panels.Visualization.Tooltip.Wrapper)).toBeVisible();
+      expect(screen.getByText('count')).toBeVisible();
     });
   });
 

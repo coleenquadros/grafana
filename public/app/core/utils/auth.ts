@@ -12,14 +12,6 @@ export function getSessionExpiry() {
   return parseInt(expiresStr, 10);
 }
 
-function hasSessionExpiry() {
+export function hasSessionExpiry() {
   return document.cookie.split('; ').findIndex((row) => row.startsWith('grafana_session_expiry=')) > -1;
-}
-
-export function canRotateSessionToken(authenticatedBy?: string) {
-  return authenticatedBy !== 'jwt' && authenticatedBy !== 'extendedjwt';
-}
-
-export function hasRotatableSession(authenticatedBy?: string) {
-  return hasSessionExpiry() && canRotateSessionToken(authenticatedBy);
 }

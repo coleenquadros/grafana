@@ -2,7 +2,6 @@ package usagestats
 
 import (
 	"context"
-	"maps"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -23,7 +22,9 @@ func (usm *UsageStatsMock) GetUsageReport(ctx context.Context) (Report, error) {
 		fnMetrics, err := fn(ctx)
 		require.NoError(usm.T, err)
 
-		maps.Copy(all, fnMetrics)
+		for name, value := range fnMetrics {
+			all[name] = value
+		}
 	}
 	return Report{Metrics: all}, nil
 }

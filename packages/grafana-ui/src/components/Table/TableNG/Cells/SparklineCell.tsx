@@ -72,7 +72,6 @@ export const SparklineCell = (props: SparklineCellProps) => {
 
   const config: FieldConfig<GraphFieldConfig> = {
     color: field.config.color,
-    thresholds: field.config.thresholds,
     custom: {
       ...defaultSparklineCellConfig,
       ...cellOptions,
@@ -97,14 +96,7 @@ export const SparklineCell = (props: SparklineCellProps) => {
   return (
     <MaybeWrapWithLink field={field} rowIdx={rowIdx}>
       {valueElement}
-      <Sparkline
-        width={width - valueWidth}
-        height={25}
-        sparkline={sparkline}
-        config={config}
-        theme={theme}
-        showTooltip={cellOptions.showTooltip}
-      />
+      <Sparkline width={width - valueWidth} height={25} sparkline={sparkline} config={config} theme={theme} />
     </MaybeWrapWithLink>
   );
 };

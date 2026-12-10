@@ -30,7 +30,7 @@ type TracePageSearchBarProps = {
   setShowSpanFilterMatchesOnly: (showMatchesOnly: boolean) => void;
   focusedSpanIndexForSearch: number;
   setFocusedSpanIndexForSearch: Dispatch<SetStateAction<number>>;
-  setFocusedSpanIdForSearch: (spanID: string) => void;
+  setFocusedSpanIdForSearch: Dispatch<SetStateAction<string>>;
   datasourceType: string;
   showSpanFilters: boolean;
 };

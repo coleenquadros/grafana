@@ -1,9 +1,7 @@
 package validation
 
 import (
-	"slices"
-	"uuid"
-
+	"github.com/google/uuid"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/gtime"
 	"github.com/grafana/grafana/pkg/services/publicdashboards/internal/models"
 	"github.com/grafana/grafana/pkg/util"
@@ -56,5 +54,10 @@ func IsValidShortUID(uid string) bool {
 }
 
 func IsValidShareType(shareType models.ShareType) bool {
-	return slices.Contains(models.ValidShareTypes, shareType)
+	for _, t := range models.ValidShareTypes {
+		if t == shareType {
+			return true
+		}
+	}
+	return false
 }

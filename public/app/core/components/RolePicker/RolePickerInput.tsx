@@ -156,7 +156,7 @@ const getRolePickerInputStyles = (
       css({
         minWidth: width || ROLE_PICKER_WIDTH + 'px',
         width: width,
-        minHeight: theme.spacing(theme.components.height.md),
+        minHeight: '32px',
         maxHeight: '200px',
         overflow: 'scroll',
         overflowX: 'hidden',
@@ -184,7 +184,6 @@ const getRolePickerInputStyles = (
         maxWidth: '120px',
         border: 'none',
         cursor: focused ? 'default' : 'pointer',
-        minHeight: `calc(${theme.spacing(theme.components.height.md)} - 2px)`,
       })
     ),
     suffix: styles.suffix,

@@ -11,13 +11,13 @@ import (
 // Interface provides access to all the informers in this group version.
 type Interface interface {
 	// Connections returns a ConnectionInformer.
-	Connections() TypedConnectionInformer
+	Connections() ConnectionInformer
 	// HistoricJobs returns a HistoricJobInformer.
-	HistoricJobs() TypedHistoricJobInformer
+	HistoricJobs() HistoricJobInformer
 	// Jobs returns a JobInformer.
-	Jobs() TypedJobInformer
+	Jobs() JobInformer
 	// Repositories returns a RepositoryInformer.
-	Repositories() TypedRepositoryInformer
+	Repositories() RepositoryInformer
 }
 
 type version struct {
@@ -31,22 +31,22 @@ func New(f internalinterfaces.SharedInformerFactory, namespace string, tweakList
 	return &version{factory: f, namespace: namespace, tweakListOptions: tweakListOptions}
 }
 
-// Connections returns a TypedConnectionInformer.
-func (v *version) Connections() TypedConnectionInformer {
+// Connections returns a ConnectionInformer.
+func (v *version) Connections() ConnectionInformer {
 	return &connectionInformer{factory: v.factory, namespace: v.namespace, tweakListOptions: v.tweakListOptions}
 }
 
-// HistoricJobs returns a TypedHistoricJobInformer.
-func (v *version) HistoricJobs() TypedHistoricJobInformer {
+// HistoricJobs returns a HistoricJobInformer.
+func (v *version) HistoricJobs() HistoricJobInformer {
 	return &historicJobInformer{factory: v.factory, namespace: v.namespace, tweakListOptions: v.tweakListOptions}
 }
 
-// Jobs returns a TypedJobInformer.
-func (v *version) Jobs() TypedJobInformer {
+// Jobs returns a JobInformer.
+func (v *version) Jobs() JobInformer {
 	return &jobInformer{factory: v.factory, namespace: v.namespace, tweakListOptions: v.tweakListOptions}
 }
 
-// Repositories returns a TypedRepositoryInformer.
-func (v *version) Repositories() TypedRepositoryInformer {
+// Repositories returns a RepositoryInformer.
+func (v *version) Repositories() RepositoryInformer {
 	return &repositoryInformer{factory: v.factory, namespace: v.namespace, tweakListOptions: v.tweakListOptions}
 }

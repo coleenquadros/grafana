@@ -1,7 +1,7 @@
 import { defaults, each, sortBy } from 'lodash';
 
-import { type DataSourceRef, VariableRefresh } from '@grafana/data';
-import { getDataSourceInstance, getDataSourceInstanceSettings } from '@grafana/runtime';
+import { type DataSourceRef, type VariableOption, VariableRefresh } from '@grafana/data';
+import { getDataSourceSrv } from '@grafana/runtime';
 import { getPanelPluginMeta } from '@grafana/runtime/internal';
 import { type Panel } from '@grafana/schema';
 import {
@@ -19,10 +19,8 @@ import { notifyApp } from 'app/core/reducers/appNotification';
 import { buildPanelKind } from 'app/features/dashboard/api/ResponseTransformers';
 import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 import { type PanelModel, type GridPos } from 'app/features/dashboard/state/PanelModel';
-import { visitDashboardLayoutSections } from 'app/features/dashboard/utils/visitDashboardLayoutSections';
 import { getLibraryPanel } from 'app/features/library-panels/state/api';
 import { variableRegexExec } from 'app/features/variables/utils';
-import { SHARED_DASHBOARD_QUERY } from 'app/plugins/datasource/dashboard/constants';
 import { dispatch } from 'app/store/store';
 
 import { isPanelModelLibraryPanel } from '../../../library-panels/guard';
@@ -122,7 +120,7 @@ export async function makeExportableV1(dashboard: DashboardModel) {
 
   const datasourceVariableRefNameMap: { [key: string]: string } = {};
 
-  const templateizeDatasourceUsage = async (obj: any, fallback?: DataSourceRef) => {
+  const templateizeDatasourceUsage = (obj: any, fallback?: DataSourceRef) => {
     if (obj.datasource === undefined) {
       obj.datasource = fallback;
       return;
@@ -149,52 +147,54 @@ export async function makeExportableV1(dashboard: DashboardModel) {
       }
     }
 
-    const ds = await getDataSourceInstance(datasource);
+    return getDataSourceSrv()
+      .get(datasource)
+      .then((ds) => {
+        if (ds.meta?.builtIn) {
+          return;
+        }
 
-    if (ds.meta?.builtIn) {
-      return;
-    }
+        // add data source type to require list
+        requires['datasource' + ds.meta?.id] = {
+          type: 'datasource',
+          id: ds.meta.id,
+          name: ds.meta.name,
+          version: ds.meta.info.version || '1.0.0',
+        };
 
-    // add data source type to require list
-    requires['datasource' + ds.meta?.id] = {
-      type: 'datasource',
-      id: ds.meta.id,
-      name: ds.meta.name,
-      version: ds.meta.info.version || '1.0.0',
-    };
+        const libraryPanel = obj.libraryPanel;
+        const libraryPanelSuffix = !!libraryPanel ? '-for-library-panel' : '';
+        let refName = 'DS_' + ds.name.replace(' ', '_').toUpperCase() + libraryPanelSuffix.toUpperCase();
+        const templatedUid = '${' + refName + '}';
 
-    const libraryPanel = obj.libraryPanel;
-    const libraryPanelSuffix = !!libraryPanel ? '-for-library-panel' : '';
-    let refName = 'DS_' + ds.name.replace(' ', '_').toUpperCase() + libraryPanelSuffix.toUpperCase();
-    const templatedUid = '${' + refName + '}';
+        datasources[refName] = {
+          name: refName,
+          label: ds.name,
+          description: '',
+          type: 'datasource',
+          pluginId: ds.meta?.id,
+          pluginName: ds.meta?.name,
+          usage: datasources[refName]?.usage,
+        };
 
-    datasources[refName] = {
-      name: refName,
-      label: ds.name,
-      description: '',
-      type: 'datasource',
-      pluginId: ds.meta?.id,
-      pluginName: ds.meta?.name,
-      usage: datasources[refName]?.usage,
-    };
+        if (!!libraryPanel) {
+          const libPanels = datasources[refName]?.usage?.libraryPanels || [];
+          libPanels.push({ name: libraryPanel.name, uid: libraryPanel.uid });
 
-    if (!!libraryPanel) {
-      const libPanels = datasources[refName]?.usage?.libraryPanels || [];
-      libPanels.push({ name: libraryPanel.name, uid: libraryPanel.uid });
+          datasources[refName].usage = {
+            libraryPanels: libPanels,
+          };
+        }
 
-      datasources[refName].usage = {
-        libraryPanels: libPanels,
-      };
-    }
+        // if panel or query is relying on a datasource variable
+        // skip templating datasource uid but save the reference so we can set datasource variable's current prop
+        if (datasourceVariable && varName) {
+          datasourceVariableRefNameMap[varName] = '${' + refName + '}';
+          return;
+        }
 
-    // if panel or query is relying on a datasource variable
-    // skip templating datasource uid but save the reference so we can set datasource variable's current prop
-    if (datasourceVariable && varName) {
-      datasourceVariableRefNameMap[varName] = '${' + refName + '}';
-      return;
-    }
-
-    obj.datasource = { type: ds.meta.id, uid: templatedUid };
+        obj.datasource = { type: ds.meta.id, uid: templatedUid };
+      });
   };
 
   const processPanel = async (panel: PanelModel) => {
@@ -255,7 +255,7 @@ export async function makeExportableV1(dashboard: DashboardModel) {
       if (variable.type === 'query') {
         await templateizeDatasourceUsage(variable);
         variable.options = [];
-        variable.current = {};
+        variable.current = {} as unknown as VariableOption;
         variable.refresh =
           variable.refresh !== VariableRefresh.never ? variable.refresh : VariableRefresh.onDashboardLoad;
       } else if (variable.type === 'datasource') {
@@ -357,7 +357,9 @@ export async function makeExportableV1(dashboard: DashboardModel) {
     return newObj;
   } catch (err) {
     console.error('Export failed:', err);
-    return toExportableError(err);
+    return {
+      error: err,
+    };
   }
 }
 
@@ -423,83 +425,32 @@ async function convertLibraryPanelToInlinePanel(libraryPanelElement: LibraryPane
 export async function makeExportableV2(dashboard: DashboardV2Spec, isSharingExternally = false) {
   const dataQueryLabels: { [key: string]: Map<string, number> } = {};
 
-  // Collect datasource variables from dashboard-level and section (row/tab) scopes
-  // so panel/query refs to section DS vars are not incorrectly templateized, and so
-  // we can still attach export labels for import pickers (mirrors V1).
-  const datasourceVariablesByName = new Map<string, { currentUid?: string }>();
-  const rememberDatasourceVariable = (variable: DashboardV2Spec['variables'][number]) => {
-    if (variable.kind !== 'DatasourceVariable') {
-      return;
-    }
-    const currentValue = variable.spec.current?.value;
-    const currentUid =
-      typeof currentValue === 'string' && currentValue && !currentValue.startsWith('$') ? currentValue : undefined;
-    datasourceVariablesByName.set(variable.spec.name, { currentUid });
-  };
-  for (const variable of dashboard.variables) {
-    rememberDatasourceVariable(variable);
-  }
-  visitDashboardLayoutSections(dashboard.layout, (variables) => {
-    for (const variable of variables) {
-      rememberDatasourceVariable(variable);
-    }
-  });
+  // get all datasource variables
+  const datasourceVariables = dashboard.variables.filter((v) => v.kind === 'DatasourceVariable');
 
-  const getDatasourceVariableName = (datasourceUid: string): string | undefined => {
-    if (!datasourceUid.startsWith('$')) {
-      return undefined;
-    }
-    return datasourceUid.startsWith('${') && datasourceUid.endsWith('}')
-      ? datasourceUid.slice(2, -1)
-      : datasourceUid.slice(1);
-  };
-
-  const isReferencingDsTemplateVariable = (datasourceUid: string) => {
-    const varName = getDatasourceVariableName(datasourceUid);
-    return varName !== undefined && datasourceVariablesByName.has(varName);
-  };
-
-  const attachExportLabels = async (
-    group: string,
-    datasourceUid: string,
-    existingLabels: DataQueryKind['labels'] | AdhocVariableKind['labels']
-  ) => {
-    // For $dsVar refs, prefer the variable's current UID so the import picker can
-    // show the original datasource name — same idea as V1's datasourceVariableRefNameMap.
-    const varName = getDatasourceVariableName(datasourceUid);
-    const resolvedUid = (varName ? datasourceVariablesByName.get(varName)?.currentUid : undefined) ?? datasourceUid;
-    const datasourceName = await getDatasourceDisplayName(resolvedUid);
-
-    return {
-      ...(existingLabels ?? {}),
-      [ExportLabel]: getLabel(group, resolvedUid),
-      ...(datasourceName ? { [ExportDatasourceName]: datasourceName } : {}),
-    };
-  };
-
-  const processDataQueryKind = async (dataQueryKind: DataQueryKind) => {
+  const processDataQueryKind = (dataQueryKind: DataQueryKind) => {
     if (!dataQueryKind.datasource?.name) {
       return;
     }
 
     const datasourceUid = dataQueryKind.datasource.name;
 
-    // Dashboard queries reference another panel, so their shared UID must survive export without remapping.
-    if (datasourceUid === SHARED_DASHBOARD_QUERY) {
-      return;
-    }
-
     if (isReferencingDsTemplateVariable(datasourceUid)) {
-      // Keep $var on the query, but label it so external import can prompt for this DS type.
-      dataQueryKind.labels = await attachExportLabels(dataQueryKind.group, datasourceUid, dataQueryKind.labels);
       return;
     }
 
-    dataQueryKind.labels = await attachExportLabels(dataQueryKind.group, datasourceUid, dataQueryKind.labels);
+    const datasourceName = getDatasourceDisplayName(datasourceUid);
+
+    dataQueryKind.labels = {
+      ...(dataQueryKind.labels ?? {}),
+      [ExportLabel]: getLabel(dataQueryKind.group, datasourceUid),
+      ...(datasourceName ? { [ExportDatasourceName]: datasourceName } : {}),
+    };
+
     dataQueryKind.datasource = undefined;
   };
 
-  const processAdHocAndGroupByVariables = async (variable: AdhocVariableKind | GroupByVariableKind) => {
+  const processAdHocAndGroupByVariables = (variable: AdhocVariableKind | GroupByVariableKind) => {
     const datasourceUid = variable.datasource?.name;
 
     if (!datasourceUid) {
@@ -507,16 +458,34 @@ export async function makeExportableV2(dashboard: DashboardV2Spec, isSharingExte
     }
 
     if (isReferencingDsTemplateVariable(datasourceUid)) {
-      variable.labels = await attachExportLabels(variable.group, datasourceUid, variable.labels);
       return;
     }
 
-    variable.labels = await attachExportLabels(variable.group, datasourceUid, variable.labels);
+    const datasourceName = getDatasourceDisplayName(datasourceUid);
+
+    variable.labels = {
+      ...(variable.labels ?? {}),
+      [ExportLabel]: getLabel(variable.group, datasourceUid),
+      ...(datasourceName ? { [ExportDatasourceName]: datasourceName } : {}),
+    };
     variable.datasource = undefined;
   };
 
-  const getDatasourceDisplayName = async (datasourceUid: string): Promise<string | undefined> => {
-    const settings = await getDataSourceInstanceSettings(datasourceUid);
+  const isReferencingDsTemplateVariable = (datasourceUid: string) => {
+    if (datasourceUid.startsWith('$')) {
+      const varName =
+        datasourceUid.startsWith('${') && datasourceUid.endsWith('}')
+          ? datasourceUid.slice(2, -1)
+          : datasourceUid.slice(1);
+
+      return !!datasourceVariables.find((v) => v.spec.name === varName);
+    }
+
+    return false;
+  };
+
+  const getDatasourceDisplayName = (datasourceUid: string): string | undefined => {
+    const settings = getDataSourceSrv().getInstanceSettings(datasourceUid);
     if (!settings || settings.meta?.builtIn) {
       return undefined;
     }
@@ -539,29 +508,11 @@ export async function makeExportableV2(dashboard: DashboardV2Spec, isSharingExte
     return `${datasourceGroup}-${index}`;
   };
 
-  const processPanel = async (panel: PanelKind) => {
+  const processPanel = (panel: PanelKind) => {
     if (panel.spec.data.spec.queries) {
       for (const query of panel.spec.data.spec.queries) {
-        await processDataQueryKind(query.spec.query);
+        processDataQueryKind(query.spec.query);
       }
-    }
-  };
-
-  const processVariable = async (variable: DashboardV2Spec['variables'][number]) => {
-    if (variable.kind === 'QueryVariable') {
-      await processDataQueryKind(variable.spec.query);
-      variable.spec.options = [];
-      variable.spec.current = {
-        text: '',
-        value: '',
-      };
-    } else if (variable.kind === 'DatasourceVariable') {
-      variable.spec.current = {
-        text: '',
-        value: '',
-      };
-    } else if (variable.kind === 'AdhocVariable' || variable.kind === 'GroupByVariable') {
-      await processAdHocAndGroupByVariables(variable);
     }
   };
 
@@ -571,13 +522,13 @@ export async function makeExportableV2(dashboard: DashboardV2Spec, isSharingExte
     // process elements
     for (const [key, element] of Object.entries(elements)) {
       if (element.kind === 'Panel') {
-        await processPanel(element);
+        processPanel(element);
       } else if (element.kind === 'LibraryPanel') {
         if (isSharingExternally) {
           // Convert library panel to inline panel for external sharing
           const inlinePanel = await convertLibraryPanelToInlinePanel(element);
           // Apply datasource templating to the converted panel
-          await processPanel(inlinePanel);
+          processPanel(inlinePanel);
           // Replace the library panel with the inline panel
           elements[key] = inlinePanel;
         }
@@ -585,32 +536,35 @@ export async function makeExportableV2(dashboard: DashboardV2Spec, isSharingExte
       }
     }
 
-    // process dashboard-level and section (row/tab) template variables
+    // process template variables
     for (const variable of dashboard.variables) {
-      await processVariable(variable);
-    }
-    const sectionVariables: DashboardV2Spec['variables'] = [];
-    visitDashboardLayoutSections(dashboard.layout, (variables) => {
-      sectionVariables.push(...variables);
-    });
-    for (const variable of sectionVariables) {
-      await processVariable(variable);
+      if (variable.kind === 'QueryVariable') {
+        processDataQueryKind(variable.spec.query);
+        variable.spec.options = [];
+        variable.spec.current = {
+          text: '',
+          value: '',
+        };
+      } else if (variable.kind === 'DatasourceVariable') {
+        variable.spec.current = {
+          text: '',
+          value: '',
+        };
+      } else if (variable.kind === 'AdhocVariable' || variable.kind === 'GroupByVariable') {
+        processAdHocAndGroupByVariables(variable);
+      }
     }
 
     // process annotations vars
     for (const annotation of dashboard.annotations) {
-      await processDataQueryKind(annotation.spec.query);
+      processDataQueryKind(annotation.spec.query);
     }
 
     return dashboard;
   } catch (err) {
     console.error('Export failed:', err);
-    return toExportableError(err);
+    return {
+      error: err,
+    };
   }
-}
-
-function toExportableError(err: unknown): { error: { message: string } } {
-  return {
-    error: { message: err instanceof Error ? err.message : String(err) },
-  };
 }

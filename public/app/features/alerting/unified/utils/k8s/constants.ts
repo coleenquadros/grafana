@@ -1,5 +1,3 @@
-import { USER_DEFINED_TREE_NAME } from '@grafana/alerting';
-
 /**
  * Name of the custom annotation label used in k8s APIs for us to discern if a given entity was provisioned
  * @deprecated Use {@link K8sAnnotations.Provenance} instead
@@ -30,11 +28,9 @@ export enum K8sAnnotations {
 }
 
 /**
- * Name the K8S API uses for the root route in notification policies and the name the frontend SENDS.
- * Single-sourced from @grafana/alerting so the emitted value can never diverge. Read-side recognition of
- * the `default` alias is handled by isDefaultRoutingTreeName, not by this constant.
+ * Special name that the K8S API expects to see/user for the root route in notification policies
  */
-export const ROOT_ROUTE_NAME = USER_DEFINED_TREE_NAME;
+export const ROOT_ROUTE_NAME = 'user-defined';
 
 /** Resource type identifier for notification policy routes, used with the permissions API */
 export const ROUTES_RESOURCE_TYPE = 'routingtrees';

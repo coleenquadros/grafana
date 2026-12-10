@@ -27,7 +27,6 @@ interface Props {
   supportsPermalink: boolean;
   onPermalinkClick: BuildLinkToLogLine;
   fieldConfig: FieldConfigSource;
-  timeColumnHeaderTooltip?: string;
 }
 
 export function useOrganizeFields({
@@ -40,7 +39,6 @@ export function useOrganizeFields({
   onPermalinkClick,
   options,
   fieldConfig,
-  timeColumnHeaderTooltip,
 }: Props) {
   const [organizedFrame, setOrganizedFrame] = useState<DataFrame | null>(null);
   const isMounted = useMountedState();
@@ -62,8 +60,7 @@ export function useOrganizeFields({
       bodyFieldName,
       supportsPermalink,
       onPermalinkClick,
-      fieldConfig,
-      timeColumnHeaderTooltip
+      fieldConfig
     )
       .then((frame) => {
         if (frame && isMounted()) {
@@ -84,7 +81,6 @@ export function useOrganizeFields({
     onPermalinkClick,
     isMounted,
     fieldConfig,
-    timeColumnHeaderTooltip,
   ]);
 
   return { organizedFrame };
@@ -99,8 +95,7 @@ const organizeFields = async (
   bodyFieldName: string,
   supportsPermalink: boolean,
   onPermalinkClick: BuildLinkToLogLine,
-  fieldConfig: FieldConfigSource,
-  timeColumnHeaderTooltip?: string
+  fieldConfig: FieldConfigSource
 ) => {
   if (!extractedFrame) {
     return Promise.resolve(null);
@@ -164,9 +159,6 @@ const organizeFields = async (
               ? getTimeFieldWidth(configAfterLevel.custom?.width, fieldIndex, options)
               : configAfterLevel.custom?.width,
           inspect: configAfterLevel.custom?.inspect ?? doesFieldSupportInspector(field),
-          ...(field.name === timeFieldName && timeColumnHeaderTooltip
-            ? { headerTooltip: timeColumnHeaderTooltip }
-            : {}),
           cellOptions:
             isFirstField && bodyFieldName && (supportsPermalink || options.enableLogDetails)
               ? {

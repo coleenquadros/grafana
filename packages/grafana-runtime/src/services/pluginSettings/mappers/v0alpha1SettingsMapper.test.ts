@@ -529,14 +529,14 @@ describe('inlineSecureValuesMapper', () => {
     });
   });
 
-  it('should send new plaintext as create when key exists in secureJsonFields', () => {
+  it('should update existing values when key exists in secureJsonFields', () => {
     expect(
       inlineSecureValuesMapper({
         secureJsonData: { apiKey: 'newSecret' },
         secureJsonFields: { apiKey: true },
       })
     ).toStrictEqual({
-      apiKey: { create: 'newSecret' },
+      apiKey: { name: 'newSecret' },
     });
   });
 
@@ -557,7 +557,7 @@ describe('inlineSecureValuesMapper', () => {
         secureJsonFields: { apiKey: true },
       })
     ).toStrictEqual({
-      apiKey: { create: 'newKey' },
+      apiKey: { name: 'newKey' },
       password: { create: 'newPass' },
     });
   });

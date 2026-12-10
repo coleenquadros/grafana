@@ -28,14 +28,9 @@ export {
   findMatchingRoutes,
   getInheritedProperties,
   computeInheritedTree,
-} from './grafana/notificationPolicies/route.utils';
+} from './grafana/notificationPolicies/utils';
 
-export {
-  USER_DEFINED_TREE_NAME,
-  DEFAULT_ROUTING_TREE_NAME_ALIAS,
-  isDefaultRoutingTreeName,
-  isDefaultRoutingTree,
-} from './grafana/notificationPolicies/routingTree.utils';
+export { USER_DEFINED_TREE_NAME, isDefaultRoutingTree } from './grafana/notificationPolicies/consts';
 export * from './grafana/notificationPolicies/types';
 
 /**

@@ -133,7 +133,7 @@ function renderIcon(icon: IconName | React.ReactNode, iconSize?: IconSize) {
   }
 
   if (isIconName(icon)) {
-    return <Icon name={icon} size={`${iconSize ? iconSize : 'md'}`} />;
+    return <Icon name={icon} size={`${iconSize ? iconSize : 'lg'}`} />;
   }
 
   return icon;
@@ -142,23 +142,19 @@ function renderIcon(icon: IconName | React.ReactNode, iconSize?: IconSize) {
 const getStyles = (theme: GrafanaTheme2) => {
   const primaryVariant = getPropertiesForVariant(theme, 'primary', 'solid');
   const destructiveVariant = getPropertiesForVariant(theme, 'destructive', 'solid');
-  const background = theme.flags.visualDesignRefresh ? theme.colors.secondary.background : theme.colors.secondary.main;
-  const backgroundHover = theme.flags.visualDesignRefresh
-    ? theme.colors.secondary.backgroundEmphasis
-    : theme.colors.secondary.shade;
 
   const defaultOld = css({
     color: theme.colors.text.primary,
-    background,
+    background: theme.colors.secondary.main,
 
-    '&:hover': {
+    '&:hover, &:focus': {
       color: theme.colors.text.primary,
-      background: backgroundHover,
-      border: `1px solid ${theme.colors.secondary.border}`,
+      background: theme.colors.secondary.shade,
+      border: `1px solid ${theme.colors.border.medium}`,
     },
 
     '&:active': {
-      ...getActiveButtonStyles(theme.colors.secondary, 'solid', theme.flags.visualDesignRefresh),
+      ...getActiveButtonStyles(theme.colors.secondary, 'solid'),
     },
   });
 
@@ -173,7 +169,7 @@ const getStyles = (theme: GrafanaTheme2) => {
       borderRadius: theme.shape.radius.default,
       lineHeight: `${theme.components.height.md * theme.spacing.gridSize - 2}px`,
       fontWeight: theme.typography.fontWeightMedium,
-      border: `1px solid ${theme.colors.secondary.subtleBorder}`,
+      border: `1px solid ${theme.colors.secondary.border}`,
       whiteSpace: 'nowrap',
       [theme.transitions.handleMotion('no-preference', 'reduce')]: {
         transition: theme.transitions.create(['background-color', 'border-color', 'color'], {
@@ -216,7 +212,7 @@ const getStyles = (theme: GrafanaTheme2) => {
       },
 
       '&:active': {
-        ...getActiveButtonStyles(theme.colors.secondary, 'solid', theme.flags.visualDesignRefresh),
+        ...getActiveButtonStyles(theme.colors.secondary, 'solid'),
       },
     }),
     canvas: defaultOld,

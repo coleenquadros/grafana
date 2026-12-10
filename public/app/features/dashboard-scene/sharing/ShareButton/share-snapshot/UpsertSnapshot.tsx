@@ -6,13 +6,12 @@ import { Trans, t } from '@grafana/i18n';
 import { type SceneObjectRef, type VizPanel } from '@grafana/scenes';
 import { Alert, Button, Divider, Field, Input, RadioButtonGroup, Stack, Text, useStyles2 } from '@grafana/ui';
 
-import { getExpireOptions } from '../../snapshotOptions';
+import { getExpireOptions } from '../../ShareSnapshotTab';
 
 const DASHBOARD_SNAPSHOT_URL =
-  'https://grafana.com/docs/grafana/latest/visualizations/dashboards/share-dashboards-panels/#share-a-snapshot';
+  'https://grafana.com/docs/grafana/latest/dashboards/share-dashboards-panels/#share-a-snapshot';
 
-const PANEL_SNAPSHOT_URL =
-  'https://grafana.com/docs/grafana/latest/visualizations/dashboards/share-dashboards-panels/#panel-snapshot';
+const PANEL_SNAPSHOT_URL = 'https://grafana.com/docs/grafana/latest/dashboards/share-dashboards-panels/#panel-snapshot';
 
 interface Props {
   name: string;

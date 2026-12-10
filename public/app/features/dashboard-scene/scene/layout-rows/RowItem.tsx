@@ -1,8 +1,9 @@
 import React from 'react';
 
-import { locationUtil, store } from '@grafana/data';
+import { store } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { locationService, logWarning } from '@grafana/runtime';
+import { config, logWarning } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import {
   NewSceneObjectAddedEvent,
   sceneGraph,
@@ -18,8 +19,8 @@ import { appEvents } from 'app/core/app_events';
 import { LS_ROW_COPY_KEY } from 'app/core/constants';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
-import { edit } from '../../actions/utils/edit';
 import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
+import { dashboardEditActions } from '../../edit-pane/shared';
 import { serializeRow } from '../../serialization/layoutSerializers/RowsLayoutSerializer';
 import { getElements } from '../../serialization/layoutSerializers/utils';
 import { SectionFiltersSet } from '../../settings/variables/SectionFiltersSet';
@@ -40,11 +41,10 @@ import { type DashboardLayoutManager } from '../types/DashboardLayoutManager';
 import { type EditableDashboardElement, type EditableDashboardElementInfo } from '../types/EditableDashboardElement';
 import { type LayoutParent } from '../types/LayoutParent';
 
-import { useSidebarOptions } from './RowItemEditor';
+import { useEditOptions } from './RowItemEditor';
 import { RowItemRenderer } from './RowItemRenderer';
 import { RowItems } from './RowItems';
 import { RowsLayoutManager } from './RowsLayoutManager';
-import { getRowSlugPath } from './scrollToRow';
 
 export interface RowItemState extends SceneObjectState {
   layout: DashboardLayoutManager;
@@ -100,7 +100,7 @@ export class RowItem
   public getEditableElementInfo(): EditableDashboardElementInfo {
     const isHidden = !this.state.conditionalRendering?.state.result;
     return {
-      typeName: t('dashboard.sidebar.elements.row', 'Row'),
+      typeName: t('dashboard.edit-pane.elements.row', 'Row'),
       instanceName: interpolateSectionTitle(this, this.state.title),
       icon: 'list-ul',
       isHidden,
@@ -116,8 +116,21 @@ export class RowItem
 
   public getOutlineChildren(isEditing?: boolean): SceneObject[] {
     const layoutChildren = this.state.layout.getOutlineChildren();
-    if (isEditing && this.state.$variables) {
-      return [this.getFiltersSet(), this.state.$variables, ...layoutChildren];
+    if (
+      isEditing &&
+      // OpenFeature is not initialized for anonymous users, so fall back to
+      // the static feature toggle to ensure section variables work without auth.
+      getFeatureFlagClient().getBooleanValue(
+        FlagKeys.DashboardSectionVariables,
+        Boolean(config.featureToggles.dashboardSectionVariables)
+      ) &&
+      this.state.$variables
+    ) {
+      return [
+        ...(config.featureToggles.dashboardUnifiedDrilldownControls ? [this.getFiltersSet()] : []),
+        this.state.$variables,
+        ...layoutChildren,
+      ];
     }
     return layoutChildren;
   }
@@ -135,33 +148,16 @@ export class RowItem
     return getSlugForRowOrTab(this, siblings);
   }
 
-  /** Returns an absolute url that scrolls this row into view when the dashboard is opened */
-  public getUrl(): string {
-    const urlWithRowParam = locationUtil.getUrlForPartial(locationService.getLocation(), {
-      drow: getRowSlugPath(this),
-    });
-
-    return new URL(urlWithRowParam, window.location.origin).toString();
-  }
-
-  public switchLayout(layout: DashboardLayoutManager, skipUndo?: boolean) {
+  public switchLayout(layout: DashboardLayoutManager) {
     const currentLayout = this.state.layout;
 
-    const perform = () => {
-      this.setState({ layout });
-      this.publishEvent(new NewSceneObjectAddedEvent(this), true);
-    };
-
-    if (skipUndo) {
-      perform();
-      return;
-    }
-
-    edit({
-      meta: { actionId: 'layout.switch', scope: 'row' },
+    dashboardEditActions.edit({
       description: t('dashboard.edit-actions.switch-layout-row', 'Switch layout'),
       source: this,
-      perform,
+      perform: () => {
+        this.setState({ layout });
+        this.publishEvent(new NewSceneObjectAddedEvent(this), true);
+      },
       undo: () => {
         this.setState({ layout: currentLayout });
         this.publishEvent(new NewSceneObjectAddedEvent(this), true);
@@ -169,7 +165,7 @@ export class RowItem
     });
   }
 
-  public useSidebarOptions = useSidebarOptions.bind(this);
+  public useEditPaneOptions = useEditOptions.bind(this);
 
   public onDelete() {
     this.getParentLayout().removeRow(this);
@@ -197,10 +193,7 @@ export class RowItem
   }
 
   public createMultiSelectedElement(items: SceneObject[]): RowItems {
-    return new RowItems(
-      items.filter((item) => item instanceof RowItem),
-      getDashboardSceneFor(this)
-    );
+    return new RowItems(items.filter((item) => item instanceof RowItem));
   }
 
   public onDuplicate() {

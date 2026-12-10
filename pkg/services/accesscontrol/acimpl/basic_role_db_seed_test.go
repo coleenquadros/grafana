@@ -10,7 +10,6 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/localcache"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/database"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/permreg"
@@ -25,7 +24,7 @@ func TestIntegration_OSSBasicRolePermissions_PersistAndRefreshOnRegisterFixedRol
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	ctx := context.Background()
-	sql := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	sql := db.InitTestDB(t)
 	store := database.ProvideService(sql)
 
 	svc := ProvideOSSService(
@@ -38,7 +37,6 @@ func TestIntegration_OSSBasicRolePermissions_PersistAndRefreshOnRegisterFixedRol
 		sql,
 		permreg.ProvidePermissionRegistry(),
 		nil,
-		iam.Features{}, nil, nil,
 	)
 
 	require.NoError(t, svc.DeclareFixedRoles(accesscontrol.RoleRegistration{
@@ -99,7 +97,6 @@ func TestIntegration_OSSBasicRolePermissions_PersistAndRefreshOnRegisterFixedRol
 		sql,
 		permreg.ProvidePermissionRegistry(),
 		nil,
-		iam.Features{}, nil, nil,
 	)
 	require.NoError(t, svc2.DeclareFixedRoles(accesscontrol.RoleRegistration{
 		Role: accesscontrol.RoleDTO{

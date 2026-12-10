@@ -4,24 +4,17 @@ import { isObservable, lastValueFrom } from 'rxjs';
 
 import {
   type DataFrame,
-  type DataQuery,
   type DataQueryRequest,
   type DataSourceApi,
   type GrafanaTheme2,
   type TimeRange,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { reportInteraction, getDataSourceInstance } from '@grafana/runtime';
+import { getDataSourceSrv, reportInteraction } from '@grafana/runtime';
 import { Icon, Spinner, Tooltip, useStyles2 } from '@grafana/ui';
 import { TraceView } from 'app/features/explore/TraceView/TraceView';
 import { transformDataFrames } from 'app/features/explore/TraceView/utils/transform';
-
-interface TempoQuery extends DataQuery {
-  query?: string;
-  queryType?: string;
-  tableType?: string;
-  filters: unknown[];
-}
+import { SearchTableType, type TempoQuery } from 'app/plugins/datasource/tempo/dataquery.gen';
 
 import { useLogListContext } from './LogListContext';
 import { getTraceIdFromTraceQlQuery, type EmbeddedInternalLink } from './links';
@@ -40,13 +33,15 @@ export const LogLineDetailsTrace = ({ timeRange, timeZone, traceRef }: Props) =>
 
   useEffect(() => {
     setDataSource(null);
-    getDataSourceInstance(traceRef.dsUID).then((dataSource) => {
-      if (dataSource) {
-        setDataSource(dataSource);
-      } else {
-        setDataFrames(null);
-      }
-    });
+    getDataSourceSrv()
+      .get(traceRef.dsUID)
+      .then((dataSource) => {
+        if (dataSource) {
+          setDataSource(dataSource);
+        } else {
+          setDataFrames(null);
+        }
+      });
   }, [traceRef.dsUID]);
 
   useEffect(() => {
@@ -64,7 +59,7 @@ export const LogLineDetailsTrace = ({ timeRange, timeZone, traceRef }: Props) =>
           query: traceQuery,
           queryType: 'traceql',
           refId: `log-details-trace-${traceQuery}`,
-          tableType: 'traces',
+          tableType: SearchTableType.Traces,
           filters: [],
         },
       ],

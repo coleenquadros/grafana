@@ -208,17 +208,22 @@ export abstract class BigValueLayout {
       display: 'flex',
     };
 
-    // Dark themes darken the value color, light themes lighten it more subtly
     const themeFactor = theme.isDark ? 1 : -0.7;
 
     switch (colorMode) {
       case BigValueColorMode.Background:
-        const bgColor2 = `hsl(from ${this.valueColor} calc(h + 8) s calc(l - 15 * ${themeFactor}))`;
-        const bgColor3 = `hsl(from ${this.valueColor} calc(h - 8) s calc(l - 5 * ${themeFactor}))`;
+        const bgColor2 = tinycolor(this.valueColor)
+          .darken(15 * themeFactor)
+          .spin(8)
+          .toRgbString();
+        const bgColor3 = tinycolor(this.valueColor)
+          .darken(5 * themeFactor)
+          .spin(-8)
+          .toRgbString();
         panelStyles.background = `linear-gradient(120deg, ${bgColor2}, ${bgColor3})`;
         break;
       case BigValueColorMode.BackgroundSolid:
-        panelStyles.background = this.valueColor;
+        panelStyles.background = tinycolor(this.valueColor).toString();
         break;
       case BigValueColorMode.Value:
         panelStyles.background = `transparent`;

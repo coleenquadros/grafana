@@ -114,13 +114,7 @@ export const scenarios = [
     description: '',
     id: TestDataQueryType.FlakyQuery,
     name: 'Flaky Query',
-    stringInput: '',
-  },
-  {
-    description: '',
-    id: TestDataQueryType.Exemplars,
-    name: 'Exemplars',
-    stringInput: '',
+    stringInput: '5s',
   },
   {
     description: '',

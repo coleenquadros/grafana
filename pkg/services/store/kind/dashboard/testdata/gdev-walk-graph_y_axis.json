@@ -5,33 +5,15 @@
     "panel-tests": ""
   },
   "fields": {
-    "schemaVersion": "0"
+    "schemaVersion": "19"
   },
   "nested": [
     {
-      "UID": "graph_y_axis.json#0",
-      "kind": "panel",
-      "name": "Data from 0 - 1B (unit bytes)",
-      "fields": {
-        "type": "timeseries"
-      },
-      "references": [
-        {
-          "family": "ds"
-        },
-        {
-          "family": "plugin",
-          "type": "panel",
-          "identifier": "timeseries"
-        }
-      ]
-    },
-    {
-      "UID": "graph_y_axis.json#0",
+      "UID": "graph_y_axis.json#7",
       "kind": "panel",
       "name": "Data from 0 - 10K (unit short)",
       "fields": {
-        "type": "timeseries"
+        "type": "graph"
       },
       "references": [
         {
@@ -40,52 +22,16 @@
         {
           "family": "plugin",
           "type": "panel",
-          "identifier": "timeseries"
+          "identifier": "graph"
         }
       ]
     },
     {
-      "UID": "graph_y_axis.json#0",
-      "kind": "panel",
-      "name": "Data from 0.0002 - 0.001 (unit short)",
-      "fields": {
-        "type": "timeseries"
-      },
-      "references": [
-        {
-          "family": "ds"
-        },
-        {
-          "family": "plugin",
-          "type": "panel",
-          "identifier": "timeseries"
-        }
-      ]
-    },
-    {
-      "UID": "graph_y_axis.json#0",
-      "kind": "panel",
-      "name": "Data from 0 - 10K (unit bytes IEC)",
-      "fields": {
-        "type": "timeseries"
-      },
-      "references": [
-        {
-          "family": "ds"
-        },
-        {
-          "family": "plugin",
-          "type": "panel",
-          "identifier": "timeseries"
-        }
-      ]
-    },
-    {
-      "UID": "graph_y_axis.json#0",
+      "UID": "graph_y_axis.json#5",
       "kind": "panel",
       "name": "Data from 0 - 10K (unit bytes metric)",
       "fields": {
-        "type": "timeseries"
+        "type": "graph"
       },
       "references": [
         {
@@ -94,16 +40,16 @@
         {
           "family": "plugin",
           "type": "panel",
-          "identifier": "timeseries"
+          "identifier": "graph"
         }
       ]
     },
     {
-      "UID": "graph_y_axis.json#0",
+      "UID": "graph_y_axis.json#4",
       "kind": "panel",
-      "name": "Data from 12000 - 30000 (unit ms)",
+      "name": "Data from 0 - 10K (unit bytes IEC)",
       "fields": {
-        "type": "timeseries"
+        "type": "graph"
       },
       "references": [
         {
@@ -112,16 +58,16 @@
         {
           "family": "plugin",
           "type": "panel",
-          "identifier": "timeseries"
+          "identifier": "graph"
         }
       ]
     },
     {
-      "UID": "graph_y_axis.json#0",
+      "UID": "graph_y_axis.json#2",
       "kind": "panel",
       "name": "Data from 0 - 10K (unit short)",
       "fields": {
-        "type": "timeseries"
+        "type": "graph"
       },
       "references": [
         {
@@ -130,16 +76,34 @@
         {
           "family": "plugin",
           "type": "panel",
-          "identifier": "timeseries"
+          "identifier": "graph"
         }
       ]
     },
     {
-      "UID": "graph_y_axis.json#0",
+      "UID": "graph_y_axis.json#3",
+      "kind": "panel",
+      "name": "Data from 0.0002 - 0.001 (unit short)",
+      "fields": {
+        "type": "graph"
+      },
+      "references": [
+        {
+          "family": "ds"
+        },
+        {
+          "family": "plugin",
+          "type": "panel",
+          "identifier": "graph"
+        }
+      ]
+    },
+    {
+      "UID": "graph_y_axis.json#6",
       "kind": "panel",
       "name": "Data from 12000 - 30000 (unit ms)",
       "fields": {
-        "type": "timeseries"
+        "type": "graph"
       },
       "references": [
         {
@@ -148,16 +112,16 @@
         {
           "family": "plugin",
           "type": "panel",
-          "identifier": "timeseries"
+          "identifier": "graph"
         }
       ]
     },
     {
-      "UID": "graph_y_axis.json#0",
+      "UID": "graph_y_axis.json#9",
       "kind": "panel",
       "name": "Data from 0 - 1B (unit short)",
       "fields": {
-        "type": "timeseries"
+        "type": "graph"
       },
       "references": [
         {
@@ -166,7 +130,43 @@
         {
           "family": "plugin",
           "type": "panel",
-          "identifier": "timeseries"
+          "identifier": "graph"
+        }
+      ]
+    },
+    {
+      "UID": "graph_y_axis.json#10",
+      "kind": "panel",
+      "name": "Data from 0 - 1B (unit bytes)",
+      "fields": {
+        "type": "graph"
+      },
+      "references": [
+        {
+          "family": "ds"
+        },
+        {
+          "family": "plugin",
+          "type": "panel",
+          "identifier": "graph"
+        }
+      ]
+    },
+    {
+      "UID": "graph_y_axis.json#8",
+      "kind": "panel",
+      "name": "Data from 12000 - 30000 (unit ms)",
+      "fields": {
+        "type": "graph"
+      },
+      "references": [
+        {
+          "family": "ds"
+        },
+        {
+          "family": "plugin",
+          "type": "panel",
+          "identifier": "graph"
         }
       ]
     }
@@ -178,7 +178,7 @@
     {
       "family": "plugin",
       "type": "panel",
-      "identifier": "timeseries"
+      "identifier": "graph"
     }
   ]
 }

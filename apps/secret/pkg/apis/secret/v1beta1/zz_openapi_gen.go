@@ -164,7 +164,8 @@ func schema_pkg_apis_secret_v1beta1_KeeperList(ref common.ReferenceCallback) com
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(Keeper{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(Keeper{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -237,7 +238,8 @@ func schema_pkg_apis_secret_v1beta1_KeeperStatus(ref common.ReferenceCallback) c
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(KeeperstatusOperatorState{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(KeeperstatusOperatorState{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -398,7 +400,8 @@ func schema_pkg_apis_secret_v1beta1_SecureValueList(ref common.ReferenceCallback
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(SecureValue{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(SecureValue{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -461,8 +464,9 @@ func schema_pkg_apis_secret_v1beta1_SecureValueSpec(ref common.ReferenceCallback
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
+										Default: "",
+										Type:    []string{"string"},
+										Format:  "",
 									},
 								},
 							},
@@ -505,7 +509,8 @@ func schema_pkg_apis_secret_v1beta1_SecureValueStatus(ref common.ReferenceCallba
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Ref: ref(SecureValuestatusOperatorState{}.OpenAPIModelName()),
+										Default: map[string]interface{}{},
+										Ref:     ref(SecureValuestatusOperatorState{}.OpenAPIModelName()),
 									},
 								},
 							},
